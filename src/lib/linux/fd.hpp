@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <ctime>
+#include <utility>
 #include <functional>
 #include <span>
 
@@ -155,6 +156,43 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
 {
   // Validate file descriptors
   return_if(fd_src < 0, Error("E::Invalid src file descriptor"));
+  // Carry-over buffer for incomplete lines split across reads
+  std::string partial;
+  // aligas is used because this gives out SIGILL when allocating the buffer
+  // if the memory is un-aligned. Pain.
+  auto f_process_chunk = [&](char const* data, ssize_t n)
+  {
+    // Prepend any leftover from the previous read
+    std::string chunk = std::exchange(partial, {}) + std::string(data, n);
+    // Replace all \r with \n to handle Windows-style line endings and progress updates
+    std::ranges::replace(chunk, '\r', '\n');
+    // If chunk does not end with \n, save the trailing partial line for next read
+    if (not chunk.empty() and chunk.back() != '\n')
+    {
+      auto last_nl = chunk.rfind('\n');
+      if (last_nl != std::string::npos)
+      {
+        partial = chunk.substr(last_nl + 1);
+        chunk.erase(last_nl + 1);
+      }
+      else
+      {
+        // Entire chunk is a partial line, carry it all over
+        partial = std::move(chunk);
+        return;
+      }
+    }
+    // Split by newline and process each complete line
+    std::ranges::for_each(chunk
+        | std::views::split('\n')
+        | std::views::transform([](auto&& e){ return std::string{e.begin(), e.end()}; })
+        | std::views::filter([](auto const& s){ return not s.empty(); })
+        | std::views::filter([](auto const& s){ return not std::ranges::all_of(s, ::isspace); })
+        | std::views::transform([&](auto&& e){ return transform(e); })
+      , [&](auto line) { stream_dst << line << '\n'; }
+    );
+    stream_dst.flush();
+  };
   // aligas is used because this gives out SIGILL when allocating the buffer
   // if the memory is un-aligned. Pain.
   for (alignas(16) char buf[SIZE_BUFFER_READ]; ::kill(ppid, 0) == 0;)
@@ -162,20 +200,7 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
     ssize_t n = ns_linux::read_with_timeout(fd_src, TIMEOUT_RETRY, std::span(buf, sizeof(buf)));
     if (n > 0)
     {
-      // Split on both newlines and carriage returns, filter empty/whitespace-only lines
-      std::string chunk(buf, n);
-      // Replace all \r with \n to handle Windows-style line endings and progress updates
-      std::ranges::replace(chunk, '\r', '\n');
-      // Split by newline and process each line
-      std::ranges::for_each(chunk
-          | std::views::split('\n')
-          | std::views::transform([](auto&& e){ return std::string{e.begin(), e.end()}; })
-          | std::views::filter([](auto const& s){ return not s.empty(); })
-          | std::views::filter([](auto const& s){ return not std::ranges::all_of(s, ::isspace); })
-          | std::views::transform([&](auto&& e){ return transform(e); })
-        , [&](auto line) { stream_dst << line << '\n'; }
-      );
-      stream_dst.flush();
+      f_process_chunk(buf, n);
     }
     // If the fd was given EOF (closed), then stop.
     if(n == 0)
@@ -188,6 +213,22 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
     );
     // Retry
     std::this_thread::sleep_for(TIMEOUT_RETRY);
+  }
+  // Drain remaining data from the pipe after child exits
+  {
+    alignas(16) char buf[SIZE_BUFFER_READ];
+    for(;;)
+    {
+      ssize_t n = ::read(fd_src, buf, sizeof(buf));
+      break_if(n <= 0);
+      f_process_chunk(buf, n);
+    }
+  }
+  // Flush any remaining partial line after EOF
+  if (not partial.empty() and not std::ranges::all_of(partial, ::isspace))
+  {
+    stream_dst << transform(partial) << '\n';
+    stream_dst.flush();
   }
   return {};
 }
