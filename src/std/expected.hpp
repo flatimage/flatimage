@@ -337,18 +337,23 @@ auto __except_impl(Fn&& f) -> Value<std::invoke_result_t<Fn>>
   logger(fmt __VA_OPT__(,) __VA_ARGS__);               \
   [&](auto&&... __fmt_args)                            \
   {                                                    \
+    auto __fmt_str = std::string(                      \
+      std::string_view(fmt).substr(3));                \
     if constexpr (sizeof...(__fmt_args) > 0)           \
     {                                                  \
-      return std::unexpected(                          \
-          std::format(std::string_view(fmt).substr(3)  \
-        , ns_string::to_string(__fmt_args)...)         \
-      );                                               \
+      auto __fmt_tuple = std::make_tuple(              \
+        ns_string::to_string(__fmt_args)...);          \
+      return std::apply([&](auto&... __a) {            \
+        return std::unexpected(                        \
+          std::vformat(__fmt_str,                      \
+            std::make_format_args(__a...)));            \
+      }, __fmt_tuple);                                 \
     }                                                  \
     else                                               \
     {                                                  \
       return std::unexpected(                          \
-        std::format(std::string_view(fmt).substr(3))   \
-      );                                               \
+        std::vformat(__fmt_str,                        \
+          std::make_format_args()));                    \
     }                                                  \
   }(__VA_ARGS__);                                      \
 })
