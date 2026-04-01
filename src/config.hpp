@@ -34,6 +34,7 @@
 #include "reserved/casefold.hpp"
 #include "reserved/notify.hpp"
 #include "reserved/overlay.hpp"
+#include "reserved/root.hpp"
 #include "std/filesystem.hpp"
 
 // Version
@@ -160,6 +161,8 @@ class Path
     fs::path const host_data;       ///< Data directory next to binary
     fs::path const host_data_tmp;   ///< Temporary files in data directory
     fs::path const host_data_layers; ///< Layers directory in data directory
+    fs::path const host_data_roots;  ///< Root systems directory in data directory
+    fs::path const host_data_flatroot_cache; ///< Flatroot download cache directory
 
     static Value<Dir> create()
     {
@@ -180,6 +183,8 @@ class Path
         self / std::format(".{}.data", path_bin_self.filename().string());
       fs::path host_data_tmp = host_data / "tmp";
       fs::path host_data_layers = host_data / "layers";
+      fs::path host_data_roots = host_data / "roots";
+      fs::path host_data_flatroot_cache = host_data / "flatroot" / "cache";
       // Side effect: create directories
       Pop(ns_fs::create_directories(host_data_tmp));
       Pop(ns_fs::create_directories(host_data_layers));
@@ -198,7 +203,9 @@ class Path
         .host_home = std::move(host_home),
         .host_data = std::move(host_data),
         .host_data_tmp = std::move(host_data_tmp),
-        .host_data_layers = std::move(host_data_layers)
+        .host_data_layers = std::move(host_data_layers),
+        .host_data_roots = std::move(host_data_roots),
+        .host_data_flatroot_cache = std::move(host_data_flatroot_cache)
       };
     }
   } dir;
@@ -227,6 +234,8 @@ class Path
   {
     fs::path const self;               ///< Path to the FlatImage binary itself
     fs::path const bash;               ///< Embedded bash shell
+    fs::path const dwarfsck;           ///< DwarFS filesystem checker
+    fs::path const flatroot;           ///< Flatroot binary for root system management
     fs::path const janitor;            ///< Janitor cleanup process
     fs::path const portal_daemon;      ///< Portal daemon for host-container IPC
     fs::path const portal_dispatcher;  ///< Portal dispatcher for command routing
@@ -237,6 +246,8 @@ class Path
       {
         .self = Pop(ns_env::get_expected("FIM_BIN_SELF")),
         .bash = path_dir_app_bin / "bash",
+        .dwarfsck = path_dir_app_bin / "dwarfsck",
+        .flatroot = path_dir_app_bin / "flatroot",
         .janitor = path_dir_app_bin / "fim_janitor",
         .portal_daemon = path_dir_app_bin / "fim_portal_daemon",
         .portal_dispatcher = path_dir_app_bin / "fim_portal"
@@ -383,6 +394,7 @@ struct Config
     bool const is_casefold,
     fs::path const& path_dir_instance,
     fs::path const& path_dir_host_data,
+    fs::path const& path_dir_host_data_roots,
     fs::path const& path_bin_janitor,
     fs::path const& path_bin_self,
     fs::path const& path_bin_portal_daemon,
@@ -392,7 +404,7 @@ struct Config
     // Compute paths first
     auto path_dir_mount = path_dir_instance / "mount";
     auto path_dir_work = path_dir_host_data / "work" / std::to_string(getpid());
-    auto path_dir_upper = path_dir_host_data / "root";
+    auto path_dir_upper = path_dir_host_data_roots;
     auto path_dir_layers = path_dir_instance / "layers";
     auto path_dir_ciopfs = path_dir_host_data / "casefold";
 
@@ -519,6 +531,7 @@ struct FlatImage
 {
   Distribution const distribution;  ///< Linux distribution (ARCH/ALPINE/BLUEPRINT)
   pid_t const pid;                  ///< Current instance process ID
+  std::string name_root_active;     ///< Active root system name (e.g., "debian-bookworm")
   Flags flags;                      ///< Runtime feature flags
   Logs logs;                        ///< Log file paths for all subsystems
   Config config;                    ///< Module configurations (filesystem, daemon)
@@ -594,6 +607,19 @@ struct FlatImage
   // Standard paths
   Path path = Pop(Path::create());
 
+  // Multi-root: read active root name from reserved space
+  // The upper dir is host_data/roots/, each root is a subdirectory within it
+  std::string name_root = ns_reserved::ns_root::read(path.bin.self).value_or("");
+  if(not name_root.empty())
+  {
+    fs::path path_dir_root = path.dir.host_data_roots / name_root;
+    // Recreate root directory if missing (e.g., after data wipe)
+    if(not Try(fs::exists(path_dir_root)))
+    {
+      Try(fs::create_directories(path_dir_root));
+    }
+  }
+
   // Flags
   Flags flags = Pop(Flags::create(path.bin.self));
 
@@ -612,6 +638,7 @@ struct FlatImage
     flags.is_casefold,
     path.dir.instance,
     path.dir.host_data,
+    path.dir.host_data_roots,
     path.bin.janitor,
     path.bin.self,
     path.bin.portal_daemon,
@@ -666,6 +693,7 @@ struct FlatImage
   return std::shared_ptr<FlatImage>(new FlatImage{
     .distribution = distribution,
     .pid = pid,
+    .name_root_active = name_root,
     .flags = flags,
     .logs = logs,
     .config = config,

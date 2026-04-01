@@ -5,8 +5,13 @@ import os
 import shutil
 from .common import DesktopTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimDesktopClean(DesktopTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Test suite for fim-desktop clean command:
   - Remove desktop integration files
@@ -93,6 +98,7 @@ class TestFimDesktopClean(DesktopTestBase):
       # Reset image
       shutil.copy(os.environ["FILE_IMAGE_SRC"], os.environ["FILE_IMAGE"])
       os.chmod(self.file_image, 0o755)
+      init_debian(self.file_image)
     # Check for png and svg
     clean('png')
     clean('svg')

@@ -2,8 +2,13 @@
 
 from .common import BootTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimBootSet(BootTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Test suite for fim-boot set command:
   - Set boot program and arguments

@@ -125,30 +125,30 @@ inline Controller::Controller(Logs const& logs , Config const& config)
 {
   // Mount compressed layers
   [[maybe_unused]] uint64_t index_fs = mount_dwarfs(config.path_dir_layers);
-  // Use unionfs-fuse
-  if ( config.overlay_type == ns_reserved::ns_overlay::OverlayType::UNIONFS )
+  // Only mount overlay if there are layers to overlay on top of
+  auto layers_mounted = ::ns_filesystems::ns_utils::get_layers_mounted(config.path_dir_layers);
+  if(not layers_mounted.empty())
   {
-    logger("D::Overlay type: UNIONFS_FUSE");
-    mount_unionfs(::ns_filesystems::ns_utils::get_mounted_layers(config.path_dir_layers)
-      , config.path_dir_upper
-      , config.path_dir_mount
-    );
-  }
-  // Use fuse-overlayfs
-  else if ( config.overlay_type == ns_reserved::ns_overlay::OverlayType::OVERLAYFS )
-  {
-    logger("D::Overlay type: FUSE_OVERLAYFS");
-    mount_overlayfs(::ns_filesystems::ns_utils::get_mounted_layers(config.path_dir_layers)
-      , config.path_dir_upper
-      , config.path_dir_mount
-      , config.path_dir_work
-    );
+    if ( config.overlay_type == ns_reserved::ns_overlay::OverlayType::UNIONFS )
+    {
+      logger("D::Overlay type: UNIONFS_FUSE");
+      mount_unionfs(layers_mounted, config.path_dir_upper, config.path_dir_mount);
+    }
+    else if ( config.overlay_type == ns_reserved::ns_overlay::OverlayType::OVERLAYFS )
+    {
+      logger("D::Overlay type: FUSE_OVERLAYFS");
+      mount_overlayfs(layers_mounted, config.path_dir_upper, config.path_dir_mount, config.path_dir_work);
+    }
+    else
+    {
+      logger("D::Overlay type: BWRAP");
+    }
   }
   else
   {
-    logger("D::Overlay type: BWRAP");
+    logger("D::No layers mounted, using upper directory directly");
   }
-  // Put casefold over overlayfs or unionfs
+  // Put casefold over overlay or upper dir
   if (config.is_casefold)
   {
     if(config.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP)
@@ -157,7 +157,9 @@ inline Controller::Controller(Logs const& logs , Config const& config)
     }
     else
     {
-      mount_ciopfs(config.path_dir_mount, config.path_dir_ciopfs);
+      // When no layers, mount CIOPFS on upper dir directly
+      auto const& casefold_source = layers_mounted.empty() ? config.path_dir_upper : config.path_dir_mount;
+      mount_ciopfs(casefold_source, config.path_dir_ciopfs);
       logger("D::casefold is enabled");
     }
   }

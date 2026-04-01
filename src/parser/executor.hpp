@@ -9,15 +9,18 @@
 #pragma once
 
 #include <cstdlib>
+#include <sys/syscall.h>
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <string>
 #include <expected>
 #include <print>
 
 #include "../filesystems/controller.hpp"
+#include "../filesystems/roots.hpp"
 #include "../filesystems/utils.hpp"
 #include "../db/env.hpp"
 #include "../db/remote.hpp"
@@ -27,6 +30,7 @@
 #include "../reserved/notify.hpp"
 #include "../reserved/casefold.hpp"
 #include "../reserved/boot.hpp"
+#include "../reserved/root.hpp"
 #include "../bwrap/bwrap.hpp"
 #include "../config.hpp"
 #include "../lib/subprocess.hpp"
@@ -37,6 +41,7 @@
 #include "cmd/desktop.hpp"
 #include "cmd/bind.hpp"
 #include "cmd/recipe.hpp"
+#include "cmd/root.hpp"
 #include "cmd/unshare.hpp"
 
 namespace ns_parser
@@ -69,6 +74,30 @@ using namespace ns_parser::ns_interface;
   // Parse args
   CmdType variant_cmd = Pop(ns_parser::parse(argc, argv), "C::Could not parse arguments");
 
+  // Check if a root system is configured (required for commands that enter the container)
+  if(std::get_if<ns_parser::CmdExec>(&variant_cmd)
+    or std::get_if<ns_parser::CmdNone>(&variant_cmd)
+    or std::get_if<ns_parser::CmdInstance>(&variant_cmd)
+    or std::get_if<ns_parser::CmdRecipe>(&variant_cmd))
+  {
+    std::string name_root = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
+    if(name_root.empty())
+    {
+      std::println(stderr, "No root system configured.");
+      std::println(stderr, "Initialize one with:");
+      std::println(stderr, "  fim-root builder --from debian:bookworm install bash");
+      std::println(stderr, "  fim-root builder --from alpine:v3.21 install busybox");
+      std::println(stderr, "  fim-root builder --from fedora:42 install bash");
+      std::println(stderr, "");
+      std::println(stderr, "List all supported distributions with: fim-root builder remote list");
+      std::println(stderr, "");
+      std::println(stderr, "Then manage roots with:");
+      std::println(stderr, "  fim-root system list");
+      std::println(stderr, "  fim-root system set <name>");
+      return EXIT_FAILURE;
+    }
+  }
+
   auto f_bwrap_impl = [&](auto&& program, auto&& args) -> Value<ns_bwrap::bwrap_run_ret_t>
   {
     // Check if linux has the fuse module loaded
@@ -84,11 +113,30 @@ using namespace ns_parser::ns_interface;
       );
     // Execute specified command
     auto environment = ns_db::ns_env::get(fim.path.bin.self).or_default();
-    // Get path to root directory
-    fs::path path_dir_root = ( fim.flags.is_casefold and fuse.overlay_type != ns_reserved::ns_overlay::OverlayType::BWRAP )?
-        fuse.path_dir_ciopfs
-      : fuse.path_dir_mount;
+    // Multi-root: resolve the active root's subdirectory for bwrap
+    auto layers_mounted = ns_filesystems::ns_utils::get_layers_mounted(fuse.path_dir_layers);
+    // Determine bwrap root path based on overlay type and layer availability
+    // For UNIONFS/OVERLAYFS: merged mount contains roots/<name>/ subdirs, bind the active one
+    // For BWRAP with layers: overlay-src/upper point at the active root's subdir
+    // For no layers: bind roots/<active>/ directly
+    // Resolve bwrap root path:
+    // - With casefold (non-BWRAP overlay): use CIOPFS mount (works with or without layers)
+    // - With layers (no casefold): use overlay mount point
+    // - No layers, no casefold: use upper dir directly
+    fs::path path_dir_root =
+        ( fim.flags.is_casefold and fuse.overlay_type != ns_reserved::ns_overlay::OverlayType::BWRAP )
+        ? fuse.path_dir_ciopfs / fim.name_root_active
+        : layers_mounted.empty()
+          ? fuse.path_dir_upper / fim.name_root_active
+          : fuse.path_dir_mount / fim.name_root_active;
     logger("D::Bwrap root: {}", path_dir_root);
+    // Verify root has content when no layers can provide it
+    if(layers_mounted.empty())
+    {
+      return_if(not Try(fs::exists(path_dir_root / "usr")) and not Try(fs::exists(path_dir_root / "bin"))
+        , Error("C::Root '{}' is empty. Re-initialize with: fim-root init --from <distro:release> install <packages>", fim.name_root_active)
+      );
+    }
     // Bubblewrap user data
     ns_bwrap::ns_proxy::User user = Pop(fim.configure_bwrap());
     logger("D::User: {}", std::string{user.data});
@@ -100,16 +148,30 @@ using namespace ns_parser::ns_interface;
       , args
       , environment
     );
-    // Check for an overlapping data directory
-    // Optionally user bwrap overlays
-    if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP)
+    // Optionally use bwrap overlays (requires at least one layer)
+    // For multi-root: overlay-src paths point at the active root's subdir within each layer
+    if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP and not layers_mounted.empty())
     {
-      bwrap.set_overlay(ns_bwrap::ns_proxy::Overlay
+      std::vector<fs::path> layers_root;
+      for(auto& layer : layers_mounted)
       {
-          .vec_path_dir_layer = ns_filesystems::ns_utils::get_mounted_layers(fuse.path_dir_layers)
-        , .path_dir_upper = fuse.path_dir_upper
-        , .path_dir_work = fuse.path_dir_work
-      });
+        fs::path path_dir_root_in_layer = layer / fim.name_root_active;
+        continue_if(not Try(fs::exists(path_dir_root_in_layer)), "D::Layer '{}' does not contain root '{}'", layer, fim.name_root_active);
+        layers_root.push_back(path_dir_root_in_layer);
+      }
+      // At least one layer or upper dir must contain the active root
+      return_if(layers_root.empty() and not Try(fs::exists(fuse.path_dir_upper / fim.name_root_active)),
+        Error("C::Root '{}' not found in any layer or upper directory", fim.name_root_active));
+      // Only set overlay if we have layers containing this root
+      if(not layers_root.empty())
+      {
+        bwrap.set_overlay(ns_bwrap::ns_proxy::Overlay
+        {
+            .vec_path_dir_layer = std::move(layers_root)
+          , .path_dir_upper = fuse.path_dir_upper / fim.name_root_active
+          , .path_dir_work = fuse.path_dir_work
+        });
+      }
     }
     // Include root binding and custom user-defined bindings
     std::ignore = bwrap
@@ -122,7 +184,7 @@ using namespace ns_parser::ns_interface;
     // Check if should enable GPU
     if (permissions.contains(ns_reserved::ns_permissions::Permission::GPU))
     {
-      std::ignore = bwrap.with_bind_gpu(fuse.path_dir_upper, fim.path.dir.runtime_host);
+      std::ignore = bwrap.with_bind_gpu(path_dir_root, fim.path.dir.runtime_host);
     }
     // Build the dispatcher object pointing it to the fifo of the host daemon
     ns_dispatcher::Dispatcher dispatcher(fim.pid
@@ -164,15 +226,103 @@ using namespace ns_parser::ns_interface;
     return bwrap_run_ret.code;
   };
 
+  // fim-root: `builder` delegates to flatroot with FlatImage-specific env
+  // injection; `system` manages installed roots in-process.
+  if ( auto cmd = std::get_if<ns_parser::CmdRoot>(&variant_cmd) )
+  {
+    fs::path path_dir_roots = fim.path.dir.host_data_roots;
+    return_if(not Try(fs::exists(fim.path.bin.flatroot))
+      , Error("C::Package resolver binary not found at {}", fim.path.bin.flatroot)
+    );
+
+    if(auto cmd_builder = std::get_if<CmdRoot::Builder>(&(cmd->sub_cmd)))
+    {
+      // --output/-o would bypass FlatImage's multi-root management; detected
+      // before spawn so no network / disk is wasted on a mis-typed command.
+      return_if(
+        ns_parser::ns_flags::args_contain(cmd_builder->args, "--output", "-o")
+        , Error("C::--output/-o is not supported on fim-root builder. "
+                "Install targets land under the FlatImage data directory only. "
+                "Use the package resolver directly if you need a custom output path.")
+      );
+
+      std::string name = Pop(ns_cmd::ns_root::name_derive(cmd_builder->args));
+
+      // Set FLATROOT_ARG_INSTALL_OUTPUT only when the verb is `install` —
+      // other verbs (search/query/remote/release) don't write to the roots dir.
+      std::optional<fs::path> install_output;
+      if(std::ranges::find(cmd_builder->args, "install") != cmd_builder->args.end())
+      {
+        Try(fs::create_directories(path_dir_roots));
+        install_output = name.empty() ? path_dir_roots : path_dir_roots / name;
+      }
+
+      // Subprocess is non-movable/non-copyable, so we construct on the stack
+      // and configure via reference — chaining onto a rvalue that we then
+      // bind to `auto` would fail.
+      std::string env_path = std::format("{}:{}", fim.path.dir.app_bin.string()
+        , ns_env::get_expected("PATH").value_or("/usr/bin:/bin")
+      );
+      ns_subprocess::Subprocess proc(fim.path.bin.flatroot);
+      std::ignore = proc.with_args(cmd_builder->args);
+      std::ignore = proc.with_var("PATH", env_path);
+      std::ignore = proc.with_var("FLATROOT_CACHE_HOME", fim.path.dir.host_data_flatroot_cache.string());
+      if(install_output)
+      {
+        std::ignore = proc.with_var("FLATROOT_ARG_INSTALL_OUTPUT", install_output->string());
+      }
+      int code = Pop(proc.spawn()->wait());
+      return_if(code != 0, Error("C::Package resolver exited with code {}", code));
+
+      // Auto-select: if no root is active and we derived a name on an install,
+      // set it.
+      if(install_output and not name.empty())
+      {
+        std::string current = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
+        if(current.empty())
+        {
+          Pop(ns_reserved::ns_root::write(fim.path.bin.self, name));
+          logger("I::Set default root to '{}'", name);
+        }
+      }
+      return code;
+    }
+    else if(std::get_if<CmdRoot::SystemList>(&(cmd->sub_cmd)))
+    {
+      std::string name_root_active = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
+      auto names_root = Pop(ns_filesystems::ns_roots::roots_list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
+      if(names_root.empty())
+      {
+        std::println("No roots found.");
+        return EXIT_SUCCESS;
+      }
+      for(auto const& name : names_root)
+      {
+        if(name == name_root_active) { std::println("{} (active)", name); }
+        else { std::println("{}", name); }
+      }
+      return EXIT_SUCCESS;
+    }
+    else if(auto cmd_set = std::get_if<CmdRoot::SystemSet>(&(cmd->sub_cmd)))
+    {
+      auto names_root = Pop(ns_filesystems::ns_roots::roots_list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
+      return_if(not names_root.contains(cmd_set->name)
+        , Error("C::Root '{}' does not exist", cmd_set->name)
+      );
+      Pop(ns_reserved::ns_root::write(fim.path.bin.self, cmd_set->name));
+      std::println("Active root set to '{}'", cmd_set->name);
+      return EXIT_SUCCESS;
+    }
+    else // CmdRoot::SystemShow
+    {
+      std::string name = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
+      std::println("{}", name.empty() ? "(none)" : name);
+      return EXIT_SUCCESS;
+    }
+  }
   // Execute a command as a regular user
-  if ( auto cmd = std::get_if<ns_parser::CmdExec>(&variant_cmd) )
+  else if ( auto cmd = std::get_if<ns_parser::CmdExec>(&variant_cmd) )
   {
-    return f_bwrap(cmd->program, cmd->args);
-  } // if
-  // Execute a command as root
-  else if ( auto cmd = std::get_if<ns_parser::CmdRoot>(&variant_cmd) )
-  {
-    fim.flags.is_root = true;
     return f_bwrap(cmd->program, cmd->args);
   } // if
   // Configure permissions

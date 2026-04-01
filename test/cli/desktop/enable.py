@@ -2,8 +2,13 @@
 
 import unittest
 from .common import DesktopTestBase, run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimDesktopEnable(DesktopTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Test suite for fim-desktop enable command:
   - Enable/disable desktop integration options via CLI
@@ -221,6 +226,7 @@ class TestFimDesktopEnable(DesktopTestBase):
     file_image = Path(self.file_image).parent / "temp.flatimage"
     shutil.copyfile(self.file_image, file_image)
     os.chmod(file_image, 0o755)
+    init_debian(str(file_image))
     # Run again
     out, err, code = run_cmd(str(file_image), "fim-exec", "echo")
     self.assertIn("Updating mime database", out)

@@ -161,7 +161,7 @@ struct Instance
  * @return std::vector<fs::path> A vector of filesystem paths for all mounted
  * layers, sorted in ascending order
  */
-[[nodiscard]] inline std::vector<fs::path> get_mounted_layers(fs::path const& path_dir_layers)
+[[nodiscard]] inline std::vector<fs::path> get_layers_mounted(fs::path const& path_dir_layers)
 {
   std::vector<fs::path> vec_path_dir_layer = fs::directory_iterator(path_dir_layers)
     | std::views::filter([](auto&& e){ return fs::is_directory(e.path()); })

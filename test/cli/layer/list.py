@@ -21,7 +21,17 @@ class TestFimLayerList(LayerTestBase):
       os.unlink(self.file_layer_external)
 
   def test_list_empty(self):
-    """Test listing layers on a fresh image with only embedded layers"""
+    """Test listing layers — zero layers before commit, one after commit"""
+    # Before commit: no layers should be listed
+    out, err, code = run_cmd(self.file_image, "fim-layer", "list")
+    self.assertEqual(code, 0)
+    self.assertEqual(err, "")
+    self.assertEqual(out.strip(), "", "Expected no layers before commit")
+
+    # Commit the root to create an embedded layer
+    out, err, code = run_cmd(self.file_image, "fim-layer", "commit", "binary")
+    self.assertEqual(code, 0)
+
     # Get debug output to extract actual offsets
     os.environ["FIM_DEBUG"] = "1"
     debug_out, _, _ = run_cmd(self.file_image, "fim-exec", "echo", "test")
@@ -38,8 +48,8 @@ class TestFimLayerList(LayerTestBase):
     out, err, code = run_cmd(self.file_image, "fim-layer", "list")
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
-    # Should have at least one embedded layer (the base system)
-    lines = out.strip().split('\n')
+    # Should have at least one embedded layer after commit
+    lines = out.strip().split('\n') if out.strip() else []
     self.assertGreater(len(lines), 0)
     self.assertEqual(len(lines), len(expected_offsets), "Number of layers doesn't match debug output")
     # Check format: index:offset:size:path and validate against debug output
@@ -63,7 +73,7 @@ class TestFimLayerList(LayerTestBase):
     """Test listing layers after committing changes"""
     # Get initial layer count
     out_before, _, _ = run_cmd(self.file_image, "fim-layer", "list")
-    initial_count = len(out_before.strip().split('\n'))
+    initial_count = len(out_before.strip().split('\n')) if out_before.strip() else 0
     # Create and commit a layer
     self.create_script("test layer 1")
     out, err, code = run_cmd(self.file_image, "fim-layer", "commit", "binary")
@@ -85,7 +95,7 @@ class TestFimLayerList(LayerTestBase):
     """Test listing layers after multiple commits"""
     # Get initial layer count
     out_before, _, _ = run_cmd(self.file_image, "fim-layer", "list")
-    initial_count = len(out_before.strip().split('\n'))
+    initial_count = len(out_before.strip().split('\n')) if out_before.strip() else 0
     # Commit multiple layers
     num_commits = 3
     for i in range(num_commits):
@@ -108,14 +118,14 @@ class TestFimLayerList(LayerTestBase):
     """Test listing with external layer files via FIM_LAYERS"""
     # Get initial layer count
     out_before, _, _ = run_cmd(self.file_image, "fim-layer", "list")
-    initial_count = len(out_before.strip().split('\n'))
+    initial_count = len(out_before.strip().split('\n')) if out_before.strip() else 0
     # Create an external layer file
     self.create_script("external layer content")
     out, err, code = run_cmd(
       self.file_image,
       "fim-layer",
       "create",
-      str(self.dir_image / "root"),
+      str(self.get_active_root_dir()),
       str(self.file_layer_external)
     )
     self.assertEqual(code, 0)
@@ -180,7 +190,7 @@ class TestFimLayerList(LayerTestBase):
     """Test listing with layers in the managed layers directory"""
     # Get initial layer count
     out_before, _, _ = run_cmd(self.file_image, "fim-layer", "list")
-    initial_count = len(out_before.strip().split('\n'))
+    initial_count = len(out_before.strip().split('\n')) if out_before.strip() else 0
     # Create a managed layer
     self.create_script("managed layer content")
     out, _, code = run_cmd(self.file_image, "fim-layer", "commit", "layer")
@@ -201,19 +211,19 @@ class TestFimLayerList(LayerTestBase):
     """Test listing with a mix of embedded, external (FIM_LAYERS), and managed layers"""
     # Get initial embedded layer count
     out_initial, _, _ = run_cmd(self.file_image, "fim-layer", "list")
-    initial_embedded_count = len(out_initial.strip().split('\n'))
+    initial_embedded_count = len(out_initial.strip().split('\n')) if out_initial.strip() else 0
     # Step 1: Commit a layer to binary (new embedded layer)
     self.create_script("embedded layer 1")
     out, err, code = run_cmd(self.file_image, "fim-layer", "commit", "binary")
     self.assertEqual(code, 0)
     self.assertIn("Filesystem appended to binary", out)
-    shutil.rmtree(self.dir_image / "root", ignore_errors=True)
+    shutil.rmtree(self.get_active_root_dir(), ignore_errors=True)
     # Step 2: Create a managed layer (saved to layers directory)
     self.create_script("managed layer 1")
     out, err, code = run_cmd(self.file_image, "fim-layer", "commit", "layer")
     self.assertEqual(code, 0)
     self.assertIn("Layer saved to", out)
-    shutil.rmtree(self.dir_image / "root", ignore_errors=True)
+    shutil.rmtree(self.get_active_root_dir(), ignore_errors=True)
     # Step 3: Create an external layer file (via FIM_LAYERS)
     external_layer = self.dir_data / "external_test.layer"
     self.create_script("external layer 1")
@@ -221,7 +231,7 @@ class TestFimLayerList(LayerTestBase):
       self.file_image,
       "fim-layer",
       "create",
-      str(self.dir_image / "root"),
+      str(self.get_active_root_dir()),
       str(external_layer)
     )
     self.assertEqual(code, 0)

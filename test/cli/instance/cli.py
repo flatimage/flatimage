@@ -3,9 +3,14 @@
 import time
 from .common import InstanceTestBase
 from cli.test_runner import run_cmd, spawn_cmd
+from cli.test_helpers import init_debian
 
 class TestFimInstanceCli(InstanceTestBase):
   """Test suite for fim-instance CLI argument validation"""
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
 
   def test_cli(self):
     """Test CLI argument validation"""

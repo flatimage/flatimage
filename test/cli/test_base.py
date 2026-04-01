@@ -31,6 +31,8 @@ class TestBase(unittest.TestCase):
     # Re-create an empty alternative XDG_DATA_HOME
     shutil.rmtree(self.dir_xdg, ignore_errors=True)
     self.dir_xdg.mkdir(parents=True, exist_ok=False)
+    # Disable compression for faster test commits
+    os.environ["FIM_COMPRESSION_LEVEL"] = "0"
 
   def tearDown(self):
     # Disable debugging

@@ -3,8 +3,13 @@
 import unittest
 from .common import RecipeTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimRecipeInstall(RecipeTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Test suite for fim-recipe install command:
   - Install packages from recipes

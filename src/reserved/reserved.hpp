@@ -80,13 +80,16 @@ struct Reserved
   // unshare
   constexpr static uint64_t const fim_reserved_offset_unshare_begin = fim_reserved_offset_remote_end;
   constexpr static uint64_t const fim_reserved_offset_unshare_end = fim_reserved_offset_unshare_begin + 2;
+  // root selection (active root name string, e.g., "debian-bookworm")
+  constexpr static uint64_t const fim_reserved_offset_root_begin = fim_reserved_offset_unshare_end;
+  constexpr static uint64_t const fim_reserved_offset_root_end = fim_reserved_offset_root_begin + 256;
 
   /**
    * @brief Validates reserved space layout at compile-time
    */
   constexpr Reserved()
   {
-    static_assert(fim_reserved_offset_unshare_end < FIM_RESERVED_SIZE, "Insufficient reserved space");
+    static_assert(fim_reserved_offset_root_end < FIM_RESERVED_SIZE, "Insufficient reserved space");
   }
 };
 
@@ -126,6 +129,9 @@ uint64_t const FIM_RESERVED_OFFSET_REMOTE_END = FIM_RESERVED_OFFSET + reserved.f
 // Unshare
 uint64_t const FIM_RESERVED_OFFSET_UNSHARE_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_unshare_begin;
 uint64_t const FIM_RESERVED_OFFSET_UNSHARE_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_unshare_end;
+// Root selection
+uint64_t const FIM_RESERVED_OFFSET_ROOT_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_root_begin;
+uint64_t const FIM_RESERVED_OFFSET_ROOT_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_root_end;
 
 
 

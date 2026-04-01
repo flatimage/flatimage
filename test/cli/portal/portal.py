@@ -3,8 +3,13 @@
 import subprocess
 from .common import PortalTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimPortal(PortalTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """Test suite for Portal IPC system"""
 
   def run_host_cmd(self, *args):

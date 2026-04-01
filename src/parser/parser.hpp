@@ -18,6 +18,7 @@
 
 #include "../macro.hpp"
 #include "interface.hpp"
+#include "flags.hpp"
 #include "cmd/help.hpp"
 
 /**
@@ -206,9 +207,59 @@ class VecArgs
 
     case FimCommand::ROOT:
     {
-      return CmdType(CmdRoot(Pop(args.pop_front<"C::Incorrect number of arguments for fim-root">())
-        , args.data())
+      CmdRootOp op = Pop(
+          CmdRootOp::from_string(Pop(args.pop_front<"C::Missing subcommand for fim-root (builder,system). See fim-help root">()))
+        , "C::Invalid root subcommand"
       );
+
+      CmdRoot cmd_root;
+      switch(op)
+      {
+        case CmdRootOp::BUILDER:
+          cmd_root.sub_cmd = CmdRoot::Builder{.args = args.data()};
+          args.clear();
+          break;
+
+        case CmdRootOp::SYSTEM:
+        {
+          return_if(args.empty()
+            , Error("C::Missing op for 'fim-root system' (list,set,show)")
+          );
+          CmdRootSystemOp sys_op = Pop(
+              CmdRootSystemOp::from_string(Pop(args.pop_front<"C::Missing system operation">()))
+            , "C::Invalid system operation"
+          );
+          switch(sys_op)
+          {
+            case CmdRootSystemOp::LIST:
+              return_if(not args.empty()
+                , Error("C::'fim-root system list' takes no arguments")
+              );
+              cmd_root.sub_cmd = CmdRoot::SystemList{};
+              break;
+            case CmdRootSystemOp::SET:
+              return_if(args.size() != 1
+                , Error("C::'fim-root system set' takes exactly one argument: <name>")
+              );
+              cmd_root.sub_cmd = CmdRoot::SystemSet{.name = args.data().front()};
+              args.clear();
+              break;
+            case CmdRootSystemOp::SHOW:
+              return_if(not args.empty()
+                , Error("C::'fim-root system show' takes no arguments")
+              );
+              cmd_root.sub_cmd = CmdRoot::SystemShow{};
+              break;
+            case CmdRootSystemOp::NONE:
+              return Error("C::Invalid system operation");
+          }
+          break;
+        }
+
+        case CmdRootOp::NONE:
+          return Error("C::Invalid root subcommand");
+      }
+      return CmdType(cmd_root);
     }
 
     // Configure permissions for the container

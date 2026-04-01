@@ -39,7 +39,8 @@ class TestFimLayerCommit(LayerTestBase):
 
   def test_commit(self):
     """Test committing changes to new layers"""
-    count_layers=1
+    out, _, _ = run_cmd(self.file_image, "fim-layer", "list")
+    count_layers = len(out.strip().split('\n')) if out.strip() else 0
     for i in ["hello world", "second layer", "third layer"]:
       # Check if top-most layer is the one committed
       (output, debug) = self.commit(i)
@@ -53,6 +54,8 @@ class TestFimLayerCommit(LayerTestBase):
 
   def test_commit_to_file(self):
     """Test committing changes to a separate layer file"""
+    # Commit base root so removing the root dir doesn't trigger empty root validation
+    run_cmd(self.file_image, "fim-layer", "commit", "binary")
     # Create script in overlay
     self.create_script("saved to file")
     # Define layer file path
@@ -62,7 +65,7 @@ class TestFimLayerCommit(LayerTestBase):
     self.assertIn("Layer saved to", out)
     self.assertEqual(code, 0)
     # Remove overlay directory
-    shutil.rmtree(self.dir_image / "root", ignore_errors=False)
+    shutil.rmtree(self.get_active_root_dir(), ignore_errors=False)
     # Verify script is NOT in the binary (layer wasn't appended)
     self.script_exec(None, None, 127)
     # Now add the layer file to the binary
@@ -70,7 +73,7 @@ class TestFimLayerCommit(LayerTestBase):
     self.assertEqual(code, 0)
     self.assertIn("Included novel layer from file", out)
     # Remove directory from host again
-    shutil.rmtree(self.dir_image / "root", ignore_errors=False)
+    shutil.rmtree(self.get_active_root_dir(), ignore_errors=False)
     # The script should work
     self.script_exec("saved to file", None, 0)
     # Clean up layer file
@@ -134,7 +137,7 @@ class TestFimLayerCommit(LayerTestBase):
       self.create_script("permissive erasure test")
 
       # Test case 1: File that cannot be removed
-      test_dir = self.dir_image / "root" / "test"
+      test_dir = self.get_active_root_dir() / "test"
       test_dir.mkdir(parents=True, exist_ok=False)
       test_file = test_dir / "locked_file.txt"
       with open(test_file, "w") as f:
@@ -144,7 +147,7 @@ class TestFimLayerCommit(LayerTestBase):
 
       # Test case 2: Empty directory that cannot be removed
       # Create a directory that will be empty after its files are removed
-      empty_parent = self.dir_image / "root" / "empty_parent"
+      empty_parent = self.get_active_root_dir() / "empty_parent"
       empty_dir = empty_parent / "empty_dir"
       empty_dir.mkdir(parents=True, exist_ok=False)
       removable_file = empty_dir / "removable.txt"
@@ -173,4 +176,4 @@ class TestFimLayerCommit(LayerTestBase):
     finally:
       os.environ["FIM_DEBUG"] = "0"
       # Clean up: restore ownership so tearDown can clean up properly
-      subprocess.run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(self.dir_image / "root")], check=False)
+      subprocess.run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(self.get_active_root_dir())], check=False)

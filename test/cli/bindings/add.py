@@ -4,8 +4,13 @@ import unittest
 from pathlib import Path
 from .common import BindTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimBindAdd(BindTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Test suite for fim-bind add command:
   - Add read-only bindings

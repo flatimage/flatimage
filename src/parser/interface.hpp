@@ -38,10 +38,17 @@ namespace fs = std::filesystem;
 
 }
 
+ENUM(CmdRootOp, BUILDER, SYSTEM);
+ENUM(CmdRootSystemOp, LIST, SET, SHOW);
+
 struct CmdRoot
 {
-  std::string program;
-  std::vector<std::string> args;
+  struct Builder    { std::vector<std::string> args; };
+  struct SystemList {};
+  struct SystemSet  { std::string name; };
+  struct SystemShow {};
+
+  std::variant<Builder, SystemList, SystemSet, SystemShow> sub_cmd;
 };
 
 struct CmdExec

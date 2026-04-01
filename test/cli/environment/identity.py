@@ -8,8 +8,13 @@ import getpass
 import pwd
 from .common import EnvTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimEnvIdentity(EnvTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Tests for user identity configuration (UID, GID, USER, HOME, SHELL, PS1).
   """
@@ -188,7 +193,7 @@ class TestFimEnvIdentity(EnvTestBase):
     self.assertEqual(code, 0)
 
   def test_root_mode_override(self):
-    """Test that fim-root always uses UID=0 regardless of custom values"""
+    """Test that FIM_ROOT=1 always uses UID=0 regardless of custom values"""
     # Set custom UID/GID
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "UID=5000", "GID=5000")
     self.assertEqual(err, "")
@@ -197,18 +202,20 @@ class TestFimEnvIdentity(EnvTestBase):
     out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
     self.assertEqual(out, "5000")
     self.assertEqual(code, 0)
-    # fim-root should override and use UID=0
-    out,err,code = run_cmd(self.file_image, "fim-root", "id", "-u")
+    # FIM_ROOT=1 should override and use UID=0
+    os.environ["FIM_ROOT"] = "1"
+    out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
     self.assertEqual(out, "0")
     self.assertEqual(code, 0)
-    # fim-root should be root user
-    out,err,code = run_cmd(self.file_image, "fim-root", "whoami")
+    # FIM_ROOT=1 should be root user
+    out,err,code = run_cmd(self.file_image, "fim-exec", "whoami")
     self.assertEqual(out, "root")
     self.assertEqual(code, 0)
     # Verify passwd entry for root
-    out,err,code = run_cmd(self.file_image, "fim-root", "cat", "/etc/passwd")
+    out,err,code = run_cmd(self.file_image, "fim-exec", "cat", "/etc/passwd")
     self.assertIn("root:x:0:0:root:/root:", out)
     self.assertEqual(code, 0)
+    os.environ["FIM_ROOT"] = "0"
 
   def test_invalid_uid_fallback(self):
     """Test that invalid UID values fall back to host defaults"""

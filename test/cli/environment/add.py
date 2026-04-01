@@ -6,8 +6,13 @@ Test suite for fim-env add command.
 import os
 from .common import EnvTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimEnvAdd(EnvTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Tests for fim-env add command - adding environment variables.
   """

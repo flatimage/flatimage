@@ -5,9 +5,16 @@ import re
 import time
 from .common import InstanceTestBase
 from cli.test_runner import run_cmd, spawn_cmd
+from cli.test_helpers import init_debian
 
 class TestFimInstanceList(InstanceTestBase):
   """Test suite for fim-instance list command"""
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
+    # Commit so unionfs is used — bwrap native overlay blocks concurrent instances
+    run_cmd(self.file_image, "fim-layer", "commit", "binary")
 
   def test_instances_list(self):
     """Test listing active instances"""
@@ -23,11 +30,10 @@ class TestFimInstanceList(InstanceTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     self.assertEqual(out.count('\n'), 0)
-    # Spawn command as root
-    procs.append(spawn_cmd(self.file_image, "fim-root", "sleep", "5"))
+    # Spawn two instances as regular user
+    procs.append(spawn_cmd(self.file_image, "fim-exec", "sleep", "10"))
     time.sleep(1)
-    # Spawn command as regular user
-    procs.append(spawn_cmd(self.file_image, "fim-exec", "sleep", "5"))
+    procs.append(spawn_cmd(self.file_image, "fim-exec", "sleep", "10"))
     time.sleep(1)
     # Check for multiple instances
     out,err,code = run_cmd(self.file_image, "fim-instance", "list")

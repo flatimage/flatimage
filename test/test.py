@@ -77,8 +77,21 @@ from cli.remote.show import TestFimRemoteShow
 from cli.remote.clear import TestFimRemoteClear
 from cli.remote.workflow import TestFimRemoteWorkflow
 
-# Root tests
-from cli.root.root import TestFimRoot
+# Root tests (multi-root)
+from cli.root.cli import TestFimRootCli
+from cli.root.install import TestFimRootInstall
+from cli.root.install_override import TestFimRootInstallOverride
+from cli.root.system_list import TestFimRootSystemList
+from cli.root.system_set import TestFimRootSystemSet
+from cli.root.system_show import TestFimRootSystemShow
+from cli.root.remote_list import TestFimRootRemoteList
+from cli.root.release_list import TestFimRootReleaseList
+from cli.root.search import TestFimRootSearch
+from cli.root.query import TestFimRootQuery
+from cli.root.workflow import TestFimRootWorkflow
+from cli.root.recovery import TestFimRootRecovery
+from cli.root.idempotency import TestFimRootIdempotency
+from cli.root.multi_commit import TestFimRootMultiCommit
 
 # Unshare tests
 from cli.unshare.add import TestFimUnshareAdd
@@ -155,8 +168,21 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteShow))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteClear))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteWorkflow))
-  # Root tests
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRoot))
+  # Root tests (multi-root)
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootCli))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootInstall))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootInstallOverride))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSystemList))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSystemSet))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSystemShow))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootRemoteList))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootReleaseList))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSearch))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootQuery))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootWorkflow))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootRecovery))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootIdempotency))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootMultiCommit))
   # Unshare tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareAdd))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareSet))

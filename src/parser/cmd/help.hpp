@@ -376,13 +376,31 @@ inline std::string recipe_usage()
 inline std::string root_usage()
 {
   return HelpEntry{"fim-root"}
-    .with_description("Executes a command as the root user")
-    .with_usage("fim-root <program> [args...]")
+    .with_description("Manage root systems")
+    .with_usage("fim-root builder <args>...")
     .with_args({
-      { "program", "Name of the program to execute, it can be the name of a binary or the full path" },
-      { "args...", "Arguments for the executed program" },
+      { "builder", "Delegate to the package resolver. Args are passed verbatim." },
+      { "args...", "Arguments forwarded to the package resolver (install/search/query/remote/release)" },
     })
-    .with_example(R"(fim-root id -u)")
+    .with_example(R"(fim-root builder --from debian:bookworm install bash firefox)")
+    .with_example(R"(fim-root builder --from alpine:v3.21 search 'busybox*')")
+    .with_example(R"(fim-root builder remote list)")
+    .with_usage("fim-root system list")
+    .with_args({
+      { "system", "Manage roots already installed on this image" },
+      { "list", "List installed root systems with the active marker" },
+    })
+    .with_usage("fim-root system set <name>")
+    .with_args({
+      { "set", "Switch the active root system to <name>" },
+      { "name", "Name of an installed root (see system list)" },
+    })
+    .with_example(R"(fim-root system set arch-rolling)")
+    .with_usage("fim-root system show")
+    .with_args({
+      { "show", "Print the active root system name (or '(none)')" },
+    })
+    .with_note("Pass --help to fim-root builder for the package resolver's full grammar.")
     .get();
 }
 

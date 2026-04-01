@@ -3,8 +3,15 @@
 import os
 from .common import CasefoldTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimCasefoldOn(CasefoldTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
+    # Commit so there's a layer and the overlay activates
+    run_cmd(self.file_image, "fim-layer", "commit", "binary")
   """Test suite for fim-casefold on command"""
 
   def test_casefold_enabled(self):

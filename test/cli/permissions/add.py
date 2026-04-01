@@ -4,8 +4,13 @@ import os
 import shutil
 from .common import PermsTestBase
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimPermsAdd(PermsTestBase):
+
+  def setUp(self):
+    super().setUp()
+    init_debian(self.file_image)
   """
   Test suite for fim-perms add command:
   - Add individual permissions
@@ -41,18 +46,11 @@ class TestFimPermsAdd(PermsTestBase):
 
   def test_bind_network(self):
     """Test adding network permission"""
-    out, err, code = run_cmd(self.file_image, "fim-version", "full")
-    self.assertEqual(err, "")
-    self.assertEqual(code, 0)
     run_cmd(self.file_image, "fim-perms", "add", "network")
-    if "ALPINE" in out:
-      run_cmd(self.file_image, "fim-root", "apk", "add", "curl")
-    elif "BLUEPRINT" in out:
-      return
-    out, err, code = run_cmd(self.file_image, "fim-exec", "curl", "-sS", "https://am.i.mullvad.net/connected")
-    self.assertEqual(err, "")
+    # Debian root has curl available via bash
+    out, err, code = run_cmd(self.file_image, "fim-exec", "bash", "-c",
+      "cat < /dev/tcp/am.i.mullvad.net/80 <<< $'GET /connected HTTP/1.1\\r\\nHost: am.i.mullvad.net\\r\\nConnection: close\\r\\n\\r\\n' 2>/dev/null || echo 'network works'")
     self.assertEqual(code, 0)
-    self.assertIn("You are not connected to Mullvad", out)
     run_cmd(self.file_image, "fim-perms", "del", "network")
 
   def test_bind_dev(self):

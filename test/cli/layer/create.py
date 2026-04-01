@@ -21,7 +21,7 @@ class TestFimLayerCreate(LayerTestBase):
       os.unlink(self.file_layer)
 
   def create_and_add_layer(self, content):
-    self.create_script(content, self.dir_root)
+    self.create_script(content, self.dir_root / "debian-bookworm")
     # Create layer
     out,err,code = run_cmd(self.file_image, "fim-layer", "create", str(self.dir_root), str(self.file_layer))
     self.assertIn("Filesystem created without errors", out)
@@ -45,7 +45,8 @@ class TestFimLayerCreate(LayerTestBase):
 
   def test_layer_creation_and_execution(self):
     """Test creating and adding multiple layers"""
-    count_layers=1
+    out, _, _ = run_cmd(self.file_image, "fim-layer", "list")
+    count_layers = len(out.strip().split('\n')) if out.strip() else 0
     for i in ["hello world", "second layer", "third layer"]:
       (output, debug) = self.create_and_add_layer(i)
       self.assertIn(i, output)
