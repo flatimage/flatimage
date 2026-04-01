@@ -204,6 +204,8 @@ constexpr std::array<const char*,403> const arr_busybox_applet
   fs::path path_file_dwarfs_aio = dir.app_bin / "dwarfs_aio";
   Try(f_symlink(path_file_dwarfs_aio, dir.app_bin / "dwarfs"));
   Try(f_symlink(path_file_dwarfs_aio, dir.app_bin / "mkdwarfs"));
+  Try(f_symlink(path_file_dwarfs_aio, dir.app_bin / "dwarfsck"));
+  Try(f_symlink(path_file_dwarfs_aio, dir.app_bin / "dwarfsextract"));
   auto end = std::chrono::high_resolution_clock::now();
 
   // Create busybox symlinks, allow (symlinks exists) errors
