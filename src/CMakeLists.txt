@@ -28,8 +28,6 @@ endif()
 find_package(Git REQUIRED)
 
 # Required variables
-## Distribution
-require_variable_env(FIM_DIST)
 ## Reserved size for persistent flatimage configuration
 require_variable_env(FIM_RESERVED_SIZE)
 ## Metadata information about binary dependencies
@@ -81,7 +79,6 @@ target_compile_options(boot PRIVATE --std=gnu++23 -static -Wall -Os -Wextra
 )
 target_link_options(boot PRIVATE -static)
 target_compile_definitions(boot PRIVATE
-  FIM_DIST="$ENV{FIM_DIST}"
   FIM_RESERVED_SIZE=${FIM_RESERVED_SIZE}
   FIM_FILE_TOOLS="${FIM_FILE_TOOLS}"
   FIM_FILE_META="${FIM_FILE_META}"

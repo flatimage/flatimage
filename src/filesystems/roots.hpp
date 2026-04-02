@@ -28,6 +28,25 @@ namespace fs = std::filesystem;
 
 }
 
+/// Parsed root name components (e.g., "debian-bookworm" → {name="debian", release="bookworm"})
+struct Distribution
+{
+  std::string name;     // "debian", "alpine", "fedora", etc
+  std::string release;  // "bookworm", "v3.21", "42", etc
+};
+
+/// Parses a root name into its distribution components
+[[nodiscard]] inline Value<Distribution> distribution_parse(std::string const& name_root)
+{
+  auto pos = name_root.find('-');
+  return_if(pos == std::string::npos,
+    Error("C::Invalid root name '{}': expected format 'name-release'", name_root));
+  return Distribution{
+    .name = name_root.substr(0, pos),
+    .release = name_root.substr(pos + 1),
+  };
+}
+
 /**
  * @brief Discovers all root system names from the upper directory and committed layers
  *
@@ -40,7 +59,7 @@ namespace fs = std::filesystem;
  * @param path_bin_dwarfsck Path to the dwarfsck binary
  * @return Set of root directory names found across all sources
  */
-[[nodiscard]] inline Value<std::set<std::string>> roots_list(
+[[nodiscard]] inline Value<std::set<std::string>> list(
     fs::path const& path_dir_roots
   , ns_filesystems::ns_layers::Layers const& layers
   , fs::path const& path_bin_dwarfsck)

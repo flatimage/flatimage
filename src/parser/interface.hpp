@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "../lib/env.hpp"
 #include "../reserved/permissions.hpp"
 #include "../reserved/unshare.hpp"
 #include "../std/enum.hpp"
@@ -319,7 +320,7 @@ struct CmdVersion
       ns_db::Db db;
       db("VERSION") = FIM_VERSION;
       db("COMMIT") = FIM_COMMIT;
-      db("DISTRIBUTION") = FIM_DIST;
+      db("ROOT_ACTIVE") = ns_env::get_expected("FIM_ROOT_ACTIVE").value_or("");
       db("TIMESTAMP") = FIM_TIMESTAMP;
       return Pop(db.dump());
     }

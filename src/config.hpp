@@ -30,7 +30,6 @@
 #include "lib/log.hpp"
 #include "macro.hpp"
 #include "std/expected.hpp"
-#include "std/enum.hpp"
 #include "reserved/casefold.hpp"
 #include "reserved/notify.hpp"
 #include "reserved/overlay.hpp"
@@ -48,9 +47,6 @@
 #endif
 
 // Distribution
-#ifndef FIM_DIST
-#error "FIM_DIST is undefined"
-#endif
 
 // Compilation timestamp
 #ifndef FIM_TIMESTAMP
@@ -87,9 +83,6 @@ using DaemonMode = ns_db::ns_portal::ns_daemon::Mode;
  */
 namespace ns_config
 {
-
-// Distribution enum
-ENUM(Distribution, ARCH, ALPINE, BLUEPRINT)
 
 namespace
 {
@@ -529,7 +522,6 @@ struct Flags
  */
 struct FlatImage
 {
-  Distribution const distribution;  ///< Linux distribution (ARCH/ALPINE/BLUEPRINT)
   pid_t const pid;                  ///< Current instance process ID
   std::string name_root_active;     ///< Active root system name (e.g., "debian-bookworm")
   Flags flags;                      ///< Runtime feature flags
@@ -601,9 +593,6 @@ struct FlatImage
  */
 [[nodiscard]] inline Value<std::shared_ptr<FlatImage>> config()
 {
-  // Distribution
-  Distribution const distribution = Pop(Distribution::from_string(FIM_DIST));
-
   // Standard paths
   Path path = Pop(Path::create());
 
@@ -684,14 +673,13 @@ struct FlatImage
   ns_env::set("FIM_DIR_INSTANCE", path.dir.instance, ns_env::Replace::Y);
   ns_env::set("FIM_DIR_LAYERS", path.dir.host_data_layers, ns_env::Replace::Y);
   ns_env::set("FIM_PID", pid, ns_env::Replace::Y);
-  ns_env::set("FIM_DIST", FIM_DIST, ns_env::Replace::Y);
+  ns_env::set("FIM_ROOT_ACTIVE", name_root, ns_env::Replace::Y);
   ns_env::set("FIM_DIR_RUNTIME", path.dir.runtime, ns_env::Replace::Y);
   ns_env::set("FIM_DIR_RUNTIME_HOST", path.dir.runtime_host, ns_env::Replace::Y);
   ns_env::set("FIM_DIR_DATA", path.dir.host_data, ns_env::Replace::Y);
 
   // Create FlatImage object
   return std::shared_ptr<FlatImage>(new FlatImage{
-    .distribution = distribution,
     .pid = pid,
     .name_root_active = name_root,
     .flags = flags,

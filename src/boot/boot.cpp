@@ -92,7 +92,6 @@ int main(int argc, char** argv)
   // Make variables available in environment
   ns_env::set("FIM_VERSION", FIM_VERSION, ns_env::Replace::Y);
   ns_env::set("FIM_COMMIT", FIM_COMMIT, ns_env::Replace::Y);
-  ns_env::set("FIM_DIST", FIM_DIST, ns_env::Replace::Y);
   ns_env::set("FIM_TIMESTAMP", FIM_TIMESTAMP, ns_env::Replace::Y);
   // If it is outside /tmp, move the binary
   Pop(ns_relocate::relocate(argv, FIM_RESERVED_OFFSET), "C::Failure to relocate binary");

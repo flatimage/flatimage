@@ -289,7 +289,7 @@ using namespace ns_parser::ns_interface;
     else if(std::get_if<CmdRoot::SystemList>(&(cmd->sub_cmd)))
     {
       std::string name_root_active = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
-      auto names_root = Pop(ns_filesystems::ns_roots::roots_list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
+      auto names_root = Pop(ns_filesystems::ns_roots::list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
       if(names_root.empty())
       {
         std::println("No roots found.");
@@ -304,7 +304,7 @@ using namespace ns_parser::ns_interface;
     }
     else if(auto cmd_set = std::get_if<CmdRoot::SystemSet>(&(cmd->sub_cmd)))
     {
-      auto names_root = Pop(ns_filesystems::ns_roots::roots_list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
+      auto names_root = Pop(ns_filesystems::ns_roots::list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
       return_if(not names_root.contains(cmd_set->name)
         , Error("C::Root '{}' does not exist", cmd_set->name)
       );
@@ -579,14 +579,6 @@ using namespace ns_parser::ns_interface;
   // Fetch and install recipes
   else if ( auto cmd = std::get_if<ns_parser::CmdRecipe>(&variant_cmd) )
   {
-    // Split "debian-bookworm" → ("debian", "bookworm")
-    auto root_parts = [](std::string const& name) -> Value<std::pair<std::string, std::string>>
-    {
-      auto pos = name.find('-');
-      return_if(pos == std::string::npos, Error("C::Invalid root name '{}': expected format 'distro-release'", name));
-      return std::pair{name.substr(0, pos), name.substr(pos + 1)};
-    };
-
     if(std::get_if<CmdRecipe::Fetch>(&(cmd->sub_cmd)))
     {
       Pop(ns_recipe::fetch(
@@ -599,19 +591,19 @@ using namespace ns_parser::ns_interface;
     else if(auto cmd_info = std::get_if<CmdRecipe::Info>(&(cmd->sub_cmd)))
     {
       return_if(fim.name_root_active.empty(), Error("C::No root system configured. Use 'fim-root init' first."));
-      auto [distro, release] = Pop(root_parts(fim.name_root_active));
+      auto dist = Pop(ns_filesystems::ns_roots::distribution_parse(fim.name_root_active));
       for(auto const& recipe : cmd_info->recipes)
       {
-        Pop(ns_recipe::info(distro, release, fim.path.dir.host_data, recipe), "E::Failed to get recipe info");
+        Pop(ns_recipe::info(dist, fim.path.dir.host_data, recipe), "E::Failed to get recipe info");
       }
     }
     else if(auto cmd_install = std::get_if<CmdRecipe::Install>(&(cmd->sub_cmd)))
     {
       return_if(fim.name_root_active.empty(), Error("C::No root system configured for recipe install"));
-      auto [distro, release] = Pop(root_parts(fim.name_root_active));
+      auto dist = Pop(ns_filesystems::ns_roots::distribution_parse(fim.name_root_active));
       // Auto-fetch if recipes not cached
       fs::path path_dir_recipes = fim.path.dir.host_data / "recipes";
-      if(not Try(fs::exists(path_dir_recipes / distro / release)))
+      if(not Try(fs::exists(path_dir_recipes / dist.name / dist.release)))
       {
         Pop(ns_recipe::fetch(
             Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::No remote URL configured. Use 'fim-remote set <url>'")
@@ -621,7 +613,7 @@ using namespace ns_parser::ns_interface;
         ), "E::Failed to auto-fetch recipes");
       }
       // Install packages from recipes via flatroot
-      return ns_recipe::install(fim, distro, release, fim.path.dir.host_data, cmd_install->recipes);
+      return ns_recipe::install(fim, dist, fim.path.dir.host_data, cmd_install->recipes);
     }
     else
     {

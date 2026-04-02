@@ -17,6 +17,7 @@
 #include "../../std/expected.hpp"
 #include "../../std/filesystem.hpp"
 #include "../../db/recipe.hpp"
+#include "../../filesystems/roots.hpp"
 #include "../../config.hpp"
 #include "desktop.hpp"
 
@@ -29,19 +30,17 @@ namespace fs = std::filesystem;
  * @brief Constructs the path to a recipe file in the local cache
  *
  * @param path_dir_download Directory where recipes are cached
- * @param distro Distribution name (e.g., "debian")
- * @param release Release name (e.g., "bookworm")
+ * @param dist Distribution identity (name + release)
  * @param recipe Name of the recipe
  * @return fs::path Path to the recipe JSON file
  */
 inline fs::path get_path_recipe(
     fs::path const& path_dir_download
-  , std::string const& distro
-  , std::string const& release
+  , ns_filesystems::ns_roots::Distribution const& dist
   , std::string const& recipe
 )
 {
-  return path_dir_download / "recipes" / distro / release / std::format("{}.json", recipe);
+  return path_dir_download / "recipes" / dist.name / dist.release / std::format("{}.json", recipe);
 }
 
 } // namespace
@@ -61,21 +60,19 @@ namespace ns_recipe
 /**
  * @brief Loads a recipe from local cache
  *
- * @param distro Distribution name (e.g., "debian")
- * @param release Release name (e.g., "bookworm")
+ * @param dist Distribution identity (name + release)
  * @param path_dir_download Directory where recipes are cached
  * @param recipe Name of the recipe to load
  * @return Value<ns_db::ns_recipe::Recipe> Recipe object with contents on success, or the respective error
  */
 [[nodiscard]] inline Value<ns_db::ns_recipe::Recipe> load_recipe(
-    std::string const& distro
-  , std::string const& release
+    ns_filesystems::ns_roots::Distribution const& dist
   , fs::path const& path_dir_download
   , std::string const& recipe
 )
 {
   // Construct path to local recipe file
-  fs::path path_file_recipe = get_path_recipe(path_dir_download, distro, release, recipe);
+  fs::path path_file_recipe = get_path_recipe(path_dir_download, dist, recipe);
   // Check if recipe file exists locally
   return_if(not Try(fs::exists(path_file_recipe)),
     Error("E::Recipe '{}' not found locally. Run 'fim-recipe fetch' first.", recipe));
@@ -139,23 +136,21 @@ namespace ns_recipe
 /**
  * @brief Displays information about a locally cached recipe
  *
- * @param distro Distribution name (e.g., "debian")
- * @param release Release name (e.g., "bookworm")
+ * @param dist Distribution identity (name + release)
  * @param path_dir_download Directory where recipes are cached
  * @param recipe Name of the recipe to inspect
  * @return Value<void> Nothing on success, or the respective error
  */
 [[nodiscard]] inline Value<void> info(
-    std::string const& distro
-  , std::string const& release
+    ns_filesystems::ns_roots::Distribution const& dist
   , fs::path const& path_dir_download
   , std::string const& recipe
 )
 {
   // Load recipe
-  ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(distro, release, path_dir_download, recipe));
+  ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(dist, path_dir_download, recipe));
   // Display recipe information
-  fs::path path_file_recipe = get_path_recipe(path_dir_download, distro, release, recipe);
+  fs::path path_file_recipe = get_path_recipe(path_dir_download, dist, recipe);
   std::println("Recipe: {}", recipe);
   std::println("Location: {}", path_file_recipe.string());
   // Description
@@ -193,16 +188,14 @@ namespace ns_recipe
  * package manager internally.
  *
  * @param fim FlatImage configuration object
- * @param distro Distribution name (e.g., "debian")
- * @param release Release name (e.g., "bookworm")
+ * @param dist Distribution identity (name + release)
  * @param path_dir_download Directory where recipes are cached
  * @param recipes Vector of recipe names to install packages from
  * @return Value<int> Exit code on success, or the respective error
  */
 [[nodiscard]] inline Value<int> install(
     ns_config::FlatImage const& fim
-  , std::string const& distro
-  , std::string const& release
+  , ns_filesystems::ns_roots::Distribution const& dist
   , fs::path const& path_dir_download
   , std::vector<std::string> const& recipes
 )
@@ -213,14 +206,14 @@ namespace ns_recipe
   for(auto const& recipe : recipes)
   {
     // Load recipe
-    ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(distro, release, path_dir_download, recipe), "E::Could not load json recipe");
+    ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(dist, path_dir_download, recipe), "E::Could not load json recipe");
     // Extract and collect packages
     auto const& recipe_packages = recipe_obj.get_packages();
     std::ranges::copy(recipe_packages, std::back_inserter(packages));
     // Resolve dependencies locally (all recipes already cached from fetch)
     for(auto const& dep : recipe_obj.get_dependencies())
     {
-      ns_db::ns_recipe::Recipe dep_obj = Pop(load_recipe(distro, release, path_dir_download, dep), "E::Could not load dependency recipe");
+      ns_db::ns_recipe::Recipe dep_obj = Pop(load_recipe(dist, path_dir_download, dep), "E::Could not load dependency recipe");
       std::ranges::copy(dep_obj.get_packages(), std::back_inserter(packages));
     }
     // Check for desktop integration data (use last one found)
@@ -232,7 +225,7 @@ namespace ns_recipe
   }
   // Install via flatroot
   fs::path path_dir_root = fim.path.dir.host_data_roots / fim.name_root_active;
-  std::string arg_from = std::format("{}:{}", distro, release);
+  std::string arg_from = std::format("{}:{}", dist.name, dist.release);
   logger("I::Installing {} packages via flatroot (from: {})", packages.size(), arg_from);
 
   // Set PATH to include FlatImage's extracted binaries
