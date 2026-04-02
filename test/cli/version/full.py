@@ -18,7 +18,7 @@ class TestFimVersionFull(VersionTestBase):
     self.assertEqual(code, 0)
     parsed = json.loads(out)
     self.assertEqual(len(re_commit.findall(parsed["COMMIT"])), 1)
-    self.assertIn(parsed["DISTRIBUTION"], ["ALPINE", "ARCH", "BLUEPRINT"])
+    self.assertIn("ROOT_ACTIVE", parsed)
     timestamp = parsed["TIMESTAMP"]
     self.assertEqual(timestamp[0:4], str(date.today().year))
     self.assertEqual(timestamp[4:6], f"{date.today().month:02d}")

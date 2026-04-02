@@ -1,6 +1,5 @@
 #!/bin/python3
 
-import unittest
 from pathlib import Path
 from .common import RecipeTestBase
 from cli.test_runner import run_cmd
@@ -33,7 +32,7 @@ class TestFimRecipeInfo(RecipeTestBase):
       "description": "Test recipe for GPU drivers",
       "packages": ["mesa", "vulkan-tools", "nvidia-driver"]
     }
-    self.create_mock_recipe(self.get_distribution(), "gpu-test", mock_content)
+    self.create_mock_recipe("gpu-test", mock_content)
     # Get recipe info
     out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "gpu-test")
     # Check fields
@@ -51,10 +50,8 @@ class TestFimRecipeInfo(RecipeTestBase):
     mock_content = {
       "packages": ["package1", "package2"]
     }
-    self.create_mock_recipe(self.get_distribution(), "minimal-recipe", mock_content)
-    # Get recipe info
+    self.create_mock_recipe("minimal-recipe", mock_content)
     out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "minimal-recipe")
-    # Check fields
     self.assertEqual(out, "")
     self.assertIn("Missing 'description' field", err)
     self.assertEqual(code, 125)
@@ -64,10 +61,8 @@ class TestFimRecipeInfo(RecipeTestBase):
     mock_content = {
       "description": "Recipe with no packages"
     }
-    self.create_mock_recipe(self.get_distribution(), "empty-recipe", mock_content)
-    # Get recipe info
+    self.create_mock_recipe("empty-recipe", mock_content)
     out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "empty-recipe")
-    # Check fields
     self.assertEqual(out, "")
     self.assertIn("Missing 'packages' field", err)
     self.assertEqual(code, 125)
@@ -77,8 +72,8 @@ class TestFimRecipeInfo(RecipeTestBase):
     # Create two mock recipes
     mock1 = {"description": "First recipe", "packages": ["pkg1"]}
     mock2 = {"description": "Second recipe", "packages": ["pkg2"]}
-    self.create_mock_recipe(self.get_distribution(), "recipe1", mock1)
-    self.create_mock_recipe(self.get_distribution(), "recipe2", mock2)
+    self.create_mock_recipe("recipe1", mock1)
+    self.create_mock_recipe("recipe2", mock2)
     # Get recipe info
     out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "recipe1,recipe2")
     # Should display info for both recipes
@@ -93,7 +88,7 @@ class TestFimRecipeInfo(RecipeTestBase):
 
   def test_json_missing_fields(self):
     """Test info on a recipe with missing JSON fields"""
-    cache_path = self.get_recipe_cache_path(self.get_distribution(), "nofields-recipe")
+    cache_path = self.get_recipe_cache_path("nofields-recipe")
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     with open(cache_path, 'w') as f:
       f.write("{}")
@@ -106,7 +101,7 @@ class TestFimRecipeInfo(RecipeTestBase):
 
   def test_empty_json(self):
     """Test info on a recipe with an empty JSON"""
-    cache_path = self.get_recipe_cache_path(self.get_distribution(), "empty-recipe")
+    cache_path = self.get_recipe_cache_path("empty-recipe")
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     Path(cache_path).touch()
     # Get recipe info
@@ -118,7 +113,7 @@ class TestFimRecipeInfo(RecipeTestBase):
 
   def test_info_malformed_json(self):
     """Test info on a recipe with malformed JSON"""
-    cache_path = self.get_recipe_cache_path(self.get_distribution(), "broken-recipe")
+    cache_path = self.get_recipe_cache_path("broken-recipe")
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     with open(cache_path, 'w') as f:
       f.write("{invalid json content")
@@ -131,9 +126,9 @@ class TestFimRecipeInfo(RecipeTestBase):
 
   def test_info_empty_file(self):
     """Test info on an empty recipe file"""
-    cache_path = self.get_recipe_cache_path(self.get_distribution(), "empty-file")
+    cache_path = self.get_recipe_cache_path("empty-file")
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache_path.touch() 
+    cache_path.touch()
     out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "empty-file")
     self.assertEqual(out, "")
     self.assertIn("Empty json file", err)
@@ -150,7 +145,7 @@ class TestFimRecipeInfo(RecipeTestBase):
       "dependencies": ["xorg", "gpu"],
       "packages": ["supertuxkart"]
     }
-    self.create_mock_recipe(self.get_distribution(), "supertuxkart", mock_content)
+    self.create_mock_recipe("supertuxkart", mock_content)
     out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "supertuxkart")
     self.assertIn("Recipe: supertuxkart", out)
     self.assertIn("Dependencies: 2", out)
@@ -167,7 +162,7 @@ class TestFimRecipeInfo(RecipeTestBase):
       "dependencies": [],
       "packages": ["supertuxkart"]
     }
-    self.create_mock_recipe(self.get_distribution(), "supertuxkart", mock_content)
+    self.create_mock_recipe("supertuxkart", mock_content)
     out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "supertuxkart")
     self.assertIn("Recipe: supertuxkart", out)
     self.assertIn("Dependencies: 0", out)
@@ -181,9 +176,8 @@ class TestFimRecipeInfo(RecipeTestBase):
       "dependencies": "should-be-array",
       "packages": ["pkg"]
     }
-    self.create_mock_recipe(self.get_distribution(), "bad-deps-type", recipe)
+    self.create_mock_recipe("bad-deps-type", recipe)
     # Info should handle gracefully or error
     _, err, code = run_cmd(self.file_image, "fim-recipe", "info", "bad-deps-type")
     self.assertIn("Failed to get recipe info", err)
-    # Should either skip the field or error
-    self.assertTrue(code == 125)
+    self.assertEqual(code, 125)

@@ -65,7 +65,7 @@ class TestFimVersionDeps(VersionTestBase):
     check_metadata(json_data, "dwarfs_aio"
       , ["GPL-3.0", "MIT"]
       , r"^https://.*dwarfs$"
-      , r"""^v\d+(?:\.\d+){2}$"""
+      , r"""^v\d+(?:\.\d+){2}(?:-\d+)?$"""
     )
     check_metadata(json_data, "overlayfs"
       , ["GPL-2.0"]

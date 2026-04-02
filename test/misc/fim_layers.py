@@ -5,6 +5,7 @@ import shutil
 import unittest
 from pathlib import Path
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimLayers(unittest.TestCase):
   """
@@ -40,6 +41,11 @@ class TestFimLayers(unittest.TestCase):
     # Copy fresh image and chmod +x
     shutil.copy(self.file_image_src, self.file_image)
     os.chmod(self.file_image, 0o755)
+    # Disable compression for faster test commits
+    os.environ["FIM_COMPRESSION_LEVEL"] = "0"
+    # Initialize a root and commit so any FIM_DIR_DATA directory works
+    init_debian(self.file_image)
+    run_cmd(self.file_image, "fim-layer", "commit", "binary")
 
   def tearDown(self):
     # Remove image file

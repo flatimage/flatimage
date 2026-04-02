@@ -17,9 +17,9 @@ class TestFimRemoteWorkflow(RemoteTestBase):
     """Test complete remote configuration workflow."""
     # Complete workflow: set -> show -> clear -> show
 
-    # Initial state be the default repository
+    # Initial state should be an archive tarball URL (set during deploy)
     out,err,code = run_cmd(self.file_image, "fim-remote", "show")
-    self.assertEqual(out, "https://raw.githubusercontent.com/flatimage/recipes/master")
+    self.assertRegex(out, r"https://.*recipes/archive/.*\.tar\.gz$")
     self.assertEqual(code, 0)
 
     # Set a remote URL

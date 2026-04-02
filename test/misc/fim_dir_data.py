@@ -5,6 +5,7 @@ import shutil
 import unittest
 from pathlib import Path
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 
 class TestFimDirData(unittest.TestCase):
   """
@@ -35,6 +36,11 @@ class TestFimDirData(unittest.TestCase):
     # Copy fresh image and chmod +x
     shutil.copy(self.file_image_src, self.file_image)
     os.chmod(self.file_image, 0o755)
+    # Disable compression for faster test commits
+    os.environ["FIM_COMPRESSION_LEVEL"] = "0"
+    # Initialize a root and commit so any FIM_DIR_DATA directory works
+    init_debian(self.file_image)
+    run_cmd(self.file_image, "fim-layer", "commit", "binary")
 
   def tearDown(self):
     # Remove image file
@@ -194,7 +200,7 @@ class TestFimDirData(unittest.TestCase):
                     f"Default data directory should exist at {default_data_dir}")
 
     # Verify the upper layer (data/) exists
-    upper_dir = default_data_dir / "root"
+    upper_dir = default_data_dir / "roots"
     self.assertTrue(upper_dir.exists(),
                     f"Upper layer directory should exist at {upper_dir}")
 
@@ -239,8 +245,8 @@ class TestFimDirData(unittest.TestCase):
     self.assertEqual(code2, 0, f"Failed to write file in instance 2: {err2}")
 
     # Check physical host directories
-    upper_dir_1 = self.dir_data_1 / "root" / "host_check"
-    upper_dir_2 = self.dir_data_2 / "root" / "host_check"
+    upper_dir_1 = self.dir_data_1 / "roots" / "debian-bookworm" / "host_check"
+    upper_dir_2 = self.dir_data_2 / "roots" / "debian-bookworm" / "host_check"
 
     # Both should exist
     self.assertTrue(upper_dir_1.exists(),

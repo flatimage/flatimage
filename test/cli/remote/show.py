@@ -15,9 +15,9 @@ class TestFimRemoteShow(RemoteTestBase):
 
   def test_remote_show(self):
     """Test displaying remote URLs."""
-    # Show default URL
+    # Show default URL (archive tarball set during deploy)
     out,err,code = run_cmd(self.file_image, "fim-remote", "show")
-    self.assertEqual(out, "https://raw.githubusercontent.com/flatimage/recipes/master")
+    self.assertRegex(out, r"https://.*recipes/archive/.*\.tar\.gz$")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
