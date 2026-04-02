@@ -19,6 +19,7 @@
 #pragma once
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <array>
 #include <type_traits>
@@ -43,6 +44,10 @@ template<typename T, typename E = std::string>
 struct Value : std::expected<T, E>
 {
   using std::expected<T, E>::expected;
+
+  /// Construct from base std::expected (enables monadic method shadowing)
+  constexpr Value(std::expected<T, E>&& e) : std::expected<T, E>(std::move(e)) {}
+  constexpr Value(std::expected<T, E> const& e) : std::expected<T, E>(e) {}
 
 private:
   /**
@@ -138,6 +143,72 @@ public:
     }
     return std::move(**this);
   }
+
+  /// Converts this Value to std::optional, discarding the error
+  std::optional<T> to_optional() const requires (not std::is_void_v<T>)
+  {
+    return this->has_value() ? std::optional(**this) : std::nullopt;
+  }
+
+  // Monadic operations — shadow base class to keep return type as Value<U, E>
+
+  /// Chains a function that returns Value<U, E> on the contained value
+  template<typename F>
+  auto and_then(F&& f) &
+  {
+    using U = std::invoke_result_t<F, T&>;
+    if(this->has_value()) return U(std::forward<F>(f)(this->value()));
+    return U(std::unexpect, this->error());
+  }
+  template<typename F>
+  auto and_then(F&& f) const&
+  {
+    using U = std::invoke_result_t<F, const T&>;
+    if(this->has_value()) return U(std::forward<F>(f)(this->value()));
+    return U(std::unexpect, this->error());
+  }
+  template<typename F>
+  auto and_then(F&& f) &&
+  {
+    using U = std::invoke_result_t<F, T&&>;
+    if(this->has_value()) return U(std::forward<F>(f)(std::move(this->value())));
+    return U(std::unexpect, std::move(this->error()));
+  }
+  template<typename F>
+  auto and_then(F&& f) const&&
+  {
+    using U = std::invoke_result_t<F, const T&&>;
+    if(this->has_value()) return U(std::forward<F>(f)(std::move(this->value())));
+    return U(std::unexpect, std::move(this->error()));
+  }
+
+  /// Transforms the contained value, wrapping the result in Value
+  template<typename F>
+  auto transform(F&& f) &
+  { return Value<std::invoke_result_t<F, T&>, E>(std::expected<T,E>::transform(std::forward<F>(f))); }
+  template<typename F>
+  auto transform(F&& f) const&
+  { return Value<std::invoke_result_t<F, const T&>, E>(std::expected<T,E>::transform(std::forward<F>(f))); }
+  template<typename F>
+  auto transform(F&& f) &&
+  { return Value<std::invoke_result_t<F, T&&>, E>(std::move(static_cast<std::expected<T,E>&>(*this)).transform(std::forward<F>(f))); }
+  template<typename F>
+  auto transform(F&& f) const&&
+  { return Value<std::invoke_result_t<F, const T&&>, E>(std::move(static_cast<const std::expected<T,E>&>(*this)).transform(std::forward<F>(f))); }
+
+  /// Chains a function on the error, keeping the result as Value
+  template<typename F>
+  auto or_else(F&& f) &
+  { return Value<T, E>(std::expected<T,E>::or_else(std::forward<F>(f))); }
+  template<typename F>
+  auto or_else(F&& f) const&
+  { return Value<T, E>(std::expected<T,E>::or_else(std::forward<F>(f))); }
+  template<typename F>
+  auto or_else(F&& f) &&
+  { return Value<T, E>(std::move(static_cast<std::expected<T,E>&>(*this)).or_else(std::forward<F>(f))); }
+  template<typename F>
+  auto or_else(F&& f) const&&
+  { return Value<T, E>(std::move(static_cast<const std::expected<T,E>&>(*this)).or_else(std::forward<F>(f))); }
 };
 
 /**
