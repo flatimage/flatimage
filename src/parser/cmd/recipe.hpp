@@ -10,7 +10,6 @@
 
 #include <filesystem>
 #include <fstream>
-#include <unordered_set>
 #include <string>
 
 #include "../../lib/subprocess.hpp"
@@ -30,17 +29,19 @@ namespace fs = std::filesystem;
  * @brief Constructs the path to a recipe file in the local cache
  *
  * @param path_dir_download Directory where recipes are cached
- * @param distribution Name of the distribution
+ * @param distro Distribution name (e.g., "debian")
+ * @param release Release name (e.g., "bookworm")
  * @param recipe Name of the recipe
  * @return fs::path Path to the recipe JSON file
  */
 inline fs::path get_path_recipe(
     fs::path const& path_dir_download
-  , ns_config::Distribution const& distribution
+  , std::string const& distro
+  , std::string const& release
   , std::string const& recipe
 )
 {
-  return path_dir_download / "recipes" / distribution.lower() / "latest" / std::format("{}.json", recipe);
+  return path_dir_download / "recipes" / distro / release / std::format("{}.json", recipe);
 }
 
 } // namespace
@@ -50,8 +51,8 @@ inline fs::path get_path_recipe(
  * @brief Package recipe command implementation
  *
  * Implements the fim-recipe command for installing distribution-specific package recipes.
- * Handles recipe downloading from remote repositories, dependency resolution,
- * package installation via distribution package managers, and recipe caching.
+ * Handles recipe downloading from remote repositories as archive tarballs, dependency resolution,
+ * package installation via flatroot, and recipe caching.
  * Supports pre-configured software bundles like audio, GPU drivers, and desktop environments.
  */
 namespace ns_recipe
@@ -60,26 +61,28 @@ namespace ns_recipe
 /**
  * @brief Loads a recipe from local cache
  *
- * @param distribution Name of the distribution
+ * @param distro Distribution name (e.g., "debian")
+ * @param release Release name (e.g., "bookworm")
  * @param path_dir_download Directory where recipes are cached
  * @param recipe Name of the recipe to load
  * @return Value<ns_db::ns_recipe::Recipe> Recipe object with contents on success, or the respective error
  */
 [[nodiscard]] inline Value<ns_db::ns_recipe::Recipe> load_recipe(
-    ns_config::Distribution const& distribution
+    std::string const& distro
+  , std::string const& release
   , fs::path const& path_dir_download
   , std::string const& recipe
 )
 {
   // Construct path to local recipe file
-  fs::path recipe_file = get_path_recipe(path_dir_download, distribution, recipe);
+  fs::path path_file_recipe = get_path_recipe(path_dir_download, distro, release, recipe);
   // Check if recipe file exists locally
-  return_if(not fs::exists(recipe_file),
-    Error("E::Recipe '{}' not found locally. Use 'fim-recipe fetch {}' first.", recipe, recipe));
+  return_if(not Try(fs::exists(path_file_recipe)),
+    Error("E::Recipe '{}' not found locally. Run 'fim-recipe fetch' first.", recipe));
   // Read the local JSON file
-  std::ifstream file(recipe_file);
-  return_if(!file.is_open(),
-    Error("E::Could not open recipe file '{}'", recipe_file.string()));
+  std::ifstream file(path_file_recipe);
+  return_if(not file.is_open(),
+    Error("E::Could not open recipe file '{}'", path_file_recipe.string()));
   // Read json contents
   std::string json_contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   // Check if contents are empty
@@ -89,149 +92,72 @@ namespace ns_recipe
 }
 
 /**
- * @brief Internal implementation that fetches a recipe and its dependencies recursively with cycle detection
+ * @brief Fetches all recipes from the remote repository as a tarball
  *
- * @param distribution Name of the distribution
- * @param url_remote Remote repository URL
- * @param path_file_downloader Path to the downloader executable
- * @param path_dir_download Directory where the recipe will be downloaded
- * @param recipe Name of the recipe to download
- * @param use_existing If true, use existing local file if available; if false, always download
- * @param dependencies Set of fetched recipes to track and detect cycles
- * @return Value<void> Nothing on success, or error on failure/cycle detection
+ * Downloads the archive tarball from the configured remote URL, extracts it
+ * into the local recipes cache directory, replacing any existing cache.
+ *
+ * @param url_remote Remote URL pointing to the archive tarball
+ * @param path_bin_wget Path to wget binary
+ * @param path_bin_tar Path to tar binary
+ * @param path_dir_download Directory where recipes are cached
+ * @return Value<void> Nothing on success, or error on failure
  */
-[[nodiscard]] inline Value<void> fetch_impl(
-    ns_config::Distribution const& distribution
-  , std::string url_remote
-  , fs::path const& path_file_downloader
+[[nodiscard]] inline Value<void> fetch(
+    std::string const& url_remote
+  , fs::path const& path_bin_wget
+  , fs::path const& path_bin_tar
   , fs::path const& path_dir_download
-  , std::string const& recipe
-  , bool use_existing
-  , std::unordered_set<std::string>& dependencies
 )
 {
-  auto f_fetch_dependencies = [&](ns_db::ns_recipe::Recipe const& recipe_obj) -> Value<void>
-  {
-    auto const& deps = recipe_obj.get_dependencies();
-    if (!deps.empty())
-    {
-      for (auto const& sub_recipe : deps)
-      {
-        Pop(fetch_impl(distribution, url_remote, path_file_downloader, path_dir_download, sub_recipe, use_existing, dependencies));
-      }
-    }
-    return {};
-  };
-  // Check cycle
-  if(dependencies.contains(recipe))
-  {
-    return Error("E::Cyclic dependency for recipe '{}'", recipe);
-  }
-  else
-  {
-    dependencies.insert(recipe);
-  }
-  // Construct the output path
-  fs::path path_file_output = get_path_recipe(path_dir_download, distribution, recipe);
-  fs::path path_dir_output = path_file_output.parent_path();
-  // If use_existing is true and file exists, use the cached version
-  if (use_existing && Try(fs::exists(path_file_output)))
-  {
-    logger("I::Using existing recipe from '{}'", path_file_output.string());
-    // Read the local JSON file
-    std::ifstream file(path_file_output);
-    if (!file.is_open())
-    {
-      return Error("E::Could not open existing recipe file '{}'", path_file_output.string());
-    }
-    // Read file contents
-    std::string json_contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    file.close();
-    // Parse JSON
-    ns_db::ns_recipe::Recipe recipe_obj = Pop(ns_db::ns_recipe::deserialize(json_contents));
-    // Fetch dependencies recursively if they exist
-    Pop(f_fetch_dependencies(recipe_obj));
-    return {};
-  }
-  // Download the recipe (either use_existing=false or file doesn't exist)
-  // Remove trailing slash from URL if present
-  if (url_remote.ends_with('/'))
-  {
-    url_remote.pop_back();
-  }
-  // Construct the recipe URL: URL/DISTRO/VERSION/<recipe>.json
-  std::string recipe_url = std::format("{}/{}/latest/{}.json", url_remote, distribution.lower(), recipe);
-  // Create the output directory if it doesn't exist
-  Pop(ns_fs::create_directories(path_dir_output));
-  // Download the recipe using wget
-  logger("I::Downloading recipe from '{}'", recipe_url);
-  logger("I::Saving to '{}'", path_file_output.string());
-  // Execute wget to download the file
-  Pop(ns_subprocess::Subprocess(path_file_downloader)
-    .with_args("-O", path_file_output.string(), recipe_url)
+  // Download tarball to temp file
+  fs::path path_file_tarball = Try(fs::temp_directory_path()) / "recipes.tar.gz";
+  logger("I::Downloading recipes from '{}'", url_remote);
+  int code_wget = Pop(ns_subprocess::Subprocess(path_bin_wget)
+    .with_args("-q", "-O", path_file_tarball, url_remote)
     .spawn()->wait());
-  logger("I::Successfully downloaded recipe '{}' to '{}'", recipe, path_file_output.string());
-  // Read the downloaded JSON file
-  std::ifstream file(path_file_output);
-  if (!file.is_open())
+  return_if(code_wget != 0, Error("E::Failed to download recipes tarball (wget exited with code {})", code_wget));
+  // Remove existing recipes dir
+  fs::path path_dir_recipes = path_dir_download / "recipes";
+  if(Try(fs::exists(path_dir_recipes)))
   {
-    return Error("E::Could not open downloaded recipe file '{}'", path_file_output.string());
+    Try(fs::remove_all(path_dir_recipes));
   }
-  // Read file contents
-  std::string json_contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-  file.close();
-  // Parse JSON
-  ns_db::ns_recipe::Recipe recipe_obj = Pop(ns_db::ns_recipe::deserialize(json_contents));
-  // Fetch dependencies recursively if they exist
-  Pop(f_fetch_dependencies(recipe_obj));
+  // Extract tarball — strip the top-level directory
+  Pop(ns_fs::create_directories(path_dir_recipes));
+  logger("I::Extracting recipes to '{}'", path_dir_recipes.string());
+  int code_tar = Pop(ns_subprocess::Subprocess(path_bin_tar)
+    .with_args("-xzf", path_file_tarball, "-C", path_dir_recipes, "--strip-components=1")
+    .spawn()->wait());
+  return_if(code_tar != 0, Error("E::Failed to extract recipes tarball (tar exited with code {})", code_tar));
+  // Clean up tarball
+  Try(fs::remove(path_file_tarball));
+  logger("I::Recipes fetched successfully");
   return {};
-}
-
-/**
- * @brief Fetches a recipe from the remote repository along with all its dependencies recursively
- *
- * @param distribution Name of the distribution
- * @param url_remote Remote repository URL
- * @param path_file_downloder Path to the downloader executable
- * @param path_dir_download Directory where the recipe will be downloaded
- * @param recipe Name of the recipe to download
- * @param use_existing If true, use existing local file if available; if false, always download
- * @return Value<std::vector<std::string>> Vector of all fetched recipe names (including dependencies) on success, or error
- */
-[[nodiscard]] inline Value<std::vector<std::string>> fetch(
-    ns_config::Distribution const& distribution
-  , std::string url_remote
-  , fs::path const& path_file_downloder
-  , fs::path const& path_dir_download
-  , std::string const& recipe
-  , bool use_existing = false
-)
-{
-  std::unordered_set<std::string> dependencies;
-  Pop(fetch_impl(distribution, url_remote, path_file_downloder, path_dir_download, recipe, use_existing, dependencies));
-  return std::vector(dependencies.begin(), dependencies.end());
 }
 
 /**
  * @brief Displays information about a locally cached recipe
  *
- * @param distribution Name of the distribution
+ * @param distro Distribution name (e.g., "debian")
+ * @param release Release name (e.g., "bookworm")
  * @param path_dir_download Directory where recipes are cached
  * @param recipe Name of the recipe to inspect
  * @return Value<void> Nothing on success, or the respective error
  */
 [[nodiscard]] inline Value<void> info(
-    ns_config::Distribution const& distribution
+    std::string const& distro
+  , std::string const& release
   , fs::path const& path_dir_download
   , std::string const& recipe
 )
 {
   // Load recipe
-  ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(distribution, path_dir_download, recipe));
+  ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(distro, release, path_dir_download, recipe));
   // Display recipe information
-  fs::path recipe_file = get_path_recipe(path_dir_download, distribution, recipe);
+  fs::path path_file_recipe = get_path_recipe(path_dir_download, distro, release, recipe);
   std::println("Recipe: {}", recipe);
-  std::println("Location: {}", recipe_file.string());
+  std::println("Location: {}", path_file_recipe.string());
   // Description
   std::println("Description: {}", recipe_obj.get_description());
   // Packages
@@ -244,7 +170,7 @@ namespace ns_recipe
   }
   // Dependencies
   auto const& dependencies = recipe_obj.get_dependencies();
-  if (!dependencies.empty())
+  if (not dependencies.empty())
   {
     std::println("Dependencies: {}", dependencies.size());
     for (auto const& dep : dependencies)
@@ -260,35 +186,43 @@ namespace ns_recipe
 }
 
 /**
- * @brief Installs packages from recipes using the appropriate package manager
+ * @brief Installs packages from recipes using flatroot
  *
- * @tparam F Callable type for executing commands (signature: F(std::string, std::vector<std::string>&))
+ * Collects packages from all specified recipes and their dependencies,
+ * then delegates installation to flatroot which handles the distro-specific
+ * package manager internally.
+ *
  * @param fim FlatImage configuration object
- * @param distribution Name of the current linux distribution (e.g., "arch", "alpine")
+ * @param distro Distribution name (e.g., "debian")
+ * @param release Release name (e.g., "bookworm")
  * @param path_dir_download Directory where recipes are cached
  * @param recipes Vector of recipe names to install packages from
- * @param callback Function to execute the package manager command, receives program name and arguments
  * @return Value<int> Exit code on success, or the respective error
  */
-template<typename F>
-requires std::invocable<F,std::string,std::vector<std::string>&>
-[[nodiscard]] inline Value<int> install(ns_config::FlatImage const& fim
-  , ns_config::Distribution const& distribution
+[[nodiscard]] inline Value<int> install(
+    ns_config::FlatImage const& fim
+  , std::string const& distro
+  , std::string const& release
   , fs::path const& path_dir_download
   , std::vector<std::string> const& recipes
-  , F&& callback)
+)
 {
-
   // Get packages from recipes and find desktop integration data
   std::vector<std::string> packages;
   Value<ns_db::ns_desktop::Desktop> desktop = std::unexpected("No desktop integration found");
-  for(auto&& recipe : recipes)
+  for(auto const& recipe : recipes)
   {
     // Load recipe
-    ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(distribution, path_dir_download, recipe), "E::Could not load json recipe");
+    ns_db::ns_recipe::Recipe recipe_obj = Pop(load_recipe(distro, release, path_dir_download, recipe), "E::Could not load json recipe");
     // Extract and collect packages
     auto const& recipe_packages = recipe_obj.get_packages();
     std::ranges::copy(recipe_packages, std::back_inserter(packages));
+    // Resolve dependencies locally (all recipes already cached from fetch)
+    for(auto const& dep : recipe_obj.get_dependencies())
+    {
+      ns_db::ns_recipe::Recipe dep_obj = Pop(load_recipe(distro, release, path_dir_download, dep), "E::Could not load dependency recipe");
+      std::ranges::copy(dep_obj.get_packages(), std::back_inserter(packages));
+    }
     // Check for desktop integration data (use last one found)
     if(recipe_obj.get_desktop())
     {
@@ -296,37 +230,27 @@ requires std::invocable<F,std::string,std::vector<std::string>&>
       logger("I::Found desktop integration in recipe '{}'", recipe);
     }
   }
-  // Determine package manager command based on distribution
-  std::string program;
-  std::vector<std::string> args;
-  switch(distribution)
-  {
-    case ns_config::Distribution::ALPINE:
-    {
-      program = "apk";
-      args = {"add", "--no-cache", "--update-cache", "--no-progress"};
-    }
-    break;
-    case ns_config::Distribution::ARCH:
-    {
-      program = "pacman";
-      args = {"-Syu", "--noconfirm", "--needed"};
-    }
-    break;
-    case ns_config::Distribution::BLUEPRINT:
-    {
-      return Error("E::Blueprint does not support recipes");
-    }
-    break;
-    case ns_config::Distribution::NONE:
-    {
-      return Error("E::Unsupported distribution '{}' for recipe installation", distribution);
-    }
-  }
-  // Copy packages to arguments
-  std::ranges::copy(packages, std::back_inserter(args));
-  // Execute package manager using the provided callback
-  int exit_code = Pop(callback(program, args));
+  // Install via flatroot
+  fs::path path_dir_root = fim.path.dir.host_data_roots / fim.name_root_active;
+  std::string arg_from = std::format("{}:{}", distro, release);
+  logger("I::Installing {} packages via flatroot (from: {})", packages.size(), arg_from);
+
+  // Set PATH to include FlatImage's extracted binaries
+  std::string env_path = std::format("{}:{}", fim.path.dir.app_bin.string(),
+    ns_env::get_expected("PATH").value_or("/usr/bin:/bin"));
+
+  // Set flatroot cache dir
+  fs::path path_dir_cache = fim.path.dir.host_data_flatroot_cache;
+
+  auto child = ns_subprocess::Subprocess(fim.path.bin.flatroot)
+    .with_args("--from", arg_from, "install")
+    .with_args(packages)
+    .with_var("PATH", env_path)
+    .with_var("FLATROOT_CACHE_HOME", path_dir_cache.string())
+    .with_var("FLATROOT_ARG_INSTALL_OUTPUT", path_dir_root.string())
+    .spawn();
+  int code = Pop(child->wait(), "E::flatroot install failed");
+  return_if(code != 0, Error("C::flatroot exited with code {}", code));
   // Setup desktop integration if found
   if(desktop)
   {
@@ -350,7 +274,7 @@ requires std::invocable<F,std::string,std::vector<std::string>&>
     // Clean up temporary file
     Try(fs::remove(path_file_desktop_json));
   }
-  return exit_code;
+  return code;
 }
 
 } // namespace ns_recipe

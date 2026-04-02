@@ -697,7 +697,7 @@ class VecArgs
       {
         case CmdRecipeOp::FETCH:
         {
-          cmd_recipe.sub_cmd = CmdRecipe::Fetch { .recipes = Pop(f_parse_recipes(args), "C::Invalid recipes") };
+          cmd_recipe.sub_cmd = CmdRecipe::Fetch{};
         }
         break;
         case CmdRecipeOp::INFO:

@@ -77,8 +77,7 @@ using namespace ns_parser::ns_interface;
   // Check if a root system is configured (required for commands that enter the container)
   if(std::get_if<ns_parser::CmdExec>(&variant_cmd)
     or std::get_if<ns_parser::CmdNone>(&variant_cmd)
-    or std::get_if<ns_parser::CmdInstance>(&variant_cmd)
-    or std::get_if<ns_parser::CmdRecipe>(&variant_cmd))
+    or std::get_if<ns_parser::CmdInstance>(&variant_cmd))
   {
     std::string name_root = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
     if(name_root.empty())
@@ -580,45 +579,49 @@ using namespace ns_parser::ns_interface;
   // Fetch and install recipes
   else if ( auto cmd = std::get_if<ns_parser::CmdRecipe>(&variant_cmd) )
   {
-    auto f_fetch = [&fim](std::string const& recipe, bool use_existing) -> Value<std::vector<std::string>>
+    // Split "debian-bookworm" → ("debian", "bookworm")
+    auto root_parts = [](std::string const& name) -> Value<std::pair<std::string, std::string>>
     {
-      return ns_recipe::fetch(
-          fim.distribution
-        , Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::Failed to get remote URL")
-        , fim.path.dir.app_sbin / "wget"
-        , fim.path.dir.host_data
-        , recipe
-        , use_existing
-      );
+      auto pos = name.find('-');
+      return_if(pos == std::string::npos, Error("C::Invalid root name '{}': expected format 'distro-release'", name));
+      return std::pair{name.substr(0, pos), name.substr(pos + 1)};
     };
 
-    if(auto cmd_fetch = std::get_if<CmdRecipe::Fetch>(&(cmd->sub_cmd)))
+    if(std::get_if<CmdRecipe::Fetch>(&(cmd->sub_cmd)))
     {
-      // Fetch recipes with dependencies, always download when fetch command is called directly
-      for(auto const& recipe : cmd_fetch->recipes)
-      {
-        Pop(f_fetch(recipe, false), "E::Failed to fetch recipe");
-      }
+      Pop(ns_recipe::fetch(
+          Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::No remote URL configured. Use 'fim-remote set <url>'")
+        , fim.path.dir.app_sbin / "wget"
+        , fim.path.dir.app_sbin / "tar"
+        , fim.path.dir.host_data
+      ), "E::Failed to fetch recipes");
     }
     else if(auto cmd_info = std::get_if<CmdRecipe::Info>(&(cmd->sub_cmd)))
     {
+      return_if(fim.name_root_active.empty(), Error("C::No root system configured. Use 'fim-root init' first."));
+      auto [distro, release] = Pop(root_parts(fim.name_root_active));
       for(auto const& recipe : cmd_info->recipes)
       {
-        Pop(ns_recipe::info(fim.distribution, fim.path.dir.host_data, recipe), "E::Failed to get recipe info");
+        Pop(ns_recipe::info(distro, release, fim.path.dir.host_data, recipe), "E::Failed to get recipe info");
       }
     }
     else if(auto cmd_install = std::get_if<CmdRecipe::Install>(&(cmd->sub_cmd)))
     {
-      std::vector<std::string> all_recipes;
-      // Fetch all recipes and dependencies, overwrite existing
-      for(auto const& recipe : cmd_install->recipes)
+      return_if(fim.name_root_active.empty(), Error("C::No root system configured for recipe install"));
+      auto [distro, release] = Pop(root_parts(fim.name_root_active));
+      // Auto-fetch if recipes not cached
+      fs::path path_dir_recipes = fim.path.dir.host_data / "recipes";
+      if(not Try(fs::exists(path_dir_recipes / distro / release)))
       {
-        std::vector<std::string> sub_recipes = Pop(f_fetch(recipe, true), "E::Failed to fetch recipe");
-        std::ranges::copy(sub_recipes, std::back_inserter(all_recipes));
+        Pop(ns_recipe::fetch(
+            Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::No remote URL configured. Use 'fim-remote set <url>'")
+          , fim.path.dir.app_sbin / "wget"
+          , fim.path.dir.app_sbin / "tar"
+          , fim.path.dir.host_data
+        ), "E::Failed to auto-fetch recipes");
       }
-      fim.flags.is_root = 1;
-      // Install all packages and dependencies
-      return ns_recipe::install(fim, fim.distribution, fim.path.dir.host_data, all_recipes, f_bwrap);
+      // Install packages from recipes via flatroot
+      return ns_recipe::install(fim, distro, release, fim.path.dir.host_data, cmd_install->recipes);
     }
     else
     {

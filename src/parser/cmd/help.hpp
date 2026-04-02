@@ -345,30 +345,25 @@ inline std::string remote_usage()
 inline std::string recipe_usage()
 {
   return HelpEntry{"fim-recipe"}
-    .with_description("Fetch, inspect, and install recipes from a remote repository")
-    .with_usage("fim-recipe <fetch> <recipes>")
+    .with_description("Fetch, inspect, and install recipes")
+    .with_usage("fim-recipe <fetch>")
     .with_args({
-      { "fetch", "Download one or more recipes with their dependencies without installing packages" },
-      { "recipes", "Name(s) of the recipe(s) to download (comma-separated for multiple)" },
+      { "fetch", "Download all recipes from the configured remote as a tarball" },
     })
-    .with_note("Recipes and all dependencies are downloaded from URL/DISTRO/latest/<recipe>.json to path_dir_host_config/recipes/DISTRO/latest/<recipe>.json")
-    .with_example(R"(fim-recipe fetch gpu)")
-    .with_example(R"(fim-recipe fetch gpu,audio,xorg)")
+    .with_note("Downloads archive from the URL set by 'fim-remote set <url>'")
+    .with_example(R"(fim-recipe fetch)")
     .with_usage("fim-recipe <info> <recipes>")
     .with_args({
-      { "info", "Display information about one or more locally cached recipes including dependencies" },
-      { "recipes", "Name(s) of the recipe(s) to inspect (comma-separated for multiple)" },
+      { "info", "Display information about locally cached recipes" },
+      { "recipes", "Name(s) of the recipe(s) to inspect (comma-separated)" },
     })
     .with_example(R"(fim-recipe info gpu)")
-    .with_example(R"(fim-recipe info gpu,audio,xorg)")
     .with_usage("fim-recipe <install> <recipes>")
     .with_args({
-      { "install", "Download recipes with dependencies, validate no cycles exist, and install all packages" },
-      { "recipes", "Name(s) of the recipe(s) to install (comma-separated for multiple)" },
+      { "install", "Install packages from recipes (requires a root system)" },
+      { "recipes", "Name(s) of the recipe(s) to install (comma-separated)" },
     })
-    .with_note("The remote URL must be configured using 'fim-remote set <url>'")
-    .with_note("Dependencies are resolved recursively and cyclic dependencies are detected")
-    .with_example(R"(fim-recipe install gpu)")
+    .with_note("Recipes are auto-fetched if not cached locally")
     .with_example(R"(fim-recipe install gpu,audio,xorg)")
     .get();
 }

@@ -174,10 +174,7 @@ struct CmdRemote
 ENUM(CmdRecipeOp,FETCH,INFO,INSTALL);
 struct CmdRecipe
 {
-  struct Fetch
-  {
-    std::vector<std::string> recipes;
-  };
+  struct Fetch {};
   struct Info
   {
     std::vector<std::string> recipes;
