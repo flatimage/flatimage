@@ -60,24 +60,31 @@ inline Value<bool> is_fuse(fs::path const& path_dir_mount)
 }
 
 /**
- * @brief Waits for the given directory to not be fuse
+ * @brief Waits for the given directory to become a FUSE mount
  *
  * @param path_dir_filesystem Path to the directory to wait for
- * @return void This function does not return a value. It waits until the filesystem is no longer a FUSE mount or timeout occurs.
+ * @param child Reference to the FUSE child process — returns error immediately if it exits
+ * @return Value<void> Nothing on success, or error on timeout/child death/failure
  */
-inline void wait_fuse(fs::path const& path_dir_filesystem)
+[[nodiscard]] inline Value<void> wait_fuse(fs::path const& path_dir_filesystem, ns_subprocess::Child& child)
 {
   using namespace std::chrono_literals;
   auto time_beg = std::chrono::system_clock::now();
   while ( true )
   {
+    // Check if the FUSE process died before mounting
+    auto code = Pop(child.try_wait());
+    return_if(code >= 0
+      , Error("E::FUSE process exited with code {} before mount appeared at '{}'", code, path_dir_filesystem.string())
+    );
     auto expected_is_fuse = ns_fuse::is_fuse(path_dir_filesystem);
-    break_if(not expected_is_fuse, "E::Could not check if filesystem is fuse");
+    return_if(not expected_is_fuse, Error("E::Could not check if filesystem is fuse: {}", expected_is_fuse.error()));
     break_if(*expected_is_fuse, "D::Filesystem '{}' is fuse", path_dir_filesystem.string());
     auto time_cur = std::chrono::system_clock::now();
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(time_cur - time_beg);
-    break_if(elapsed.count() > 60, "E::Reached timeout to wait for fuse filesystems");
+    return_if(elapsed.count() > 60, Error("E::Reached timeout waiting for FUSE mount '{}'", path_dir_filesystem.string()));
   } // while
+  return {};
 } // function: wait_fuse
 
 

@@ -79,7 +79,7 @@ inline Dwarfs::Dwarfs(pid_t pid_to_die_for
  *
  * @return Value<void> Nothing on success or the respective error
  */
-inline Value<void> Dwarfs::mount()
+[[nodiscard]] inline Value<void> Dwarfs::mount()
 {
   // Check if image exists and is a regular file
   return_if(not Try(fs::is_regular_file(m_path_file_image))
@@ -100,7 +100,10 @@ inline Value<void> Dwarfs::mount()
     .with_log_file(m_path_file_log)
     .spawn();
   // Wait for mount
-  ns_fuse::wait_fuse(m_path_dir_mount);
+  return_if(not m_child, Error("E::No child process for DwarFS mount"));
+  Pop(ns_fuse::wait_fuse(m_path_dir_mount, *m_child)
+    , "E::Failed to mount DwarFS at '{}'", m_path_dir_mount.string()
+  );
   return {};
 }
 

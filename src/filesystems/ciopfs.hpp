@@ -141,7 +141,10 @@ inline Value<void> Ciopfs::mount()
     .with_log_file(m_path_file_log)
     .spawn();
   // Wait for mount
-  ns_fuse::wait_fuse(m_path_dir_upper);
+  return_if(not m_child, Error("E::No child process for CIOPFS mount"));
+  Pop(ns_fuse::wait_fuse(m_path_dir_upper, *m_child)
+    , "E::Failed to mount CIOPFS at '{}'", m_path_dir_upper.string()
+  );
   return {};
 }
 
