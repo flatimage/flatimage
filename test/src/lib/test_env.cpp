@@ -165,11 +165,12 @@ TEST_CASE("ns_env::search_path returns error for non-existent executable")
   CHECK_FALSE(result.has_value());
 }
 
-TEST_CASE("ns_env::search_path rejects absolute paths")
+TEST_CASE("ns_env::search_path accepts absolute paths")
 {
   auto result = ns_env::search_path("/bin/sh");
 
-  CHECK_FALSE(result.has_value());
+  CHECK(result.has_value());
+  CHECK(result.value() == "/bin/sh");
 }
 
 TEST_CASE("ns_env::set works with numeric values")

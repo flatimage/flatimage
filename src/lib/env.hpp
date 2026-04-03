@@ -150,10 +150,12 @@ inline Value<T> xdg_data_home() noexcept
 [[nodiscard]] inline Value<fs::path> search_path(std::string const& query)
 {
   std::string env_path = Pop(ns_env::get_expected("PATH"));
-  // Query should be a file name
+  // If query is an absolute path, check if it exists directly
   if ( fs::path{query}.is_absolute() )
   {
-    return Error("E::Query should be a file name, not an absolute path");
+    return fs::exists(query)?
+        Value<fs::path>(query)
+      : Error("E::Absolute path '{}' does not exist", query);
   }
   // Search directories in PATH
   for(fs::path directory : env_path
