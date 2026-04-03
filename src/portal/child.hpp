@@ -9,10 +9,12 @@
 #pragma once
 
 #include <chrono>
+#include <csignal>
 #include <fcntl.h>
 #include <string>
 #include <sys/prctl.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 
 #include "../std/expected.hpp"
@@ -138,9 +140,43 @@ namespace ns_message = ns_db::ns_portal::ns_message;
   // Write pid to fifo
   pid_t pid_child = child->get_pid().value_or(-1);
   write_fifo(pid_child, message.get_pid()).discard("C::Failed to write pid to fifo");
+
+  // Start heartbeat writer — the dispatcher's sentinel process monitors this FIFO.
+  // While we write, the sentinel stays alive. When we stop, the sentinel gets EOF
+  // and exits, causing the dispatcher's redirect loops to stop.
+  std::jthread thread_heartbeat([&message](std::stop_token stop)
+  {
+    int fd = ::open(message.get_heartbeat().c_str(), O_WRONLY);
+    if(fd < 0) { return; }
+    char beat = 0;
+    while(not stop.stop_requested())
+    {
+      ::write(fd, &beat, 1);
+      std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    }
+    ::close(fd);
+  });
+
+  // Start signal monitor — the dispatcher writes signal numbers to this FIFO
+  // when the user presses Ctrl+C etc. We read them and forward to the grandchild
+  // via kill(), which works because both are on the host in the same PID namespace.
+  std::jthread thread_signal([pid_child, &message]
+  {
+    int fd = ::open(message.get_signal().c_str(), O_RDONLY);
+    if(fd < 0) { return; }
+    int sig;
+    while(::read(fd, &sig, sizeof(sig)) == sizeof(sig))
+    {
+      if(pid_child > 0) { ::kill(pid_child, sig); }
+    }
+    ::close(fd);
+  });
+
   // Wait for child to finish
   int code = Pop(child->wait(), "E::Child exited abnormally");
   logger("D::Exit code: {}", code);
+  // Stop heartbeat — sentinel gets EOF and exits, redirect loops stop
+  thread_heartbeat = {};
   // Send exit code of child through a fifo
   write_fifo(code, message.get_exit()).discard("C::Failed to write exit code to fifo");
   return {};

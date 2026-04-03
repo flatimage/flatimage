@@ -35,18 +35,27 @@ namespace ns_message = ns_db::ns_portal::ns_message;
 namespace ns_dispatcher = ns_db::ns_portal::ns_dispatcher;
 
 extern char** environ;
-std::optional<pid_t> opt_child = std::nullopt;
+
+// Signal FIFO fd for forwarding signals to the grandchild across PID namespaces.
+// The dispatcher writes the signal number to this fd; the fork child on the host
+// reads it and calls kill(grandchild_pid, sig) in the same PID namespace.
+volatile sig_atomic_t G_SIGNAL_FD = -1;
 
 /**
- * @brief Forwards received signal to requested child process
+ * @brief Forwards received signal to the grandchild via the signal FIFO
+ *
+ * Writes the signal number to the signal FIFO fd. The fork child on the host
+ * monitors this FIFO and forwards the signal to the grandchild.
+ * All syscalls used here (write) are async-signal-safe per POSIX.
  *
  * @param sig The signal to forward
  */
 void signal_handler(int sig)
 {
-  if(opt_child)
+  int fd = G_SIGNAL_FD;
+  if(fd >= 0)
   {
-    kill(opt_child.value(), sig);
+    ::write(fd, &sig, sizeof(sig));
   }
 }
 
@@ -87,6 +96,8 @@ void register_signals()
   Pop(ns_linux::ns_fifo::create(msg.get_stderr()));
   Pop(ns_linux::ns_fifo::create(msg.get_exit()));
   Pop(ns_linux::ns_fifo::create(msg.get_pid()));
+  Pop(ns_linux::ns_fifo::create(msg.get_heartbeat()));
+  Pop(ns_linux::ns_fifo::create(msg.get_signal()));
   return {};
 }
 
@@ -124,7 +135,8 @@ void register_signals()
  */
 [[nodiscard]] Value<int> process_wait(ns_message::Message const& message)
 {
-  // Child pid received through a fifo
+  // Read grandchild PID from fifo (for logging only — can't use it for kill()
+  // across PID namespaces)
   pid_t pid_child;
   ssize_t bytes_read = ns_linux::open_read_with_timeout(message.get_pid()
     , std::chrono::seconds(SECONDS_TIMEOUT)
@@ -133,25 +145,67 @@ void register_signals()
   return_if(bytes_read != sizeof(pid_child), Error("E::{}", strerror(errno)));
   // Check if PID is valid
   return_if(pid_child < 0, Error("E::Could not start PID, program not found?"));
-  // Forward signal to pid
-  opt_child = pid_child;
   logger("D::Child pid: {}", pid_child);
-  // Connect to stdin, stdout, and stderr with fifos and wait for them to exit
+
+  // Open signal FIFO for writing — the signal handler writes signal numbers here,
+  // and the fork child on the host reads them and forwards to the grandchild
+  int fd_signal = ns_linux::open_with_timeout(message.get_signal().c_str()
+    , std::chrono::seconds(SECONDS_TIMEOUT)
+    , O_WRONLY | O_NONBLOCK
+  );
+  G_SIGNAL_FD = fd_signal;
+
+  // Fork a sentinel process that monitors the heartbeat FIFO.
+  // The sentinel lives in the same PID namespace as the dispatcher, so
+  // kill(sentinel_pid, 0) works from the redirect threads.
+  // The sentinel exits when the heartbeat stops (grandchild exited).
+  pid_t sentinel_pid = fork();
+  return_if(sentinel_pid < 0, Error("E::Could not fork sentinel: {}", strerror(errno)));
+  if(sentinel_pid == 0)
   {
-    std::jthread thread_stdin([pid_child, message]
+    // Sentinel process: open heartbeat FIFO for reading (blocks until writer opens)
+    int fd = ::open(message.get_heartbeat().c_str(), O_RDONLY);
+    if(fd < 0) { _exit(1); }
+    // Read heartbeat bytes until EOF (writer closed = grandchild exited)
+    char buf[64];
+    while(::read(fd, buf, sizeof(buf)) > 0) {}
+    ::close(fd);
+    _exit(0);
+  }
+  logger("D::Sentinel pid: {}", sentinel_pid);
+
+  // Connect to stdin, stdout, and stderr with fifos and wait for them to exit.
+  // Use sentinel_pid instead of pid_child — the sentinel is in our PID namespace
+  // and alive exactly while the grandchild is alive.
+  {
+    // Reap the sentinel concurrently with the redirect threads.
+    // Without this, the sentinel becomes a zombie after _exit(0), and
+    // kill(zombie_pid, 0) returns 0 — the redirect loops think it's still
+    // alive and never exit. Reaping removes it from the process table,
+    // making kill() return -1 so the loops stop.
+    std::jthread thread_reaper([sentinel_pid]
     {
-      ns_linux::ns_fd::redirect_fd_to_file(pid_child, STDIN_FILENO, message.get_stdin()).discard();
+      waitpid(sentinel_pid, nullptr, 0);
     });
-    std::jthread thread_stdout([pid_child, message]
+    std::jthread thread_stdin([sentinel_pid, message]
     {
-      ns_linux::ns_fd::redirect_file_to_fd(pid_child, message.get_stdout(), STDOUT_FILENO).discard();
+      ns_linux::ns_fd::redirect_fd_to_file(sentinel_pid, STDIN_FILENO, message.get_stdin()).discard();
     });
-    std::jthread thread_stderr([pid_child, message]
+    std::jthread thread_stdout([sentinel_pid, message]
     {
-      ns_linux::ns_fd::redirect_file_to_fd(pid_child, message.get_stderr(), STDERR_FILENO).discard();
+      ns_linux::ns_fd::redirect_file_to_fd(sentinel_pid, message.get_stdout(), STDOUT_FILENO).discard();
+    });
+    std::jthread thread_stderr([sentinel_pid, message]
+    {
+      ns_linux::ns_fd::redirect_file_to_fd(sentinel_pid, message.get_stderr(), STDERR_FILENO).discard();
     });
     logger("D::Connected to stdin/stdout/stderr fifos");
   }
+
+  // Close signal FIFO fd
+  G_SIGNAL_FD = -1;
+  if(fd_signal >= 0) { ::close(fd_signal); }
+
   // Open exit code fifo and retrieve the exit code of the requested process
   int code_exit{};
   int bytes_exit = ns_linux::open_read_with_timeout(message.get_exit().c_str()

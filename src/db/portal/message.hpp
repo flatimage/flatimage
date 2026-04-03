@@ -42,6 +42,8 @@ class Message
     fs::path m_stderr;
     fs::path m_exit;
     fs::path m_pid;
+    fs::path m_heartbeat;
+    fs::path m_signal;
     std::vector<std::string> m_environment;
 
     Message();
@@ -59,6 +61,8 @@ class Message
     [[maybe_unused]] fs::path get_stderr() const { return m_stderr; }
     [[maybe_unused]] fs::path get_exit() const { return m_exit; }
     [[maybe_unused]] fs::path get_pid() const { return m_pid; }
+    [[maybe_unused]] fs::path get_heartbeat() const { return m_heartbeat; }
+    [[maybe_unused]] fs::path get_signal() const { return m_signal; }
     [[maybe_unused]] std::vector<std::string> const& get_environment() const { return m_environment; }
 
     friend Value<Message> deserialize(std::string_view str_raw_json) noexcept;
@@ -75,6 +79,8 @@ inline Message::Message()
   , m_stderr()
   , m_exit()
   , m_pid()
+  , m_heartbeat()
+  , m_signal()
   , m_environment()
 {}
 
@@ -92,6 +98,8 @@ inline Message::Message(pid_t pid
     , m_stderr(ns_fs::placeholders_replace(path_dir_fifo / "{}" / "stderr.fifo", pid))
     , m_exit(ns_fs::placeholders_replace(path_dir_fifo / "{}" / "exit.fifo", pid))
     , m_pid(ns_fs::placeholders_replace(path_dir_fifo / "{}" / "pid.fifo", pid))
+    , m_heartbeat(ns_fs::placeholders_replace(path_dir_fifo / "{}" / "heartbeat.fifo", pid))
+    , m_signal(ns_fs::placeholders_replace(path_dir_fifo / "{}" / "signal.fifo", pid))
     , m_environment(environment)
 {}
 
@@ -115,6 +123,9 @@ inline Message::Message(pid_t pid
   message.m_stderr = Pop(db("stderr").template value<std::string>());
   message.m_exit = Pop(db("exit").template value<std::string>());
   message.m_pid = Pop(db("pid").template value<std::string>());
+  // Parse heartbeat and signal FIFO paths (required)
+  message.m_heartbeat = Pop(db("heartbeat").template value<std::string>());
+  message.m_signal = Pop(db("signal").template value<std::string>());
   // Parse environment variables (required)
   message.m_environment = Pop(db("environment").template value<std::vector<std::string>>());
   return message;
@@ -135,6 +146,8 @@ inline Message::Message(pid_t pid
   db("stderr") = message.get_stderr().string();
   db("exit") = message.get_exit().string();
   db("pid") = message.get_pid().string();
+  db("heartbeat") = message.get_heartbeat().string();
+  db("signal") = message.get_signal().string();
   db("environment") = message.get_environment();
   return db.dump();
 }
