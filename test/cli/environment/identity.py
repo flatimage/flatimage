@@ -146,26 +146,24 @@ class TestFimEnvIdentity(EnvTestBase):
     self.assertIn("webapp:x:5000:5000:webapp:/app:/bin/sh", out)
     self.assertEqual(code, 0)
 
-  def test_root_identity_with_fim_root(self):
-    """Test that FIM_ROOT automatically configures root identity"""
+  def test_root_identity_with_uid_flag(self):
+    """Test that --uid 0 --gid 0 automatically configures root identity"""
     # Verify UID is 0
-    os.environ["FIM_ROOT"] = "1"
-    out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
+    out,err,code = run_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "id", "-u")
     self.assertEqual(out, "0")
     self.assertEqual(code, 0)
     # Verify username is automatically "root"
-    out,err,code = run_cmd(self.file_image, "fim-exec", "whoami")
+    out,err,code = run_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "whoami")
     self.assertEqual(out, "root")
     self.assertEqual(code, 0)
-    # home should be un-changed
-    out,err,code = run_cmd(self.file_image, "fim-exec", "sh", "-c", "echo $HOME")
+    # home should be /root
+    out,err,code = run_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "sh", "-c", "echo $HOME")
     self.assertEqual(out, "/root")
     self.assertEqual(code, 0)
     # Verify passwd entry for root
-    out,err,code = run_cmd(self.file_image, "fim-exec", "cat", "/etc/passwd")
+    out,err,code = run_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "cat", "/etc/passwd")
     self.assertIn("root:x:0:0:root:/root:", out)
     self.assertEqual(code, 0)
-    os.environ["FIM_ROOT"] = "0"
 
   def test_root_identity_with_uid_zero(self):
     """Test that UID=0 automatically configures root identity"""
@@ -192,8 +190,8 @@ class TestFimEnvIdentity(EnvTestBase):
     self.assertIn("root:x:0:0:root:/root:", out)
     self.assertEqual(code, 0)
 
-  def test_root_mode_override(self):
-    """Test that FIM_ROOT=1 always uses UID=0 regardless of custom values"""
+  def test_uid_flag_overrides_stored_env(self):
+    """Test that --uid 0 always uses UID=0 regardless of custom values"""
     # Set custom UID/GID
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "UID=5000", "GID=5000")
     self.assertEqual(err, "")
@@ -202,20 +200,18 @@ class TestFimEnvIdentity(EnvTestBase):
     out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
     self.assertEqual(out, "5000")
     self.assertEqual(code, 0)
-    # FIM_ROOT=1 should override and use UID=0
-    os.environ["FIM_ROOT"] = "1"
-    out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
+    # --uid 0 should override and use UID=0
+    out,err,code = run_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "id", "-u")
     self.assertEqual(out, "0")
     self.assertEqual(code, 0)
-    # FIM_ROOT=1 should be root user
-    out,err,code = run_cmd(self.file_image, "fim-exec", "whoami")
+    # --uid 0 should be root user
+    out,err,code = run_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "whoami")
     self.assertEqual(out, "root")
     self.assertEqual(code, 0)
     # Verify passwd entry for root
-    out,err,code = run_cmd(self.file_image, "fim-exec", "cat", "/etc/passwd")
+    out,err,code = run_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "cat", "/etc/passwd")
     self.assertIn("root:x:0:0:root:/root:", out)
     self.assertEqual(code, 0)
-    os.environ["FIM_ROOT"] = "0"
 
   def test_invalid_uid_fallback(self):
     """Test that invalid UID values fall back to host defaults"""

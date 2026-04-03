@@ -200,9 +200,35 @@ class VecArgs
   {
     case FimCommand::EXEC:
     {
-      return CmdType(CmdExec(Pop(args.pop_front<"C::Incorrect number of arguments for fim-exec">())
-        ,  args.data()
-      ));
+      // Parse optional --uid and --gid flags
+      auto flags = Pop(ns_flags::Flags::parse(args.data(), {
+        { .name = "--uid", .type = ns_flags::FlagType::STRING },
+        { .name = "--gid", .type = ns_flags::FlagType::STRING },
+      }));
+      auto positionals = flags.get_positionals();
+      return_if(positionals.empty(), Error("C::Incorrect number of arguments for fim-exec"));
+      std::string program = positionals.front();
+      std::vector<std::string> exec_args(positionals.begin() + 1, positionals.end());
+      // Parse uid/gid values
+      std::optional<mode_t> uid;
+      std::optional<mode_t> gid;
+      if(flags.has("--uid"))
+      {
+        auto str_uid = Pop(flags.get_string("--uid"));
+        uid = Try(std::stoul(str_uid), "C::Invalid UID value");
+      }
+      if(flags.has("--gid"))
+      {
+        auto str_gid = Pop(flags.get_string("--gid"));
+        gid = Try(std::stoul(str_gid), "C::Invalid GID value");
+      }
+      args.clear();
+      return CmdType(CmdExec{
+        .uid = uid,
+        .gid = gid,
+        .program = std::move(program),
+        .args = std::move(exec_args),
+      });
     }
 
     case FimCommand::ROOT:

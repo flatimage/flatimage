@@ -65,7 +65,7 @@ from cli.permissions.set import TestFimPermsSet
 from cli.portal.portal import TestFimPortal
 
 # Recipe tests
-from cli.recipe.cli import TestFimRecipeCLI
+from cli.recipe.cli import TestFimRecipeCLI, TestFimRecipeCLINoRoot
 from cli.recipe.fetch import TestFimRecipeFetch
 from cli.recipe.info import TestFimRecipeInfo
 from cli.recipe.install import TestFimRecipeInstall
@@ -158,6 +158,7 @@ def suite():
   # Portal tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimPortal))
   # Recipe tests
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeCLINoRoot))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeCLI))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeFetch))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeInfo))

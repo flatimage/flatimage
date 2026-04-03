@@ -20,21 +20,19 @@ class TestFimInstanceExec(InstanceTestBase):
     """Test executing commands in specific instances"""
     procs = []
     os.environ["FIM_OVERLAY"] = "unionfs"
-    # Spawn command as root
-    env_root = os.environ.copy()
-    env_root["FIM_ROOT"] = "1"
+    # Spawn first instance as root (uid=0)
+    procs.append(spawn_cmd(self.file_image, "fim-exec", "--uid", "0", "--gid", "0", "sleep", "10"))
+    time.sleep(2)
+    # Spawn second instance as regular user
     procs.append(spawn_cmd(self.file_image, "fim-exec", "sleep", "10"))
     time.sleep(2)
-    # Spawn command as regular user
-    procs.append(spawn_cmd(self.file_image, "fim-exec", "sleep", "10"))
-    time.sleep(2)
-    # Test instance exec
+    # Verify first instance is running as root
     out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "0", "id", "-u")
-    self.assertEqual(err, "")
+    self.assertEqual(out, "0", "First instance should be running as root")
     self.assertEqual(code, 0)
-    # Test second instance
+    # Verify second instance is running as regular user
     out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "1", "id", "-u")
-    self.assertEqual(err, "")
+    self.assertEqual(out, str(os.getuid()), "Second instance should be running as host user")
     self.assertEqual(code, 0)
     [proc.kill() for proc in procs]
     time.sleep(2)

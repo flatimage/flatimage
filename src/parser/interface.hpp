@@ -9,6 +9,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -54,6 +55,8 @@ struct CmdRoot
 
 struct CmdExec
 {
+  std::optional<mode_t> uid;
+  std::optional<mode_t> gid;
   std::string program;
   std::vector<std::string> args;
 };

@@ -210,13 +210,16 @@ inline std::string env_usage()
 inline std::string exec_usage()
 {
   return HelpEntry{"fim-exec"}
-    .with_description("Executes a command as a regular user")
-    .with_usage("fim-exec <program> [args...]")
+    .with_description("Executes a command inside the container")
+    .with_usage("fim-exec [--uid <uid>] [--gid <gid>] <program> [args...]")
     .with_args({
+      { "--uid", "Run with the specified user ID (e.g., --uid 0 for root)" },
+      { "--gid", "Run with the specified group ID (e.g., --gid 0 for root)" },
       { "program", "Name of the program to execute, it can be the name of a binary or the full path" },
       { "args...", "Arguments for the executed program" },
     })
     .with_example(R"(fim-exec echo -e "hello\nworld")")
+    .with_example(R"(fim-exec --uid 0 --gid 0 id)")
     .get();
 }
 

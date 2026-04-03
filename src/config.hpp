@@ -18,6 +18,7 @@
 #include <pwd.h>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <unordered_map>
 
 #include "bwrap/bwrap.hpp"
@@ -471,7 +472,7 @@ struct Config
  * Controls FlatImage behavior through environment variables and reserved space:
  *
  * Flag resolution priority (highest to lowest):
- * 1. Environment variables (FIM_ROOT, FIM_DEBUG, FIM_CASEFOLD)
+ * 1. Environment variables (FIM_DEBUG, FIM_CASEFOLD)
  * 2. Reserved space configuration (casefold, notify)
  * 3. Binary environment database (UID check for root)
  *
@@ -483,7 +484,6 @@ struct Flags
   Flags() = default;
 
   public:
-  bool is_root;       ///< Execute as root (UID=0)? Checked via FIM_ROOT env or stored UID
   bool is_debug;      ///< Enable debug logging? Set via FIM_DEBUG=1
   bool is_casefold;   ///< Enable case-insensitive filesystem? Via FIM_CASEFOLD or reserved space
   bool is_notify;     ///< Show desktop notifications? Stored in reserved space
@@ -492,7 +492,6 @@ struct Flags
    * @brief Factory method to create Flags
    *
    * Resolves flags from multiple sources in priority order:
-   * - is_root: FIM_ROOT env → binary UID database
    * - is_debug: FIM_DEBUG env
    * - is_casefold: FIM_CASEFOLD env → reserved space
    * - is_notify: reserved space only
@@ -503,9 +502,6 @@ struct Flags
   static Value<Flags> create(fs::path const& path_bin_self)
   {
     Flags flags;
-    auto environment = ns_db::ns_env::map(Pop(ns_db::ns_env::get(path_bin_self)));
-    flags.is_root = ns_env::exists("FIM_ROOT", "1")
-      or (environment.contains("UID") and environment.at("UID") == "0");
     flags.is_casefold = ns_env::exists("FIM_CASEFOLD", "1")
       or Pop(ns_reserved::ns_casefold::read(path_bin_self));
     flags.is_notify = Pop(ns_reserved::ns_notify::read(path_bin_self));
@@ -529,7 +525,9 @@ struct FlatImage
   Config config;                    ///< Module configurations (filesystem, daemon)
   Path path;                        ///< Directory, file, and binary paths
 
-  [[nodiscard]] Value<ns_bwrap::ns_proxy::User> configure_bwrap() const
+  [[nodiscard]] Value<ns_bwrap::ns_proxy::User> configure_bwrap(
+      std::optional<mode_t> uid_override = std::nullopt,
+      std::optional<mode_t> gid_override = std::nullopt) const
   {
     using namespace ns_bwrap::ns_proxy;
     // Get environment variables saved in the binary
@@ -537,14 +535,25 @@ struct FlatImage
     // Get user info for defaults
     struct passwd *pw = getpwuid(getuid());
     return_if(not pw, Error("E::Failed to get current user info"));
-    // Get user id with this priority
-    // 1. is_root
-    // 1. Binary environment data
-    // 2. pw
-    Id id = flags.is_root? Id{.uid = 0, .gid = 0} : Id
+    // Resolve UID/GID with priority: command-line override → stored env → host user
+    auto f_uid_override = [&]() -> std::optional<mode_t> { return uid_override; };
+    auto f_gid_override = [&]() -> std::optional<mode_t> { return gid_override; };
+    auto f_uid_env = [&]() -> std::optional<mode_t> {
+      return Catch(variables.at("UID"))
+        .and_then([](auto&& s){ return Catch(std::stoul(s)); })
+        .transform([](auto v) -> mode_t { return v; })
+        .to_optional();
+    };
+    auto f_gid_env = [&]() -> std::optional<mode_t> {
+      return Catch(variables.at("GID"))
+        .and_then([](auto&& s){ return Catch(std::stoul(s)); })
+        .transform([](auto v) -> mode_t { return v; })
+        .to_optional();
+    };
+    Id id = Id
     {
-      .uid = static_cast<mode_t>(Catch(std::stoul(Catch(variables.at("UID")).or_default())).value_or(pw->pw_uid)),
-      .gid = static_cast<mode_t>(Catch(std::stoul(Catch(variables.at("GID")).or_default())).value_or(pw->pw_gid)),
+      .uid = f_uid_override().or_else(f_uid_env).value_or(pw->pw_uid),
+      .gid = f_gid_override().or_else(f_gid_env).value_or(pw->pw_gid),
     };
     // Create user
     User user(User::UserData

@@ -97,6 +97,10 @@ using namespace ns_parser::ns_interface;
     }
   }
 
+  // UID/GID overrides from --uid/--gid flags (set before calling f_bwrap)
+  std::optional<mode_t> uid_override;
+  std::optional<mode_t> gid_override;
+
   auto f_bwrap_impl = [&](auto&& program, auto&& args) -> Value<ns_bwrap::bwrap_run_ret_t>
   {
     // Check if linux has the fuse module loaded
@@ -137,7 +141,7 @@ using namespace ns_parser::ns_interface;
       );
     }
     // Bubblewrap user data
-    ns_bwrap::ns_proxy::User user = Pop(fim.configure_bwrap());
+    ns_bwrap::ns_proxy::User user = Pop(fim.configure_bwrap(uid_override, gid_override));
     logger("D::User: {}", std::string{user.data});
     // Bwrap wrapper
     ns_bwrap::Bwrap bwrap = ns_bwrap::Bwrap(fim.logs.bwrap
@@ -322,6 +326,9 @@ using namespace ns_parser::ns_interface;
   // Execute a command as a regular user
   else if ( auto cmd = std::get_if<ns_parser::CmdExec>(&variant_cmd) )
   {
+    // Apply uid/gid overrides if specified
+    if(cmd->uid) { uid_override = cmd->uid; }
+    if(cmd->gid) { gid_override = cmd->gid; }
     return f_bwrap(cmd->program, cmd->args);
   } // if
   // Configure permissions
