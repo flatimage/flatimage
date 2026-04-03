@@ -108,6 +108,7 @@ from cli.version.short import TestFimVersionShort
 # Misc tests
 from misc.fim_dir_data import TestFimDirData
 from misc.fim_layers import TestFimLayers
+from misc.fuse import TestFuseFailure
 
 def suite():
   suite = unittest.TestSuite()
@@ -197,6 +198,7 @@ def suite():
   # Misc tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDirData))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayers))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFuseFailure))
   return suite
 
 if __name__ == '__main__':
