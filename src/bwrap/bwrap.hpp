@@ -148,7 +148,7 @@ struct User
     // Write custom ps1 or default value
     if(ps1.empty())
     {
-      file_bashrc << R"(export PS1="[flatimage-${FIM_ROOT_ACTIVE:-core}] \W > ")";
+      file_bashrc << R"(export PS1="[${FIM_ROOT_ACTIVE:-flatimage}] \W > ")";
     }
     else
     {
