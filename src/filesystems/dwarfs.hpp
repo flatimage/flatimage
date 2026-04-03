@@ -40,39 +40,45 @@ class Dwarfs final : public ns_filesystem::Filesystem
     fs::path m_path_file_image;
     uint64_t m_offset;
     uint64_t m_size_image;
-  public:
+
+    /**
+     * @brief Private constructor — use create() instead
+     *
+     * @param pid_to_die_for Pid the mount process should die with
+     * @param path_dir_mount Path to the mount directory
+     * @param path_file_image Path to the flatimage file
+     * @param path_file_log Path to the log file for filesystem operations
+     * @param offset Offset to the filesystem start
+     * @param size_image Image length
+     */
     Dwarfs(pid_t pid_to_die_for
       , fs::path const& path_dir_mount
       , fs::path const& path_file_image
       , fs::path const& path_file_log
       , uint64_t offset
-      , uint64_t size_image);
+      , uint64_t size_image
+    )
+      : ns_filesystem::Filesystem(pid_to_die_for, path_dir_mount, path_file_log)
+      , m_path_file_image(path_file_image)
+      , m_offset(offset)
+      , m_size_image(size_image)
+    {}
+
+  public:
+    [[nodiscard]] static Value<std::unique_ptr<Dwarfs>> create(pid_t pid_to_die_for
+      , fs::path const& path_dir_mount
+      , fs::path const& path_file_image
+      , fs::path const& path_file_log
+      , uint64_t offset
+      , uint64_t size_image)
+    {
+      auto dwarfs = std::unique_ptr<Dwarfs>(new Dwarfs(pid_to_die_for, path_dir_mount, path_file_image, path_file_log, offset, size_image));
+      Pop(dwarfs->mount(), "E::Could not mount dwarfs filesystem '{}' to '{}'", path_file_image, path_dir_mount);
+      return dwarfs;
+    }
+
     Value<void> mount() override;
 };
-
-/**
- * @brief Construct a new Dwarfs:: Dwarfs object
- *
- * @param pid_to_die_for Pid the mount process should die with
- * @param path_dir_mount Path to the mount directory
- * @param path_file_image Path to the flatimage file
- * @param offset Offset to the filesystem start
- * @param size_image Image length
- */
-inline Dwarfs::Dwarfs(pid_t pid_to_die_for
-  , fs::path const& path_dir_mount
-  , fs::path const& path_file_image
-  , fs::path const& path_file_log
-  , uint64_t offset
-  , uint64_t size_image
-)
-  : ns_filesystem::Filesystem(pid_to_die_for, path_dir_mount, path_file_log)
-  , m_path_file_image(path_file_image)
-  , m_offset(offset)
-  , m_size_image(size_image)
-{
-  this->mount().discard("E::Could not mount dwarfs filesystem '{}' to '{}'", path_file_image, path_dir_mount);
-}
 
 /**
  * @brief Mounts the filesystem

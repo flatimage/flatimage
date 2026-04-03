@@ -85,46 +85,52 @@ class Controller
     std::unique_ptr<ns_subprocess::Child> m_child_janitor;
     ns_layers::Layers const m_layers;
 
-    [[nodiscard]] uint64_t mount_dwarfs(fs::path const& path_dir_mount);
-    void mount_ciopfs(fs::path const& path_dir_lower, fs::path const& path_dir_upper);
-    void mount_unionfs(std::vector<fs::path> const& vec_path_dir_layer
+    Controller(Logs const& logs, Config const& config)
+      : m_logs(logs)
+      , m_path_dir_mount(config.path_dir_mount)
+      , m_path_dir_work(config.path_dir_work)
+      , m_vec_path_dir_mountpoints()
+      , m_dwarfs()
+      , m_filesystems()
+      , m_child_janitor(nullptr)
+      , m_layers(config.layers)
+    {}
+
+    [[nodiscard]] Value<void> mount_dwarfs(fs::path const& path_dir_mount);
+    [[nodiscard]] Value<void> mount_ciopfs(fs::path const& path_dir_lower, fs::path const& path_dir_upper);
+    [[nodiscard]] Value<void> mount_unionfs(std::vector<fs::path> const& vec_path_dir_layer
       , fs::path const& path_dir_data
       , fs::path const& path_dir_mount
     );
-    void mount_overlayfs(std::vector<fs::path> const& vec_path_dir_layer
+    [[nodiscard]] Value<void> mount_overlayfs(std::vector<fs::path> const& vec_path_dir_layer
       , fs::path const& path_dir_data
       , fs::path const& path_dir_mount
       , fs::path const& path_dir_workdir
     );
-    // In case the parent process fails to clean the mountpoints, this child does it
     [[nodiscard]] Value<void> spawn_janitor(fs::path const& path_bin_janitor, fs::path const& path_file_log);
 
   public:
-    Controller(Logs const& logs, Config const& config);
+    [[nodiscard]] static Value<Controller> create(Logs const& logs, Config const& config);
     ~Controller();
     Controller(Controller const&) = delete;
-    Controller(Controller&&) = delete;
+    Controller(Controller&&) = default;
     Controller& operator=(Controller const&) = delete;
-    Controller& operator=(Controller&&) = delete;
+    Controller& operator=(Controller&&) = default;
 };
 
 /**
- * @brief Construct a new Controller:: Controller object
+ * @brief Creates and initializes a Controller with all filesystem mounts
  *
- * @param config FlatImage configuration object
+ * @param logs Log file paths for all filesystem subsystems
+ * @param config Filesystem configuration
+ * @return Value<Controller> Initialized controller or error if any mount fails
  */
-inline Controller::Controller(Logs const& logs , Config const& config)
-  : m_logs(logs)
-  , m_path_dir_mount(config.path_dir_mount)
-  , m_path_dir_work(config.path_dir_work)
-  , m_vec_path_dir_mountpoints()
-  , m_dwarfs()
-  , m_filesystems()
-  , m_child_janitor(nullptr)
-  , m_layers(config.layers)
+[[nodiscard]] inline Value<Controller> Controller::create(Logs const& logs, Config const& config)
 {
+  Controller ctrl(logs, config);
+
   // Mount compressed layers
-  [[maybe_unused]] uint64_t index_fs = mount_dwarfs(config.path_dir_layers);
+  Pop(ctrl.mount_dwarfs(config.path_dir_layers));
   // Only mount overlay if there are layers to overlay on top of
   auto layers_mounted = ::ns_filesystems::ns_utils::get_layers_mounted(config.path_dir_layers);
   if(not layers_mounted.empty())
@@ -132,12 +138,12 @@ inline Controller::Controller(Logs const& logs , Config const& config)
     if ( config.overlay_type == ns_reserved::ns_overlay::OverlayType::UNIONFS )
     {
       logger("D::Overlay type: UNIONFS_FUSE");
-      mount_unionfs(layers_mounted, config.path_dir_upper, config.path_dir_mount);
+      Pop(ctrl.mount_unionfs(layers_mounted, config.path_dir_upper, config.path_dir_mount));
     }
     else if ( config.overlay_type == ns_reserved::ns_overlay::OverlayType::OVERLAYFS )
     {
       logger("D::Overlay type: FUSE_OVERLAYFS");
-      mount_overlayfs(layers_mounted, config.path_dir_upper, config.path_dir_mount, config.path_dir_work);
+      Pop(ctrl.mount_overlayfs(layers_mounted, config.path_dir_upper, config.path_dir_mount, config.path_dir_work));
     }
     else
     {
@@ -159,7 +165,7 @@ inline Controller::Controller(Logs const& logs , Config const& config)
     {
       // When no layers, mount CIOPFS on upper dir directly
       auto const& casefold_source = layers_mounted.empty() ? config.path_dir_upper : config.path_dir_mount;
-      mount_ciopfs(casefold_source, config.path_dir_ciopfs);
+      Pop(ctrl.mount_ciopfs(casefold_source, config.path_dir_ciopfs));
       logger("D::casefold is enabled");
     }
   }
@@ -168,7 +174,9 @@ inline Controller::Controller(Logs const& logs , Config const& config)
     logger("D::casefold is disabled");
   }
   // Spawn janitor, make it permissive since flatimage works without it
-  spawn_janitor(config.path_bin_janitor, logs.path_file_janitor).discard("E::Could not spawn janitor");
+  ctrl.spawn_janitor(config.path_bin_janitor, logs.path_file_janitor).discard("E::Could not spawn janitor");
+
+  return ctrl;
 }
 
 /**
@@ -202,9 +210,9 @@ inline Controller::~Controller()
   // Check if janitor is running
   return_if(not m_child_janitor, Error("E::Failed to start janitor"));
   // Check if child is running
-  if(auto pid = m_child_janitor->get_pid().value_or(-1); pid > 0)
+  if(auto pid = m_child_janitor->get_pid(); pid and *pid > 0)
   {
-    logger("D::Spawned janitor with PID '{}'", pid);
+    logger("D::Spawned janitor with PID '{}'", *pid);
   }
   else
   {
@@ -221,37 +229,12 @@ inline Controller::~Controller()
  * for embedded filesystems and Layers::push() for external layer files.
  *
  * @param path_dir_mount Path to the directory to mount the filesystems
- * @return uint64_t The index of the last mounted dwarfs filesystem + 1
+ * @return Value<void> Nothing on success, or error if any mount fails
  */
-inline uint64_t Controller::mount_dwarfs(fs::path const& path_dir_mount)
+[[nodiscard]] inline Value<void> Controller::mount_dwarfs(fs::path const& path_dir_mount)
 {
   // Filesystem index
   uint64_t index_fs{};
-
-  auto f_mount = [this](fs::path const& _path_file_binary
-    , fs::path const& _path_dir_mount
-    , uint64_t _index_fs
-    , uint64_t _offset
-    , uint64_t _size_fs) -> Value<void>
-  {
-    // Create mountpoint
-    fs::path path_dir_mount_index = _path_dir_mount / std::to_string(_index_fs);
-    Try(fs::create_directories(path_dir_mount_index));
-    // Configure and mount the filesystem
-    // Keep the object alive in the filesystems vector
-    this->m_dwarfs.emplace_back(
-      std::make_unique<ns_dwarfs::Dwarfs>(getpid()
-        , path_dir_mount_index
-        , _path_file_binary
-        , m_logs.path_file_dwarfs
-        , _offset
-        , _size_fs
-      )
-    );
-    // Include current mountpoint in the mountpoints vector
-    m_vec_path_dir_mountpoints.push_back(path_dir_mount_index);
-    return {};
-  };
 
   // Mount all filesystems (both embedded and external)
   for (auto const& [path_file_layer, offset, size] : m_layers.get_layers())
@@ -261,17 +244,25 @@ inline uint64_t Controller::mount_dwarfs(fs::path const& path_dir_mount)
     continue_if(not ns_dwarfs::is_dwarfs(path_file_layer, offset)
       , "E::Invalid dwarfs filesystem appended on the image"
     );
-    // Mount file as a filesystem
-    if (not f_mount(path_file_layer, path_dir_mount, index_fs, offset, size))
-    {
-      logger("E::Failed to mount filesystem at index {}", index_fs);
-      continue;
-    }
+    // Create mountpoint
+    fs::path path_dir_mount_index = path_dir_mount / std::to_string(index_fs);
+    Try(fs::create_directories(path_dir_mount_index));
+    // Mount filesystem via factory
+    auto dwarfs = Pop(ns_dwarfs::Dwarfs::create(getpid()
+      , path_dir_mount_index
+      , path_file_layer
+      , m_logs.path_file_dwarfs
+      , offset
+      , size
+    ));
+    this->m_dwarfs.emplace_back(std::move(dwarfs));
+    // Include current mountpoint in the mountpoints vector
+    m_vec_path_dir_mountpoints.push_back(path_dir_mount_index);
     // Go to next filesystem if exists
     index_fs += 1;
   } // for
 
-  return index_fs;
+  return {};
 }
 
 /**
@@ -280,18 +271,21 @@ inline uint64_t Controller::mount_dwarfs(fs::path const& path_dir_mount)
  * @param vec_path_dir_layer Vector with the directories to be overlayed (bottom-up)
  * @param path_dir_data Directory to store file changes
  * @param path_dir_mount Path to the mountpoint of the unionfs filesystem
+ * @return Value<void> Nothing on success, or error if mount fails
  */
-inline void Controller::mount_unionfs(std::vector<fs::path> const& vec_path_dir_layer
+[[nodiscard]] inline Value<void> Controller::mount_unionfs(std::vector<fs::path> const& vec_path_dir_layer
   , fs::path const& path_dir_data
   , fs::path const& path_dir_mount)
 {
-  m_filesystems.emplace_back(std::make_unique<ns_unionfs::UnionFs>(getpid()
+  auto fs = Pop(ns_unionfs::UnionFs::create(getpid()
     , path_dir_mount
     , path_dir_data
     , m_logs.path_file_unionfs
     , vec_path_dir_layer
   ));
+  m_filesystems.emplace_back(std::move(fs));
   m_vec_path_dir_mountpoints.push_back(path_dir_mount);
+  return {};
 }
 
 /**
@@ -301,20 +295,23 @@ inline void Controller::mount_unionfs(std::vector<fs::path> const& vec_path_dir_
  * @param path_dir_data Directory to store file changes
  * @param path_dir_mount Path to the mountpoint of the unionfs filesystem
  * @param path_dir_workdir Work directory of fuse-overlayfs
+ * @return Value<void> Nothing on success, or error if mount fails
  */
-inline void Controller::mount_overlayfs(std::vector<fs::path> const& vec_path_dir_layer
+[[nodiscard]] inline Value<void> Controller::mount_overlayfs(std::vector<fs::path> const& vec_path_dir_layer
   , fs::path const& path_dir_data
   , fs::path const& path_dir_mount
   , fs::path const& path_dir_workdir)
 {
-  m_filesystems.emplace_back(std::make_unique<ns_overlayfs::Overlayfs>(getpid()
+  auto fs = Pop(ns_overlayfs::Overlayfs::create(getpid()
     , path_dir_mount
     , path_dir_data
     , path_dir_workdir
     , m_logs.path_file_overlayfs
     , vec_path_dir_layer
   ));
+  m_filesystems.emplace_back(std::move(fs));
   m_vec_path_dir_mountpoints.push_back(path_dir_mount);
+  return {};
 }
 
 /**
@@ -322,15 +319,18 @@ inline void Controller::mount_overlayfs(std::vector<fs::path> const& vec_path_di
  *
  * @param path_dir_lower Directory where the files are stored in
  * @param path_dir_upper Mount point of the fuse-ciopfs filesystem
+ * @return Value<void> Nothing on success, or error if mount fails
  */
-inline void Controller::mount_ciopfs(fs::path const& path_dir_lower, fs::path const& path_dir_upper)
+[[nodiscard]] inline Value<void> Controller::mount_ciopfs(fs::path const& path_dir_lower, fs::path const& path_dir_upper)
 {
-  m_filesystems.emplace_back(std::make_unique<ns_ciopfs::Ciopfs>(getpid()
+  auto fs = Pop(ns_ciopfs::Ciopfs::create(getpid()
     , path_dir_lower
     , path_dir_upper
     , m_logs.path_file_ciopfs
   ));
+  m_filesystems.emplace_back(std::move(fs));
   m_vec_path_dir_mountpoints.push_back(path_dir_upper);
+  return {};
 }
 
 } // namespace ns_filesystems::ns_controller

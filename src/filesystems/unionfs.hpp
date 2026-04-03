@@ -41,36 +41,41 @@ class UnionFs final : public ns_filesystem::Filesystem
   private:
     fs::path m_path_dir_upper;
     std::vector<fs::path> m_vec_path_dir_layer;
-  public:
+
+    /**
+     * @brief Private constructor — use create() instead
+     *
+     * @param pid_to_die_for Pid the mount process should die with
+     * @param path_dir_mount Path to the mount directory
+     * @param path_dir_upper Upper directory where the changes of overlayfs are stored
+     * @param path_file_log Path to the log file for filesystem operations
+     * @param vec_path_dir_layer Vector of directories to overlay with overlayfs (bottom-up)
+     */
     UnionFs(pid_t pid_to_die_for
       , fs::path const& path_dir_mount
       , fs::path const& path_dir_upper
       , fs::path const& path_file_log
       , std::vector<fs::path> const& vec_path_dir_layer
-    );
+    )
+      : ns_filesystem::Filesystem(pid_to_die_for, path_dir_mount, path_file_log)
+      , m_path_dir_upper(path_dir_upper)
+      , m_vec_path_dir_layer(vec_path_dir_layer)
+    {}
+
+  public:
+    [[nodiscard]] static Value<std::unique_ptr<UnionFs>> create(pid_t pid_to_die_for
+      , fs::path const& path_dir_mount
+      , fs::path const& path_dir_upper
+      , fs::path const& path_file_log
+      , std::vector<fs::path> const& vec_path_dir_layer)
+    {
+      auto fs = std::unique_ptr<UnionFs>(new UnionFs(pid_to_die_for, path_dir_mount, path_dir_upper, path_file_log, vec_path_dir_layer));
+      Pop(fs->mount(), "E::Could not mount unionfs filesystem to '{}'", path_dir_mount);
+      return fs;
+    }
+
     Value<void> mount() override;
 };
-
-/**
- * @brief Construct a new Union Fs:: Union Fs object
- *
- * @param pid_to_die_for Pid the mount process should die with
- * @param path_dir_mount Path to the mount directory
- * @param path_dir_upper Upper directory where the changes of overlayfs are stored
- * @param vec_path_dir_layers Vector of directories to overlay with overlayfs (bottom-up)
- */
-inline UnionFs::UnionFs(pid_t pid_to_die_for
-    , fs::path const& path_dir_mount
-    , fs::path const& path_dir_upper
-    , fs::path const& path_file_log
-    , std::vector<fs::path> const& vec_path_dir_layer
-  )
-  : ns_filesystem::Filesystem(pid_to_die_for, path_dir_mount, path_file_log)
-  , m_path_dir_upper(path_dir_upper)
-  , m_vec_path_dir_layer(vec_path_dir_layer)
-{
-  this->mount().discard("E::Could not mount unionfs filesystem to '{}'", path_dir_mount);
-}
 
 /**
  * @brief Mounts the filesystem

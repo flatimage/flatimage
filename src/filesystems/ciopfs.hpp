@@ -77,38 +77,40 @@ class Ciopfs final : public ns_filesystem::Filesystem
      */
     fs::path m_path_dir_lower;
 
-  public:
-    Ciopfs(pid_t pid_to_die_for
-      , fs::path const& path_dir_lower
-      , fs::path const& path_dir_upper
-      , fs::path const& path_file_log);
-    Value<void> mount() override;
-};
-
     /**
-     * @brief Constructs and mounts a CIOPFS filesystem
-     *
-     * Creates a new CIOPFS instance and immediately attempts to mount it.
-     * The constructor will log an error if mounting fails but will not throw.
+     * @brief Private constructor — use create() instead
      *
      * @param pid_to_die_for Process ID that this filesystem should monitor.
      *                       When this process dies, the filesystem will unmount.
      * @param path_dir_lower Source directory containing the actual files (case-sensitive)
      * @param path_dir_upper Mount point where files will be accessible (case-insensitive)
+     * @param path_file_log Path to the log file for filesystem operations
      *
      * @note The directories will be created if they don't exist
      */
-inline Ciopfs::Ciopfs(pid_t pid_to_die_for
-  , fs::path const& path_dir_lower
-  , fs::path const& path_dir_upper
-  , fs::path const& path_file_log
-)
-  : ns_filesystem::Filesystem(pid_to_die_for, path_dir_upper, path_file_log)
-  , m_path_dir_upper(path_dir_upper)
-  , m_path_dir_lower(path_dir_lower)
-{
-  this->mount().discard("E::Could not mount ciopfs filesystem from '{}' to '{}'", path_dir_lower, path_dir_upper);
-}
+    Ciopfs(pid_t pid_to_die_for
+      , fs::path const& path_dir_lower
+      , fs::path const& path_dir_upper
+      , fs::path const& path_file_log
+    )
+      : ns_filesystem::Filesystem(pid_to_die_for, path_dir_upper, path_file_log)
+      , m_path_dir_upper(path_dir_upper)
+      , m_path_dir_lower(path_dir_lower)
+    {}
+
+  public:
+    [[nodiscard]] static Value<std::unique_ptr<Ciopfs>> create(pid_t pid_to_die_for
+      , fs::path const& path_dir_lower
+      , fs::path const& path_dir_upper
+      , fs::path const& path_file_log)
+    {
+      auto fs = std::unique_ptr<Ciopfs>(new Ciopfs(pid_to_die_for, path_dir_lower, path_dir_upper, path_file_log));
+      Pop(fs->mount(), "E::Could not mount ciopfs filesystem from '{}' to '{}'", path_dir_lower, path_dir_upper);
+      return fs;
+    }
+
+    Value<void> mount() override;
+};
 
 /**
  * @brief Mounts the CIOPFS filesystem

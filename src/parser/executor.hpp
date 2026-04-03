@@ -111,9 +111,9 @@ using namespace ns_parser::ns_interface;
     Pop(ns_filesystems::ns_utils::wait_busy(fim.path.dir.host_data, std::chrono::seconds(60)));
     // Mount filesystems
     [[maybe_unused]] auto filesystem_controller =
-      ns_filesystems::ns_controller::Controller(fim.logs.filesystems
+      Pop(ns_filesystems::ns_controller::Controller::create(fim.logs.filesystems
         , fuse
-      );
+      ));
     // Execute specified command
     auto environment = ns_db::ns_env::get(fim.path.bin.self).or_default();
     // Multi-root: resolve the active root's subdirectory for bwrap

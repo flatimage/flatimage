@@ -76,9 +76,9 @@ inline Filesystem::~Filesystem()
   // Check for subprocess
   return_if(not m_child,,"E::No fuse sub-process for '{}'", m_path_dir_mount.string());
   // Tell process to exit with SIGTERM
-  if (pid_t pid = m_child->get_pid().value_or(-1); pid > 0)
+  if (auto pid = m_child->get_pid(); pid and *pid > 0)
   {
-    kill(pid, SIGTERM);
+    kill(*pid, SIGTERM);
   }
   // Wait for process to exit and log result
   std::ignore = m_child->wait();
