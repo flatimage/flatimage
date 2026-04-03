@@ -17,6 +17,7 @@ class TestFuseFailure(unittest.TestCase):
   def test_fuse_mount_failure_exits_cleanly(self):
     """Test that FlatImage exits with error when FUSE is unavailable"""
     # Create a temporary copy with a committed layer
+    self.dir_data.mkdir(parents=True, exist_ok=True)
     file_image_tmp = self.dir_data / "fuse-test.flatimage"
     shutil.copy(self.file_image_src, file_image_tmp)
     os.chmod(file_image_tmp, 0o755)
