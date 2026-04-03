@@ -9,7 +9,6 @@
 #pragma once
 
 #include <cstdlib>
-#include <sys/syscall.h>
 #include <filesystem>
 #include <format>
 #include <iterator>
@@ -19,22 +18,18 @@
 #include <expected>
 #include <print>
 
-#include "../filesystems/controller.hpp"
 #include "../filesystems/roots.hpp"
-#include "../filesystems/utils.hpp"
 #include "../db/env.hpp"
 #include "../db/remote.hpp"
 #include "../db/boot.hpp"
 #include "../macro.hpp"
-#include "../reserved/overlay.hpp"
 #include "../reserved/notify.hpp"
 #include "../reserved/casefold.hpp"
 #include "../reserved/boot.hpp"
 #include "../reserved/root.hpp"
-#include "../bwrap/bwrap.hpp"
 #include "../config.hpp"
 #include "../lib/subprocess.hpp"
-#include "../portal/portal.hpp"
+#include "../sandbox/bwrap.hpp"
 #include "interface.hpp"
 #include "parser.hpp"
 #include "cmd/layers.hpp"
@@ -97,140 +92,18 @@ using namespace ns_parser::ns_interface;
     }
   }
 
-  // UID/GID overrides from --uid/--gid flags (set before calling f_bwrap)
-  std::optional<mode_t> uid_override;
-  std::optional<mode_t> gid_override;
-
-  auto f_bwrap_impl = [&](auto&& program, auto&& args) -> Value<ns_bwrap::bwrap_run_ret_t>
-  {
-    // Check if linux has the fuse module loaded
-    ns_linux::module_check("fuse").discard("W::'fuse' module might not be loaded");
-    // Check for fusermount
-    Pop(ns_env::search_path("fusermount3"), "C::Could not find 'fusermount3'");
-    // Check if the data directory is busy
-    Pop(ns_filesystems::ns_utils::wait_busy(fim.path.dir.host_data, std::chrono::seconds(60)));
-    // Mount filesystems
-    [[maybe_unused]] auto filesystem_controller =
-      Pop(ns_filesystems::ns_controller::Controller::create(fim.logs.filesystems
-        , fuse
-      ));
-    // Execute specified command
-    auto environment = ns_db::ns_env::get(fim.path.bin.self).or_default();
-    // Multi-root: resolve the active root's subdirectory for bwrap
-    auto layers_mounted = ns_filesystems::ns_utils::get_layers_mounted(fuse.path_dir_layers);
-    // Determine bwrap root path based on overlay type and layer availability
-    // For UNIONFS/OVERLAYFS: merged mount contains roots/<name>/ subdirs, bind the active one
-    // For BWRAP with layers: overlay-src/upper point at the active root's subdir
-    // For no layers: bind roots/<active>/ directly
-    // Resolve bwrap root path:
-    // - With casefold (non-BWRAP overlay): use CIOPFS mount (works with or without layers)
-    // - With layers (no casefold): use overlay mount point
-    // - No layers, no casefold: use upper dir directly
-    fs::path path_dir_root =
-        ( fim.flags.is_casefold and fuse.overlay_type != ns_reserved::ns_overlay::OverlayType::BWRAP )
-        ? fuse.path_dir_ciopfs / fim.name_root_active
-        : layers_mounted.empty()
-          ? fuse.path_dir_upper / fim.name_root_active
-          : fuse.path_dir_mount / fim.name_root_active;
-    logger("D::Bwrap root: {}", path_dir_root);
-    // Verify root has content when no layers can provide it
-    if(layers_mounted.empty())
-    {
-      return_if(not Try(fs::exists(path_dir_root / "usr")) and not Try(fs::exists(path_dir_root / "bin"))
-        , Error("C::Root '{}' is empty. Re-initialize with: fim-root init --from <distro:release> install <packages>", fim.name_root_active)
-      );
-    }
-    // Bubblewrap user data
-    ns_bwrap::ns_proxy::User user = Pop(fim.configure_bwrap(uid_override, gid_override));
-    logger("D::User: {}", std::string{user.data});
-    // Bwrap wrapper
-    ns_bwrap::Bwrap bwrap = ns_bwrap::Bwrap(fim.logs.bwrap
-      , user
-      , path_dir_root
-      , program
-      , args
-      , environment
-    );
-    // Optionally use bwrap overlays (requires at least one layer)
-    // For multi-root: overlay-src paths point at the active root's subdir within each layer
-    if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP and not layers_mounted.empty())
-    {
-      std::vector<fs::path> layers_root;
-      for(auto& layer : layers_mounted)
-      {
-        fs::path path_dir_root_in_layer = layer / fim.name_root_active;
-        continue_if(not Try(fs::exists(path_dir_root_in_layer)), "D::Layer '{}' does not contain root '{}'", layer, fim.name_root_active);
-        layers_root.push_back(path_dir_root_in_layer);
-      }
-      // At least one layer or upper dir must contain the active root
-      return_if(layers_root.empty() and not Try(fs::exists(fuse.path_dir_upper / fim.name_root_active)),
-        Error("C::Root '{}' not found in any layer or upper directory", fim.name_root_active));
-      // Only set overlay if we have layers containing this root
-      if(not layers_root.empty())
-      {
-        bwrap.set_overlay(ns_bwrap::ns_proxy::Overlay
-        {
-            .vec_path_dir_layer = std::move(layers_root)
-          , .path_dir_upper = fuse.path_dir_upper / fim.name_root_active
-          , .path_dir_work = fuse.path_dir_work
-        });
-      }
-    }
-    // Include root binding and custom user-defined bindings
-    std::ignore = bwrap
-      .with_bind_ro("/", fim.path.dir.runtime_host)
-      .with_binds(Pop(ns_cmd::ns_bind::db_read(fim.path.bin.self), "E::Failed to configure bindings"));
-    // Retrieve permissions
-    ns_reserved::ns_permissions::Permissions permissions(fim.path.bin.self);
-    // Retrieve unshare options
-    ns_reserved::ns_unshare::Unshares unshares(fim.path.bin.self);
-    // Check if should enable GPU
-    if (permissions.contains(ns_reserved::ns_permissions::Permission::GPU))
-    {
-      std::ignore = bwrap.with_bind_gpu(path_dir_root, fim.path.dir.runtime_host);
-    }
-    // Build the dispatcher object pointing it to the fifo of the host daemon
-    ns_dispatcher::Dispatcher dispatcher(fim.pid
-      , ns_daemon::Mode::HOST
-      , fim.path.dir.app
-      , fim.logs.dispatcher.path_dir_log
-    );
-    // Start host portal, permissive
-    [[maybe_unused]] auto portal = ns_portal::spawn(fim.config.daemon.host
-      , fim.logs.daemon_host
-    ).forward("E::Could not start portal daemon");
-    // Run the portal program with the guest dispatcher configuration
-    // Run bwrap
-    return bwrap.run(permissions
-      , unshares
-      , fim.path.bin.portal_daemon
-      , dispatcher
-      , fim.config.daemon.guest
-      , fim.logs.daemon_guest
-    );
-  };
-
-
-  auto f_bwrap = [&]<typename T, typename U>(T&& program, U&& args) -> Value<int>
-  {
-    // Setup desktop integration, permissive
-    ns_desktop::integrate(fim).discard("W::Could not perform desktop integration");
-    // Run bwrap
-    ns_bwrap::bwrap_run_ret_t bwrap_run_ret = Pop(f_bwrap_impl(program, args), "E::Failed to execute bwrap");
-    // Log bwrap errors
-    log_if(bwrap_run_ret.errno_nr > 0, "E::Bwrap failed syscall '{}' with errno '{}'", bwrap_run_ret.syscall_nr, bwrap_run_ret.errno_nr);
-    // Retry with fallback if bwrap overlayfs failed
-    if ( fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP and bwrap_run_ret.syscall_nr == SYS_mount )
-    {
-      logger("E::Bwrap failed SYS_mount, retrying with fuse-unionfs...");
-      fuse.overlay_type = ns_reserved::ns_overlay::OverlayType::UNIONFS;
-      bwrap_run_ret = Pop(f_bwrap_impl(program, args), "E::Failed to execute bwrap");
-    } // if
-    return bwrap_run_ret.code;
-  };
+  // Create sandbox backend
+  auto sandbox = ns_sandbox::ns_bwrap::Bwrap(
+    ns_sandbox::Config{
+      .fim = fim,
+      .fuse = fuse,
+    },
+    fim.logs.sandbox
+  );
 
   // fim-root: `builder` delegates to flatroot with FlatImage-specific env
   // injection; `system` manages installed roots in-process.
+  // Runs outside the sandbox — handled before sandbox entry.
   if ( auto cmd = std::get_if<ns_parser::CmdRoot>(&variant_cmd) )
   {
     fs::path path_dir_roots = fim.path.dir.host_data_roots;
@@ -326,10 +199,9 @@ using namespace ns_parser::ns_interface;
   // Execute a command as a regular user
   else if ( auto cmd = std::get_if<ns_parser::CmdExec>(&variant_cmd) )
   {
-    // Apply uid/gid overrides if specified
-    if(cmd->uid) { uid_override = cmd->uid; }
-    if(cmd->gid) { gid_override = cmd->gid; }
-    return f_bwrap(cmd->program, cmd->args);
+    if(cmd->uid) { sandbox.m_config.uid_override = cmd->uid; }
+    if(cmd->gid) { sandbox.m_config.gid_override = cmd->gid; }
+    return sandbox.start(cmd->program, cmd->args);
   } // if
   // Configure permissions
   else if ( auto cmd = std::get_if<ns_parser::CmdPerms>(&variant_cmd) )
@@ -740,8 +612,8 @@ using namespace ns_parser::ns_interface;
     std::vector<std::string> args = boot.get_args();
     // Append arguments from argv
     std::copy(argv+1, argv+argc, std::back_inserter(args));
-    // Run Bwrap
-    return f_bwrap(program, args);
+    // Run sandbox
+    return sandbox.start(program, args);
   } // else if
   else if ( std::get_if<ns_parser::CmdExit>(&variant_cmd) )
   {

@@ -21,7 +21,7 @@
 #include <optional>
 #include <unordered_map>
 
-#include "bwrap/bwrap.hpp"
+#include "sandbox/types.hpp"
 #include "filesystems/controller.hpp"
 #include "filesystems/layers.hpp"
 #include "db/portal/daemon.hpp"
@@ -282,7 +282,7 @@ class Path
  * Creates the following log directory structure:
  * @code
  * {instance}/logs/
- * ├── bwrap/                        - Bubblewrap sandbox logs
+ * ├── sandbox/                      - Sandbox backend logs
  * ├── daemon/
  * │   ├── host/                     - Portal daemon (host-side) logs
  * │   │   ├── <PID>                -
@@ -311,7 +311,7 @@ class Path
  */
 struct Logs
 {
-  ns_bwrap::ns_proxy::Logs const bwrap;                           ///< Bubblewrap sandbox log paths
+  ns_sandbox::Logs const sandbox;                          ///< Sandbox backend log paths
   ns_db::ns_portal::ns_daemon::ns_log::Logs const daemon_host;    ///< Host portal daemon logs
   ns_db::ns_portal::ns_daemon::ns_log::Logs const daemon_guest;   ///< Guest portal daemon logs
   ns_db::ns_portal::ns_dispatcher::Logs const dispatcher;         ///< Portal dispatcher logs
@@ -320,7 +320,7 @@ struct Logs
 
   Logs() = delete;
   Logs(fs::path const& path_dir_log)
-    : bwrap(path_dir_log / "bwrap")
+    : sandbox(path_dir_log / "sandbox")
     , daemon_host(path_dir_log / "daemon" / "host")
     , daemon_guest(path_dir_log / "daemon" / "guest")
     , dispatcher(path_dir_log / "dispatcher")
@@ -335,7 +335,7 @@ struct Logs
     , path_file_boot(path_dir_log / "boot.log")
   {
     fs::create_directories(path_dir_log);
-    fs::create_directories(path_dir_log / "bwrap");
+    fs::create_directories(path_dir_log / "sandbox");
     fs::create_directories(path_dir_log / "daemon" / "host");
     fs::create_directories(path_dir_log / "fuse" / "guest");
     fs::create_directories(path_dir_log / "dispatcher");
@@ -525,11 +525,11 @@ struct FlatImage
   Config config;                    ///< Module configurations (filesystem, daemon)
   Path path;                        ///< Directory, file, and binary paths
 
-  [[nodiscard]] Value<ns_bwrap::ns_proxy::User> configure_bwrap(
+  [[nodiscard]] Value<ns_sandbox::User> configure_user(
       std::optional<mode_t> uid_override = std::nullopt,
       std::optional<mode_t> gid_override = std::nullopt) const
   {
-    using namespace ns_bwrap::ns_proxy;
+    using namespace ns_sandbox;
     // Get environment variables saved in the binary
     auto variables = ns_db::ns_env::map(Pop(ns_db::ns_env::get(path.bin.self)));
     // Get user info for defaults
@@ -556,7 +556,7 @@ struct FlatImage
       .gid = f_gid_override().or_else(f_gid_env).value_or(pw->pw_gid),
     };
     // Create user
-    User user(User::UserData
+    User user(User::Data
     {
       .id = id,
       .name = (id.uid == 0)? "root"
