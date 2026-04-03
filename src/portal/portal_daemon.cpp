@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <expected>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
 #include <thread>
@@ -97,18 +98,30 @@ int main()
     , "E::Could not open dummy writer in '{}', {}", path_fifo_in, strerror(errno)
   );
 
-  // Get reference pid to the main flatimage program
-  pid_t pid_reference = args_cfg.get_pid_reference();
-
-  // ::read is non-blocking due to O_NONBLOCK, but make sure that any other
-  // operation that might hang do not leave the daemon running after the parent
-  // dies
-  [[maybe_unused]] auto thread_sig = std::jthread([pid_reference,pid=getpid()]
+  // Monitor parent liveness via heartbeat FIFO heartbeat
+  // The parent writes a byte every 100ms; if no data arrives within 500ms,
+  // the parent is dead or hung — shut down the daemon
+  fs::path path_fifo_heartbeat = args_cfg.get_path_fifo_heartbeat();
+  [[maybe_unused]] auto thread_sig = std::jthread([path_fifo_heartbeat, pid=getpid()]
   {
-    while(kill(pid_reference, 0) == 0)
+    int fd = ::open(path_fifo_heartbeat.c_str(), O_RDONLY | O_NONBLOCK);
+    if(fd < 0)
     {
-      std::this_thread::sleep_for(std::chrono::milliseconds{100});
+      logger("E::Could not open heartbeat FIFO '{}': {}", path_fifo_heartbeat, strerror(errno));
+      kill(pid, SIGTERM);
+      return;
     }
+    struct pollfd pfd = { .fd = fd, .events = POLLIN, .revents = 0 };
+    while(true)
+    {
+      int ret = poll(&pfd, 1, 500);  // 500ms timeout
+      if(ret == 0) { break; }        // timeout — no heartbeat, parent dead/hung
+      if(ret < 0) { break; }         // error
+      // Drain heartbeat byte(s)
+      char buf[64];
+      if(::read(fd, buf, sizeof(buf)) <= 0) { break; }  // EOF — parent closed fd
+    }
+    ::close(fd);
     kill(pid, SIGTERM);
   });
 

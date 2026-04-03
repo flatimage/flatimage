@@ -6,11 +6,15 @@
  * @copyright Copyright (c) 2025 Ruan Formigoni
  */
 
+#include <fcntl.h>
 #include <filesystem>
 #include <memory>
+#include <thread>
+#include <unistd.h>
+#include <utility>
 
 #include "../std/expected.hpp"
-#include "../lib/env.hpp"
+#include "../lib/linux/fifo.hpp"
 #include "../lib/subprocess.hpp"
 #include "../db/portal/daemon.hpp"
 
@@ -86,6 +90,78 @@ inline Portal::Portal()
     .with_daemon()
     .spawn();
   return portal;
+}
+
+/**
+ * @brief RAII handle for a heartbeat to a portal daemon
+ *
+ * Holds the write end of a heartbeat FIFO and a thread that writes
+ * a byte every 100ms. When destroyed, the thread stops and the fd
+ * closes — the daemon detects the missing heartbeat and shuts down.
+ */
+struct Heartbeat
+{
+  int fd = -1;
+  std::jthread thread;
+
+  Heartbeat() = default;
+  Heartbeat(int fd, std::jthread thread)
+    : fd(fd)
+    , thread(std::move(thread))
+  {}
+
+  ~Heartbeat()
+  {
+    thread = {};
+    if(fd >= 0) { ::close(fd); }
+  }
+
+  Heartbeat(Heartbeat const&) = delete;
+  Heartbeat& operator=(Heartbeat const&) = delete;
+
+  Heartbeat(Heartbeat&& other) noexcept
+    : fd(std::exchange(other.fd, -1))
+    , thread(std::move(other.thread))
+  {}
+
+  Heartbeat& operator=(Heartbeat&& other) noexcept
+  {
+    if(this != &other)
+    {
+      thread = {};
+      if(fd >= 0) { ::close(fd); }
+      fd = std::exchange(other.fd, -1);
+      thread = std::move(other.thread);
+    }
+    return *this;
+  }
+};
+
+/**
+ * @brief Creates a heartbeat heartbeat for a portal daemon
+ *
+ * Creates the heartbeat FIFO, opens the write end, and starts a thread
+ * that writes a byte every 100ms. The daemon monitors the read end with
+ * a 500ms timeout — if no heartbeat arrives, it shuts down.
+ *
+ * @param path_fifo Path to the heartbeat FIFO to create
+ * @return Value<Heartbeat> RAII handle or error
+ */
+[[nodiscard]] inline Value<Heartbeat> heartbeat_start(fs::path const& path_fifo)
+{
+  Pop(ns_linux::ns_fifo::create(path_fifo));
+  int fd = ::open(path_fifo.c_str(), O_RDWR | O_NONBLOCK);
+  return_if(fd < 0, Error("E::Could not open heartbeat FIFO '{}'", path_fifo));
+  auto thread = std::jthread([fd](std::stop_token stop)
+  {
+    char beat = 0;
+    while(not stop.stop_requested())
+    {
+      ::write(fd, &beat, 1);
+      std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    }
+  });
+  return Heartbeat(fd, std::move(thread));
 }
 
 } // namespace ns_portal

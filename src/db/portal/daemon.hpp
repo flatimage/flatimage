@@ -142,6 +142,7 @@ class Daemon
     pid_t m_pid_reference;
     fs::path m_path_bin_daemon;
     fs::path path_fifo_listen;
+    fs::path m_path_fifo_heartbeat;
 
     Daemon();
 
@@ -151,6 +152,7 @@ class Daemon
     [[maybe_unused]] pid_t get_pid_reference() const { return m_pid_reference; }
     [[maybe_unused]] fs::path const& get_path_bin_daemon() const { return m_path_bin_daemon; }
     [[maybe_unused]] fs::path const& get_path_fifo_listen() const { return path_fifo_listen; }
+    [[maybe_unused]] fs::path const& get_path_fifo_heartbeat() const { return m_path_fifo_heartbeat; }
     [[maybe_unused]] Mode get_mode() const { return m_mode; }
 
     friend Value<Daemon> deserialize(std::string_view str_raw_json) noexcept;
@@ -165,6 +167,7 @@ inline Daemon::Daemon()
   , m_pid_reference(0)
   , m_path_bin_daemon()
   , path_fifo_listen()
+  , m_path_fifo_heartbeat()
 {}
 
 /**
@@ -175,6 +178,7 @@ inline Daemon::Daemon(Mode mode, fs::path const& path_bin_daemon, fs::path const
   , m_pid_reference(getpid())
   , m_path_bin_daemon(path_bin_daemon)
   , path_fifo_listen(path_dir_fifo / "daemon" / std::format("{}.fifo", m_mode.lower()))
+  , m_path_fifo_heartbeat(path_dir_fifo / "daemon" / std::format("{}.heartbeat.fifo", m_mode.lower()))
 {}
 
 /**
@@ -198,6 +202,8 @@ inline Daemon::Daemon(Mode mode, fs::path const& path_bin_daemon, fs::path const
   daemon.path_fifo_listen = Pop(db("path_fifo_listen").template value<std::string>());
   // Parse mode (optional, defaults to Host)
   daemon.m_mode = Pop(Mode::from_string(Pop(db("mode").template value<std::string>())));
+  // Parse heartbeat FIFO path
+  daemon.m_path_fifo_heartbeat = Pop(db("path_fifo_heartbeat").template value<std::string>());
   return daemon;
 }
 
@@ -214,6 +220,7 @@ inline Daemon::Daemon(Mode mode, fs::path const& path_bin_daemon, fs::path const
   db("path_bin_daemon") = daemon.m_path_bin_daemon.string();
   db("path_fifo_listen") = daemon.path_fifo_listen.string();
   db("mode") = std::string(daemon.m_mode);
+  db("path_fifo_heartbeat") = daemon.m_path_fifo_heartbeat.string();
   return db.dump();
 }
 

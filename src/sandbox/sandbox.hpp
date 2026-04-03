@@ -634,7 +634,11 @@ inline void Sandbox::unshare_cgroup() { logger("W::Unshare CGROUP not supported 
   // Host filesystem read-only access
   bind_path_ro("/", fim.path.dir.runtime_host);
 
-  // Start portal
+  // Start heartbeat heartbeats for both host and guest portal daemons
+  [[maybe_unused]] auto heartbeat_host = Pop(ns_portal::heartbeat_start(fim.config.daemon.host.get_path_fifo_heartbeat()));
+  [[maybe_unused]] auto heartbeat_guest = Pop(ns_portal::heartbeat_start(fim.config.daemon.guest.get_path_fifo_heartbeat()));
+
+  // Start host portal daemon
   [[maybe_unused]] auto portal = ns_portal::spawn(fim.config.daemon.host
     , fim.logs.daemon_host
   ).forward("E::Could not start portal daemon");
