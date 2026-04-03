@@ -13,7 +13,6 @@
 #include <sys/wait.h>
 #include <csignal>
 #include <string>
-#include <optional>
 #include <utility>
 #include <memory>
 #include <thread>
@@ -82,6 +81,17 @@ class Child
     static std::unique_ptr<Child> create(pid_t pid, std::string const& description, std::vector<std::jthread> threads = {})
     {
       return std::unique_ptr<Child>(new Child(pid, description, std::move(threads)));
+    }
+
+    /// Reaps the child, clears threads, invalidates pid, returns exit code
+    [[nodiscard]] Value<int> cleanup(int status)
+    {
+      m_pipe_threads.clear();
+      m_pid = -1;
+      return WIFEXITED(status)? Value<int>(WEXITSTATUS(status))
+        : WIFSIGNALED(status)? Error("E::The process {} was terminated by a signal", m_description)
+        : WIFSTOPPED(status)? Error("E::The process {} was stopped by a signal", m_description)
+        : Error("E::The process {} exited abnormally", m_description);
     }
 
   public:
@@ -163,45 +173,53 @@ class Child
         return Error("E::waitpid failed on {}: {}", m_description, strerror(errno));
       }
 
-      // Clear jthreads, auto-join
-      m_pipe_threads.clear();
+      return cleanup(status);
+    }
 
-      // Mark pid as invalid to prevent double-wait
-      m_pid = -1;
-
-      return WIFEXITED(status)? Value<int>(WEXITSTATUS(status))
-        : WIFSIGNALED(status)? Error("E::The process {} was terminated by a signal", m_description)
-        : WIFSTOPPED(status)? Error("E::The process {} was stopped by a signal", m_description)
-        : Error("E::The process {} exited abnormally", m_description);
+    /**
+     * @brief Non-blocking wait — checks if the child has exited
+     *
+     * Returns -1 if the child is still running, or the exit code (>= 0) if exited normally.
+     * Returns error if waitpid fails or child was killed by a signal.
+     * If the child exited, it is reaped and the PID is invalidated.
+     *
+     * @return Value<int> -1 if still running, exit code if exited, or error
+     */
+    [[nodiscard]] Value<int> try_wait()
+    {
+      return_if(m_pid <= 0, Error("E::Invalid pid in {}", m_description));
+      int status;
+      pid_t result = waitpid(m_pid, &status, WNOHANG);
+      if (result < 0)
+      {
+        return Error("E::waitpid failed on {}: {}", m_description, strerror(errno));
+      }
+      if (result == 0)
+      {
+        return -1;
+      }
+      return cleanup(status);
     }
 
     /**
      * @brief Gets the PID of the child process
      *
      * Returns the process ID if the child is still valid (hasn't been waited on),
-     * or std::nullopt if wait() has already been called.
+     * or error if wait() has already been called (PID invalidated).
      *
-     * @return std::optional<pid_t> The PID if still running, nullopt otherwise
+     * @return Value<pid_t> The PID if valid, or error
      *
      * @code
      * auto child = Subprocess("/bin/sleep").with_args("1").spawn();
-     *
-     * if (auto pid = child->get_pid()) {
-     *     std::cout << "Child PID: " << *pid << "\n";
-     * }
+     * pid_t pid = Pop(child->get_pid()); // valid before wait()
      *
      * child->wait();
-     *
-     * if (auto pid = child->get_pid()) {
-     *     // Won't execute - PID is invalid after wait
-     * } else {
-     *     std::cout << "Process has finished\n";
-     * }
+     * // child->get_pid() returns error — PID invalidated after wait()
      * @endcode
      */
-    [[nodiscard]] std::optional<pid_t> get_pid() const
+    [[nodiscard]] Value<pid_t> get_pid() const
     {
-      return (m_pid > 0) ? std::optional<pid_t>(m_pid) : std::nullopt;
+      return (m_pid > 0) ? Value<pid_t>(m_pid) : Error("E::Process has no valid pid");
     }
 
     /**
