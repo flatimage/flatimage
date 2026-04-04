@@ -12,6 +12,7 @@
 #pragma once
 
 #include <fcntl.h>
+#include <fstream>
 #include <sys/syscall.h>
 
 #include "sandbox.hpp"
@@ -245,28 +246,89 @@ inline void Bwrap::overlay_args(ns_sandbox::Overlay const& overlay)
 }
 
 /**
+ * @brief Reads an integer value from a procfs/sysfs file
+ *
+ * @param path Path to the file (e.g. /proc/sys/kernel/unprivileged_userns_clone)
+ * @return The integer value, or nullopt if the file doesn't exist or can't be parsed
+ */
+inline std::optional<int> sysctl_read(fs::path const& path)
+{
+  std::ifstream file(path);
+  if(not file.is_open()) { return std::nullopt; }
+  int value;
+  if(file >> value) { return value; }
+  return std::nullopt;
+}
+
+/**
  * @brief Tests bwrap and sets up AppArmor integration if needed
+ *
+ * Tries the embedded bwrap, then /opt/flatimage/bwrap. If both fail,
+ * diagnoses WHY before attempting the AppArmor workaround:
+ * - Checks kernel sysctls that disable user namespaces entirely
+ * - Only attempts AppArmor fix when AppArmor is confirmed or suspected
+ * - Returns a clear error message when the issue is not fixable by AppArmor
  */
 inline Value<fs::path> Bwrap::test_and_setup(fs::path const& path_file_bwrap_src)
 {
   using enum ns_subprocess::Stream;
+
+  // Try embedded bwrap
   auto ret = ns_subprocess::Subprocess(path_file_bwrap_src)
     .with_args("--bind", "/", "/", "bash", "-c", "echo")
     .with_stdio(Pipe)
     .spawn()->wait();
   return_if(ret and *ret == 0, path_file_bwrap_src);
+
+  // Try previously installed AppArmor-exempted bwrap
   fs::path path_file_bwrap_opt = "/opt/flatimage/bwrap";
   ret = ns_subprocess::Subprocess(path_file_bwrap_opt)
     .with_args("--bind", "/", "/", "bash", "-c", "echo")
     .with_stdio(Pipe)
     .spawn()->wait();
   return_if(ret and *ret == 0, path_file_bwrap_opt);
-  fs::path path_file_pkexec = Pop(ns_env::search_path("pkexec"));
-  fs::path path_file_bwrap_apparmor = Pop(ns_env::search_path("fim_bwrap_apparmor"));
-  Pop(ns_subprocess::Subprocess(path_file_pkexec)
-    .with_args(path_file_bwrap_apparmor, m_logs.path_file_apparmor, path_file_bwrap_src)
-    .spawn()->wait());
-  return path_file_bwrap_opt;
+
+  // Bwrap failed — diagnose why before attempting AppArmor workaround
+
+  // Check if user namespaces are disabled by sysctl (Debian/Ubuntu)
+  if(auto val = sysctl_read("/proc/sys/kernel/unprivileged_userns_clone"); val and *val == 0)
+  {
+    return Error("C::User namespaces are disabled (kernel.unprivileged_userns_clone=0)");
+  }
+
+  // Check if max user namespaces is zero (hardened kernels)
+  if(auto val = sysctl_read("/proc/sys/user/max_user_namespaces"); val and *val == 0)
+  {
+    return Error("C::User namespaces are disabled (user.max_user_namespaces=0)");
+  }
+
+  // Check if AppArmor is restricting unprivileged user namespaces (Ubuntu 24.04+)
+  bool apparmor_suspected = false;
+  if(auto val = sysctl_read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"); val and *val == 1)
+  {
+    logger("I::AppArmor is restricting unprivileged user namespaces, attempting fix...");
+    apparmor_suspected = true;
+  }
+  // Or AppArmor is loaded (might be restricting through other policy)
+  else if(Try(fs::exists("/sys/kernel/security/apparmor")))
+  {
+    logger("I::AppArmor is loaded, attempting fix...");
+    apparmor_suspected = true;
+  }
+
+  // AppArmor confirmed or suspected — attempt the fix
+  if(apparmor_suspected)
+  {
+    fs::path path_file_pkexec = Pop(ns_env::search_path("pkexec"));
+    fs::path path_file_bwrap_apparmor = Pop(ns_env::search_path("fim_bwrap_apparmor"));
+    Pop(ns_subprocess::Subprocess(path_file_pkexec)
+      .with_args(path_file_bwrap_apparmor, m_logs.path_file_apparmor, path_file_bwrap_src)
+      .spawn()->wait());
+    return path_file_bwrap_opt;
+  }
+
+  // Unknown cause — give a clear error instead of a misleading pkexec prompt
+  return Error("C::Bubblewrap failed to create a user namespace. Possible causes: running inside Docker/LXC without namespace privileges, kernel compiled without CONFIG_USER_NS, or a security module blocking namespace creation");
 }
 
 /**
