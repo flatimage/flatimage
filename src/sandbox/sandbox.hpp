@@ -215,7 +215,7 @@ class Sandbox
      * @brief Resolves the container root path based on overlay type, layer state, and casefold
      *
      * Priority:
-     * 1. With casefold (non-BWRAP overlay): use CIOPFS mount point
+     * 1. With casefold (non-BUILTIN overlay): use CIOPFS mount point
      * 2. With mounted layers (no casefold): use overlay merge mount point
      * 3. No layers, no casefold: use upper directory directly
      *
@@ -539,11 +539,19 @@ inline void Sandbox::unshare_cgroup() { logger("W::Unshare CGROUP not supported 
   fs::path path_dir_root;
 
   // Casefold with FUSE overlay: CIOPFS provides the case-insensitive view
-  if(fim.flags.is_casefold and fuse.overlay_type != ns_reserved::ns_overlay::OverlayType::BWRAP)
+  if(fim.flags.is_casefold and fuse.overlay_type != ns_reserved::ns_overlay::OverlayType::BUILTIN)
   {
     path_dir_root = fuse.path_dir_ciopfs / fim.name_root_active;
   }
-  // Layers mounted: overlay merge point contains all roots
+  // BUILTIN overlay: no FUSE overlay is mounted at mount/, sandbox handles overlays
+  // natively via --overlay in setup(). Use upper directory as the root path —
+  // if the root also exists in committed layers, Bwrap::setup() will set m_overlay
+  // and override this with --overlay args instead of --bind.
+  else if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
+  {
+    path_dir_root = fuse.path_dir_upper / fim.name_root_active;
+  }
+  // Layers mounted with FUSE overlay: merge point contains all roots
   else if(not layers_mounted.empty())
   {
     path_dir_root = fuse.path_dir_mount / fim.name_root_active;
