@@ -182,9 +182,7 @@ using namespace ns_parser::ns_interface;
     else if(auto cmd_set = std::get_if<CmdRoot::SystemSet>(&(cmd->sub_cmd)))
     {
       auto names_root = Pop(ns_filesystems::ns_roots::list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
-      return_if(not names_root.contains(cmd_set->name)
-        , Error("C::Root '{}' does not exist", cmd_set->name)
-      );
+      Ensure(names_root.contains(cmd_set->name), "C::Root '{}' does not exist", cmd_set->name);
       Pop(ns_reserved::ns_root::write(fim.path.bin.self, cmd_set->name));
       std::println("Active root set to '{}'", cmd_set->name);
       return EXIT_SUCCESS;
@@ -469,7 +467,7 @@ using namespace ns_parser::ns_interface;
     }
     else if(auto cmd_info = std::get_if<CmdRecipe::Info>(&(cmd->sub_cmd)))
     {
-      return_if(fim.name_root_active.empty(), Error("C::No root system configured. Use 'fim-root init' first."));
+      Ensure(not fim.name_root_active.empty(), "C::No root system configured. Use 'fim-root init' first.");
       auto dist = Pop(ns_filesystems::ns_roots::distribution_parse(fim.name_root_active));
       for(auto const& recipe : cmd_info->recipes)
       {
@@ -478,7 +476,7 @@ using namespace ns_parser::ns_interface;
     }
     else if(auto cmd_install = std::get_if<CmdRecipe::Install>(&(cmd->sub_cmd)))
     {
-      return_if(fim.name_root_active.empty(), Error("C::No root system configured for recipe install"));
+      Ensure(not fim.name_root_active.empty(), "C::No root system configured for recipe install");
       auto dist = Pop(ns_filesystems::ns_roots::distribution_parse(fim.name_root_active));
       // Auto-fetch if recipes not cached
       fs::path path_dir_recipes = fim.path.dir.host_data / "recipes";
@@ -507,9 +505,9 @@ using namespace ns_parser::ns_interface;
     // Process the exec command
     if(auto cmd_exec = std::get_if<CmdInstance::Exec>(&(cmd->sub_cmd)))
     {
-      return_if(instances.size() == 0, Error("C::No instances are running"));
-      return_if(cmd_exec->id < 0 or static_cast<size_t>(cmd_exec->id) >= instances.size()
-        , Error("C::Instance index out of bounds")
+      Ensure(instances.size() > 0, "C::No instances are running");
+      Ensure(cmd_exec->id >= 0 and static_cast<size_t>(cmd_exec->id) < instances.size()
+        , "C::Instance index out of bounds"
       );
       // Get instance
       Instance instance = instances.at(cmd_exec->id);

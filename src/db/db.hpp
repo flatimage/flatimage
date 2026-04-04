@@ -244,9 +244,9 @@ Value<V> Db::value() noexcept
   }
   else if constexpr ( ns_concept::IsVector<V> and ns_concept::Uniform<typename V::value_type, std::string>)
   {
-    return_if(not json.is_array(), Error("D::Tried to create array with non-array entry"));
-    return_if(std::any_of(json.begin(), json.end(), [](auto&& e){ return not e.is_string(); })
-      , Error("D::Invalid key type for string array")
+    Ensure(json.is_array(), "D::Tried to create array with non-array entry");
+    Ensure(std::all_of(json.begin(), json.end(), [](auto&& e){ return e.is_string(); })
+      , "D::Invalid key type for string array"
     );
     return std::ranges::subrange(json.begin(), json.end())
       | std::views::transform([](auto&& e){ return typename std::remove_cvref_t<V>::value_type(e); })
@@ -443,7 +443,7 @@ inline std::ostream& operator<<(std::ostream& os, Db const& db)
  */
 [[nodiscard]] inline Value<Db> read_file(fs::path const& path_file_db)
 {
-  return_if(not Try(fs::exists(path_file_db)), Error("D::Invalid db file '{}'", path_file_db.string()));
+  Ensure(Try(fs::exists(path_file_db)), "D::Invalid db file '{}'", path_file_db.string());
   // Parse a file
   auto f_parse_file = [](std::ifstream const& f) -> Value<json_t>
   {
@@ -454,7 +454,7 @@ inline std::ostream& operator<<(std::ostream& os, Db const& db)
   };
   // Open target file as read
   std::ifstream file(path_file_db, std::ios::in);
-  return_if(not file.is_open(), Error("D::Failed to open '{}'", path_file_db.string()));
+  Ensure(file.is_open(), "D::Failed to open '{}'", path_file_db.string());
   // Try to parse
   return Db(Pop(f_parse_file(file)));
 }
@@ -474,7 +474,7 @@ inline std::ostream& operator<<(std::ostream& os, Db const& db)
 [[nodiscard]] inline Value<void> write_file(fs::path const& path_file_db, Db& db)
 {
   std::ofstream file(path_file_db, std::ios::trunc);
-  return_if(not file.is_open(), Error("D::Failed to open '{}' for writing", path_file_db.string()));
+  Ensure(file.is_open(), "D::Failed to open '{}' for writing", path_file_db.string());
   file << std::setw(2) << Pop(db.dump());
   file.close();
   return Value<void>{};
@@ -496,7 +496,7 @@ template<ns_concept::StringRepresentable S>
 Value<Db> from_string(S&& s)
 {
   std::string data = ns_string::to_string(s);
-  return_if(data.empty(), Error("D::Empty json data"));
+  Ensure(not data.empty(), "D::Empty json data");
   return Try(Db{json_t::parse(data)}, "D::Could not parse json file");
 }
 

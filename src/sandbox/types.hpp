@@ -112,7 +112,7 @@ struct User
   [[nodiscard]] Value<void> write_passwd(fs::path const& path_file_passwd)
   {
     std::ofstream file_passwd{path_file_passwd};
-    return_if(not file_passwd.is_open(), Error("E::Failed to open passwd file at {}", path_file_passwd));
+    Ensure(file_passwd.is_open(), "E::Failed to open passwd file at {}", path_file_passwd);
     file_passwd << std::string{data} << '\n';
     return {};
   }
@@ -126,7 +126,7 @@ struct User
   {
     // Open new bashrc file
     std::ofstream file_bashrc{path_file_bashrc};
-    return_if(not file_bashrc.is_open(), Error("E::Failed to open bashrc file at {}", path_file_bashrc));
+    Ensure(file_bashrc.is_open(), "E::Failed to open bashrc file at {}", path_file_bashrc);
     // Write custom ps1 or default value
     if(ps1.empty())
     {

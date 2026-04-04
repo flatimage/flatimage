@@ -104,7 +104,7 @@ class Flags
 
         // Look up flag in specs
         auto it = spec_map.find(args[i]);
-        return_if(it == spec_map.end(), Error("C::Unknown flag '{}'", args[i]));
+        Ensure(it != spec_map.end(), "C::Unknown flag '{}'", args[i]);
 
         auto const& spec = *(it->second);
 
@@ -114,7 +114,7 @@ class Flags
         }
         else if(spec.type == FlagType::STRING)
         {
-          return_if(i + 1 >= args.size(), Error("C::Flag '{}' requires a value", spec.name));
+          Ensure(i + 1 < args.size(), "C::Flag '{}' requires a value", spec.name);
           ++i;
           flags.m_values[spec.name] = args[i];
         }
@@ -123,8 +123,8 @@ class Flags
       // Check required flags
       for(auto const& spec : specs)
       {
-        return_if(spec.is_required and not flags.m_values.contains(spec.name)
-          , Error("C::Required flag '{}' is missing", spec.name)
+        Ensure(not spec.is_required or flags.m_values.contains(spec.name)
+          , "C::Required flag '{}' is missing", spec.name
         );
       }
 
@@ -140,7 +140,7 @@ class Flags
     [[nodiscard]] Value<std::string> get_string(std::string const& name) const
     {
       auto it = m_values.find(name);
-      return_if(it == m_values.end(), Error("C::Flag '{}' was not provided", name));
+      Ensure(it != m_values.end(), "C::Flag '{}' was not provided", name);
       return it->second;
     }
 

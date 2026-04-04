@@ -77,7 +77,7 @@ class Layers
      */
     [[nodiscard]] Value<void> append_file(fs::path const& path)
     {
-      return_if(not ns_dwarfs::is_dwarfs(path), Error("W::Skipping invalid dwarfs filesystem '{}'", path));
+      Ensure(ns_dwarfs::is_dwarfs(path), "W::Skipping invalid dwarfs filesystem '{}'", path);
       layers.push_back({path, 0, std::filesystem::file_size(path)});
       return {};
     }

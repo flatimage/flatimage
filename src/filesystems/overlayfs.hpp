@@ -120,7 +120,7 @@ inline Value<void> Overlayfs::mount()
     .with_log_file(m_path_file_log)
     .spawn();
   // Wait for mount
-  return_if(not m_child, Error("E::No child process for OverlayFS mount"));
+  Ensure(m_child, "E::No child process for OverlayFS mount");
   Pop(ns_fuse::wait_fuse(m_path_dir_mount, *m_child)
     , "E::Failed to mount OverlayFS at '{}'", m_path_dir_mount.string()
   );

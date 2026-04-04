@@ -109,7 +109,7 @@ inline Value<void> UnionFs::mount()
     .with_log_file(m_path_file_log)
     .spawn();
   // Wait for mount
-  return_if(not m_child, Error("E::No child process for UnionFS mount"));
+  Ensure(m_child, "E::No child process for UnionFS mount");
   Pop(ns_fuse::wait_fuse(m_path_dir_mount, *m_child)
     , "E::Failed to mount UnionFS at '{}'", m_path_dir_mount.string()
   );

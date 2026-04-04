@@ -61,8 +61,8 @@ inline Value<void> resize_impl(fs::path const& path_file_src
 
   // Create icon directory and set file name
   logger("I::Reading image {}", path_file_src);
-  return_if(not Try(fs::is_regular_file(path_file_src))
-    , Error("E::File '{}' does not exist or is not a regular file", path_file_src)
+  Ensure(Try(fs::is_regular_file(path_file_src))
+    , "E::File '{}' does not exist or is not a regular file", path_file_src
   );
 
   // Determine image format

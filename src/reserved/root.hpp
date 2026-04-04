@@ -45,7 +45,7 @@ inline Value<void> write(fs::path const& path_file_binary, std::string_view cons
 {
   uint64_t space_available = ns_reserved::FIM_RESERVED_OFFSET_ROOT_END - ns_reserved::FIM_RESERVED_OFFSET_ROOT_BEGIN;
   uint64_t space_required = name.size();
-  return_if(space_available <= space_required, Error("E::Not enough space to fit root name"));
+  Ensure(space_available > space_required, "E::Not enough space to fit root name");
   Pop(ns_reserved::write(path_file_binary
     , FIM_RESERVED_OFFSET_ROOT_BEGIN
     , FIM_RESERVED_OFFSET_ROOT_END

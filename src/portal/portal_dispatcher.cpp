@@ -142,9 +142,9 @@ void register_signals()
     , std::chrono::seconds(SECONDS_TIMEOUT)
     , std::span<pid_t>(&pid_child, 1)
   );
-  return_if(bytes_read != sizeof(pid_child), Error("E::{}", strerror(errno)));
+  Ensure(bytes_read == sizeof(pid_child), "E::{}", strerror(errno));
   // Check if PID is valid
-  return_if(pid_child < 0, Error("E::Could not start PID, program not found?"));
+  Ensure(pid_child >= 0, "E::Could not start PID, program not found?");
   logger("D::Child pid: {}", pid_child);
 
   // Open signal FIFO for writing — the signal handler writes signal numbers here,
@@ -160,7 +160,7 @@ void register_signals()
   // kill(sentinel_pid, 0) works from the redirect threads.
   // The sentinel exits when the heartbeat stops (grandchild exited).
   pid_t sentinel_pid = fork();
-  return_if(sentinel_pid < 0, Error("E::Could not fork sentinel: {}", strerror(errno)));
+  Ensure(sentinel_pid >= 0, "E::Could not fork sentinel: {}", strerror(errno));
   if(sentinel_pid == 0)
   {
     // Sentinel process: open heartbeat FIFO for reading (blocks until writer opens)
@@ -212,7 +212,7 @@ void register_signals()
     , std::chrono::seconds{SECONDS_TIMEOUT}
     , std::span<int>(&code_exit, 1)
   );
-  return_if(bytes_exit != sizeof(code_exit), Error("E::Incorrect number of bytes '{}' read", bytes_exit));
+  Ensure(bytes_exit == sizeof(code_exit), "E::Incorrect number of bytes '{}' read", bytes_exit);
   return code_exit;
 }
 

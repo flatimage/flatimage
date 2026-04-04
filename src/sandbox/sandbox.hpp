@@ -567,8 +567,8 @@ inline void Sandbox::unshare_cgroup() { logger("W::Unshare CGROUP not supported 
   // Verify root has content when no layers can provide it
   if(layers_mounted.empty())
   {
-    return_if(not Try(fs::exists(path_dir_root / "usr")) and not Try(fs::exists(path_dir_root / "bin"))
-      , Error("C::Root '{}' is empty. Re-initialize with: fim-root init --from <distro:release> install <packages>", fim.name_root_active)
+    Ensure(Try(fs::exists(path_dir_root / "usr")) or Try(fs::exists(path_dir_root / "bin"))
+      , "C::Root '{}' is empty. Re-initialize with: fim-root init --from <distro:release> install <packages>", fim.name_root_active
     );
   }
 

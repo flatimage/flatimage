@@ -66,7 +66,7 @@ inline std::map<Unshare,Bits> const unshare_mask =
 [[nodiscard]] inline Value<void> bit_set(Bits& bits, Unshare const& unshare, bool value) noexcept
 {
   auto it = unshare_mask.find(unshare);
-  return_if(it == unshare_mask.end(), Error("E::Unshare option '{}' not found", unshare));
+  Ensure(it != unshare_mask.end(), "E::Unshare option '{}' not found", unshare);
   Bits mask = it->second;
   if (value) { bits |= mask;  }
   else       { bits &= ~mask; }
@@ -121,7 +121,7 @@ inline Value<Bits> read(fs::path const& path_file_binary) noexcept
   uint64_t offset_begin = ns_reserved::FIM_RESERVED_OFFSET_UNSHARE_BEGIN;
   uint64_t size = ns_reserved::FIM_RESERVED_OFFSET_UNSHARE_END - offset_begin;
   constexpr size_t const size_bits = sizeof(Bits);
-  return_if(size_bits != size, Error("E::Trying to read an exceeding number of bytes: {} vs {}", size_bits, size));
+  Ensure(size_bits == size, "E::Trying to read an exceeding number of bytes: {} vs {}", size_bits, size);
   Bits bits;
   Pop(ns_reserved::read(path_file_binary, offset_begin, reinterpret_cast<char*>(&bits), size_bits));
   return bits;
@@ -143,7 +143,7 @@ class Unshares
       }
       if(unshares.contains(Unshare::ALL))
       {
-        return_if(unshares.size() > 1, Error("E::Unshare option 'all' should not be used with others"));
+        Ensure(unshares.size() <= 1, "E::Unshare option 'all' should not be used with others");
         return this->set_all(true);
       }
       for(Unshare const& unshare : unshares)

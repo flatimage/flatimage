@@ -534,7 +534,7 @@ struct FlatImage
     auto variables = ns_db::ns_env::map(Pop(ns_db::ns_env::get(path.bin.self)));
     // Get user info for defaults
     struct passwd *pw = getpwuid(getuid());
-    return_if(not pw, Error("E::Failed to get current user info"));
+    Ensure(pw, "E::Failed to get current user info");
     // Resolve UID/GID with priority: command-line override → stored env → host user
     auto f_uid_override = [&]() -> std::optional<mode_t> { return uid_override; };
     auto f_gid_override = [&]() -> std::optional<mode_t> { return gid_override; };

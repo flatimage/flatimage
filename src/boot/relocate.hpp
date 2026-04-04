@@ -156,7 +156,7 @@ constexpr std::array<const char*,403> const arr_busybox_applet
     file_binary.seekg(offset_beg);
     // Read size bytes (FATAL if fails)
     uint64_t size;
-    return_if(not file_binary.read(reinterpret_cast<char*>(&size), sizeof(size)), Error("E::Could not read binary size"));
+    Ensure(file_binary.read(reinterpret_cast<char*>(&size), sizeof(size)), "E::Could not read binary size");
     // Open output file and write
     if (fs::exists(path_file, ec))
     {
@@ -166,12 +166,12 @@ constexpr std::array<const char*,403> const arr_busybox_applet
     {
       // Read binary
       std::vector<char> buffer(size);
-      return_if(not file_binary.read(buffer.data(), size), Error("E::Could not read binary"));
+      Ensure(file_binary.read(buffer.data(), size), "E::Could not read binary");
       // Open output binary file
       std::ofstream of{path_file, std::ios::out | std::ios::binary};
-      return_if(not of.is_open(), Error("E::Could not open output file '{}'", path_file));
+      Ensure(of.is_open(), "E::Could not open output file '{}'", path_file);
       // Write binary
-      return_if(not of.write(buffer.data(), size), Error("E::Could not write binary file '{}'", path_file));
+      Ensure(of.write(buffer.data(), size), "E::Could not write binary file '{}'", path_file);
       // Set permissions (with error_code - doesn't throw)
       fs::permissions(path_file, fs::perms::owner_all | fs::perms::group_all, ec);
       log_if(ec, "E::Error on setting permissions of file '{}': {}", path_file.string(), ec.message());
@@ -183,7 +183,7 @@ constexpr std::array<const char*,403> const arr_busybox_applet
   // Write binaries
   auto start = std::chrono::high_resolution_clock::now();
   std::ifstream file_binary{bin.self, std::ios::in | std::ios::binary};
-  return_if(not file_binary.is_open(), Error("E::Could not open flatimage binary file"));
+  Ensure(file_binary.is_open(), "E::Could not open flatimage binary file");
   constexpr static char const str_raw_json[] =
   {
     #embed FIM_FILE_TOOLS
@@ -216,7 +216,7 @@ constexpr std::array<const char*,403> const arr_busybox_applet
 
   // Filesystem starts here
   ns_env::set("FIM_OFFSET", std::to_string(offset_end).c_str(), ns_env::Replace::Y);
-  return_if(offset_end != offset, Error("E::Broken image actual offset({}) != offset({})", offset_end, offset));
+  Ensure(offset_end == offset, "E::Broken image actual offset({}) != offset({})", offset_end, offset);
   logger("D::FIM_OFFSET: {}", offset_end);
 
   // Option to show offset and exit (to manually mount the fs with fuse2fs)

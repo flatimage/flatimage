@@ -159,7 +159,7 @@ class Child
     [[nodiscard]] Value<int> wait()
     {
       // Check if pid is valid
-      return_if(m_pid <= 0, Error("E::Invalid pid to wait for in {}", m_description));
+      Ensure(m_pid > 0, "E::Invalid pid to wait for in {}", m_description);
 
       // Wait for current process
       int status;
@@ -187,7 +187,7 @@ class Child
      */
     [[nodiscard]] Value<int> try_wait()
     {
-      return_if(m_pid <= 0, Error("E::Invalid pid in {}", m_description));
+      Ensure(m_pid > 0, "E::Invalid pid in {}", m_description);
       int status;
       pid_t result = waitpid(m_pid, &status, WNOHANG);
       if (result < 0)

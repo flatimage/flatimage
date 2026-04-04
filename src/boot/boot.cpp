@@ -42,7 +42,7 @@ extern char** environ;
   using ns_db::ns_portal::ns_dispatcher::deserialize;
   // Create configuration object
   std::shared_ptr<ns_config::FlatImage> fim = Pop(ns_config::config());
-  return_if(fim == nullptr, Error("E::Failed to initialize configuration"));
+  Ensure(fim != nullptr, "E::Failed to initialize configuration");
   // Set log file, permissive
   ns_log::set_sink_file(fim->logs.path_file_boot);
   // Execute flatimage command if exists

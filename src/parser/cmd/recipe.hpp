@@ -74,16 +74,16 @@ namespace ns_recipe
   // Construct path to local recipe file
   fs::path path_file_recipe = get_path_recipe(path_dir_download, dist, recipe);
   // Check if recipe file exists locally
-  return_if(not Try(fs::exists(path_file_recipe)),
-    Error("E::Recipe '{}' not found locally. Run 'fim-recipe fetch' first.", recipe));
+  Ensure(Try(fs::exists(path_file_recipe)),
+    "E::Recipe '{}' not found locally. Run 'fim-recipe fetch' first.", recipe);
   // Read the local JSON file
   std::ifstream file(path_file_recipe);
-  return_if(not file.is_open(),
-    Error("E::Could not open recipe file '{}'", path_file_recipe.string()));
+  Ensure(file.is_open(),
+    "E::Could not open recipe file '{}'", path_file_recipe.string());
   // Read json contents
   std::string json_contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   // Check if contents are empty
-  return_if(json_contents.empty(), Error("E::Empty json file"));
+  Ensure(not json_contents.empty(), "E::Empty json file");
   // Parse JSON and return
   return Pop(ns_db::ns_recipe::deserialize(json_contents), "E::Could not parse json file");
 }
@@ -113,7 +113,7 @@ namespace ns_recipe
   int code_wget = Pop(ns_subprocess::Subprocess(path_bin_wget)
     .with_args("-q", "-O", path_file_tarball, url_remote)
     .spawn()->wait());
-  return_if(code_wget != 0, Error("E::Failed to download recipes tarball (wget exited with code {})", code_wget));
+  Ensure(code_wget == 0, "E::Failed to download recipes tarball (wget exited with code {})", code_wget);
   // Remove existing recipes dir
   fs::path path_dir_recipes = path_dir_download / "recipes";
   if(Try(fs::exists(path_dir_recipes)))
@@ -126,7 +126,7 @@ namespace ns_recipe
   int code_tar = Pop(ns_subprocess::Subprocess(path_bin_tar)
     .with_args("-xzf", path_file_tarball, "-C", path_dir_recipes, "--strip-components=1")
     .spawn()->wait());
-  return_if(code_tar != 0, Error("E::Failed to extract recipes tarball (tar exited with code {})", code_tar));
+  Ensure(code_tar == 0, "E::Failed to extract recipes tarball (tar exited with code {})", code_tar);
   // Clean up tarball
   Try(fs::remove(path_file_tarball));
   logger("I::Recipes fetched successfully");
@@ -243,7 +243,7 @@ namespace ns_recipe
     .with_var("FLATROOT_ARG_INSTALL_OUTPUT", path_dir_root.string())
     .spawn();
   int code = Pop(child->wait(), "E::flatroot install failed");
-  return_if(code != 0, Error("C::flatroot exited with code {}", code));
+  Ensure(code == 0, "C::flatroot exited with code {}", code);
   // Setup desktop integration if found
   if(desktop)
   {
@@ -252,7 +252,7 @@ namespace ns_recipe
     std::string desktop_json = Pop(ns_db::ns_desktop::serialize(Pop(desktop)));
     fs::path path_file_desktop_json = Try(fs::temp_directory_path()) / "recipe_desktop.json";
     std::ofstream file_desktop(path_file_desktop_json, std::ios::out | std::ios::trunc);
-    return_if(not file_desktop.is_open(), Error("E::Could not create temporary desktop JSON file"));
+    Ensure(file_desktop.is_open(), "E::Could not create temporary desktop JSON file");
     file_desktop << desktop_json;
     file_desktop.close();
     // Setup desktop integration using the temporary JSON file

@@ -80,8 +80,8 @@ inline Portal::Portal()
   auto portal = std::make_unique<Portal>();
   // Path to daemon
   fs::path path_bin_daemon = daemon.get_path_bin_daemon();
-  return_if(portal == nullptr, Error("E::Could not create portal object"));
-  return_if(not Try(fs::exists(path_bin_daemon)), Error("E::Daemon not found in {}", path_bin_daemon));
+  Ensure(portal != nullptr, "E::Could not create portal object");
+  Ensure(Try(fs::exists(path_bin_daemon)), "E::Daemon not found in {}", path_bin_daemon);
   // Create a portal that uses the reference file to create an unique communication key
   // Spawn process to background
   portal->m_child = ns_subprocess::Subprocess(path_bin_daemon)
@@ -151,7 +151,7 @@ struct Heartbeat
 {
   Pop(ns_linux::ns_fifo::create(path_fifo));
   int fd = ::open(path_fifo.c_str(), O_RDWR | O_NONBLOCK);
-  return_if(fd < 0, Error("E::Could not open heartbeat FIFO '{}'", path_fifo));
+  Ensure(fd >= 0, "E::Could not open heartbeat FIFO '{}'", path_fifo);
   auto thread = std::jthread([fd](std::stop_token stop)
   {
     char beat = 0;

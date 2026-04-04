@@ -152,17 +152,17 @@ uint64_t const FIM_RESERVED_OFFSET_ROOT_END = FIM_RESERVED_OFFSET + reserved.fim
   , uint64_t length) noexcept
 {
   uint64_t size = offset_end - offset_begin;
-  return_if(length > size, Error("E::Size of data exceeds available space"));
+  Ensure(length <= size, "E::Size of data exceeds available space");
   // Open output binary file
   std::fstream file_binary(path_file_binary, std::ios::binary | std::ios::in | std::ios::out);
-  return_if(not file_binary.is_open(), Error("E::Failed to open input file"));
+  Ensure(file_binary.is_open(), "E::Failed to open input file");
   // Write blank data
   std::vector<char> blank(size, 0);
-  return_if(not file_binary.seekp(offset_begin), Error("E::Failed to seek offset to blank"));
-  return_if(not file_binary.write(blank.data(), size), Error("E::Failed to write blank data"));
+  Ensure(file_binary.seekp(offset_begin), "E::Failed to seek offset to blank");
+  Ensure(file_binary.write(blank.data(), size), "E::Failed to write blank data");
   // Write data with length
-  return_if(not file_binary.seekp(offset_begin), Error("E::Failed to seek offset to write data"));
-  return_if(not file_binary.write(data, length), Error("E::Failed to write data"));
+  Ensure(file_binary.seekp(offset_begin), "E::Failed to seek offset to write data");
+  Ensure(file_binary.write(data, length), "E::Failed to write data");
   return {};
 }
 
@@ -182,11 +182,11 @@ uint64_t const FIM_RESERVED_OFFSET_ROOT_END = FIM_RESERVED_OFFSET + reserved.fim
 {
   // Open binary file
   std::ifstream file_binary(path_file_binary, std::ios::binary | std::ios::in);
-  return_if(not file_binary.is_open(), Error("E::Failed to open input file"));
+  Ensure(file_binary.is_open(), "E::Failed to open input file");
   // Advance towards data
-  return_if(not file_binary.seekg(offset), Error("E::Failed to seek to file offset for read"));
+  Ensure(file_binary.seekg(offset), "E::Failed to seek to file offset for read");
   // Read data
-  return_if(not file_binary.read(data, length), Error("E::Failed to read data from binary file"));
+  Ensure(file_binary.read(data, length), "E::Failed to read data from binary file");
   // Return number of read bytes
   return file_binary.gcount();
 }

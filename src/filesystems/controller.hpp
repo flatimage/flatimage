@@ -208,7 +208,7 @@ inline Controller::~Controller()
     .with_log_file(path_file_log)
     .spawn();
   // Check if janitor is running
-  return_if(not m_child_janitor, Error("E::Failed to start janitor"));
+  Ensure(m_child_janitor, "E::Failed to start janitor");
   // Check if child is running
   if(auto pid = m_child_janitor->get_pid(); pid and *pid > 0)
   {

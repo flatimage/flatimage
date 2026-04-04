@@ -36,9 +36,9 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
 [[nodiscard]] inline Value<void> redirect_fd_to_fd(pid_t ppid, int fd_src, int fd_dst)
 {
   // Validate file descriptors
-  return_if (ppid < 0, Error("E::Invalid pid to wait for: {}", ppid));
-  return_if (fd_src < 0, Error("E::Invalid source file descriptor: {}", fd_src));
-  return_if (fd_dst < 0, Error("E::Invalid destination file descriptor: {}", fd_dst));
+  Ensure(ppid >= 0, "E::Invalid pid to wait for: {}", ppid);
+  Ensure(fd_src >= 0, "E::Invalid source file descriptor: {}", fd_src);
+  Ensure(fd_dst >= 0, "E::Invalid destination file descriptor: {}", fd_dst);
   // Read lambda
   auto f_rw = [](int fd_src, int fd_dst) -> Value<bool>
   {
@@ -68,8 +68,8 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
       );
     }
     // n > 0, try to write read data
-    return_if(::write(fd_dst, buf, n) < 0
-      , Error("D::Could not write to file descriptor '{}' with error '{}'", fd_dst, strerror(errno))
+    Ensure(::write(fd_dst, buf, n) >= 0
+      , "D::Could not write to file descriptor '{}' with error '{}'", fd_dst, strerror(errno)
     );
     return true;
   };
@@ -155,7 +155,7 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
   , std::function<std::string(std::string const&)> transform = [](std::string e) -> std::string { return e; })
 {
   // Validate file descriptors
-  return_if(fd_src < 0, Error("E::Invalid src file descriptor"));
+  Ensure(fd_src >= 0, "E::Invalid src file descriptor");
   // Carry-over buffer for incomplete lines split across reads
   std::string partial;
   // aligas is used because this gives out SIGILL when allocating the buffer
@@ -208,8 +208,8 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
       break;
     }
     // Possible error when n < 0 that is not a timeout nor a retry
-    return_if(n < 0 and (errno != EAGAIN) and (errno != ETIMEDOUT)
-      , Error("E::Failed to read from file descriptor '{}' with error '{}'", fd_src, strerror(errno));
+    Ensure(n >= 0 or (errno == EAGAIN) or (errno == ETIMEDOUT)
+      , "E::Failed to read from file descriptor '{}' with error '{}'", fd_src, strerror(errno)
     );
     // Retry
     std::this_thread::sleep_for(TIMEOUT_RETRY);
@@ -249,7 +249,7 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
   // Align to avoid SIGILL
   alignas(16) char buf[SIZE_BUFFER_READ];
   // Validate file descriptors
-  return_if(fd_dst < 0, Error("E::Invalid src file descriptor"));
+  Ensure(fd_dst >= 0, "E::Invalid src file descriptor");
   // Query stream for data & forward to fd
   for(; ::kill(ppid, 0) == 0; std::this_thread::sleep_for(TIMEOUT_RETRY))
   {
@@ -272,8 +272,8 @@ constexpr auto const TIMEOUT_RETRY = std::chrono::milliseconds(50);
       continue_if (n <= 0);
       // Write to file descriptor
       ssize_t bytes = ns_linux::write_with_timeout(fd_dst, 1s, std::span(buf, n));
-      return_if (bytes < 0
-        , Error("E::Could not write data to file descriptor '{}': {}", fd_dst, strerror(errno));
+      Ensure(bytes >= 0
+        , "E::Could not write data to file descriptor '{}': {}", fd_dst, strerror(errno)
       );
     }
     // Custom stringstream streams with have eof on no data to read

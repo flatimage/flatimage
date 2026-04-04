@@ -35,8 +35,8 @@ namespace fs = std::filesystem;
 {
   fs::path path_dir_parent = path_file_fifo.parent_path();
   // Create parent directory(ies)
-  return_if(not Try(fs::exists(path_dir_parent)) and not Try(fs::create_directories(path_dir_parent))
-    , Error("E::Failed to create upper directories '{}' for fifo '{}'", path_dir_parent, path_file_fifo)
+  Ensure(Try(fs::exists(path_dir_parent)) or Try(fs::create_directories(path_dir_parent))
+    , "E::Failed to create upper directories '{}' for fifo '{}'", path_dir_parent, path_file_fifo
   );
   // Replace old fifo if exists
   if (Try(fs::exists(path_file_fifo)))
@@ -44,8 +44,8 @@ namespace fs = std::filesystem;
     Try(fs::remove(path_file_fifo));
   }
   // Create fifo
-  return_if(::mkfifo(path_file_fifo.c_str(), 0666) < 0
-    , Error("E::Failed to create fifo '{}' with error '{}'", path_file_fifo, strerror(errno))
+  Ensure(::mkfifo(path_file_fifo.c_str(), 0666) >= 0
+    , "E::Failed to create fifo '{}' with error '{}'", path_file_fifo, strerror(errno)
   );
   return path_file_fifo;
 }

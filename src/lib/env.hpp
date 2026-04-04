@@ -137,7 +137,7 @@ inline Value<T> xdg_data_home() noexcept
   const char* var = std::getenv("XDG_DATA_HOME");
   return_if(var, var);
   const char* home = std::getenv("HOME");
-  return_if(not home, Error("E::HOME is undefined"));
+  Ensure(home, "E::HOME is undefined");
   return std::string{home} + "/.local/share";
 }
 

@@ -243,7 +243,7 @@ template<typename Data>
 [[nodiscard]] inline Value<bool> module_check(std::string_view str_name)
 {
   std::ifstream file_modules("/proc/modules");
-  return_if(not file_modules.is_open(), Error("E::Could not open modules file"));
+  Ensure(file_modules.is_open(), "E::Could not open modules file");
 
   std::string line;
   while ( std::getline(file_modules, line) )

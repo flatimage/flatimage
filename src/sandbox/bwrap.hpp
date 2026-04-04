@@ -363,7 +363,7 @@ inline Value<void> Bwrap::setup([[maybe_unused]] fs::path const& path_dir_root
 
   // Portal daemon configuration
   Pop(setup_portal());
-  return_if(not Try(fs::exists(fim.path.bin.portal_daemon)), Error("E::Missing portal daemon binary"));
+  Ensure(Try(fs::exists(fim.path.bin.portal_daemon)), "E::Missing portal daemon binary");
 
   // Overlay for multi-root
   if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN and not layers_mounted.empty())
@@ -375,8 +375,8 @@ inline Value<void> Bwrap::setup([[maybe_unused]] fs::path const& path_dir_root
       continue_if(not Try(fs::exists(path_dir_root_in_layer)), "D::Layer '{}' does not contain root '{}'", layer, fim.name_root_active);
       layers_root.push_back(path_dir_root_in_layer);
     }
-    return_if(layers_root.empty() and not Try(fs::exists(fuse.path_dir_upper / fim.name_root_active)),
-      Error("C::Root '{}' not found in any layer or upper directory", fim.name_root_active));
+    Ensure(not layers_root.empty() or Try(fs::exists(fuse.path_dir_upper / fim.name_root_active)),
+      "C::Root '{}' not found in any layer or upper directory", fim.name_root_active);
     if(not layers_root.empty())
     {
       m_overlay = ns_sandbox::Overlay
@@ -406,7 +406,7 @@ inline Value<void> Bwrap::setup([[maybe_unused]] fs::path const& path_dir_root
 
   // Error pipe
   int pipe_error[2];
-  return_if(pipe(pipe_error) == -1, Error("E::Could not open bwrap error pipe: {}", strerror(errno)));
+  Ensure(pipe(pipe_error) != -1, "E::Could not open bwrap error pipe: {}", strerror(errno));
   if(fcntl(pipe_error[0], F_SETFL, fcntl(pipe_error[0], F_GETFL, 0) | O_NONBLOCK) < 0)
   {
     return Error("E::Could not configure bwrap pipe to be non-blocking");

@@ -53,14 +53,14 @@ void cleanup([[maybe_unused]] int sig)
   // Ignore SIGPIPE - when parent dies and pipe readers close, we can still cleanup
   signal(SIGPIPE, SIG_IGN);
   // Check argc
-  return_if(argc < 3, Error("E::Incorrect usage: fim_janitor <parent_pid> <log_path>"));
+  Ensure(argc >= 3, "E::Incorrect usage: fim_janitor <parent_pid> <log_path>");
   // Get pid to wait for
   pid_t pid_parent = Try(std::stoi(argv[1]));
   // Get log path from parent
   std::string path_log_file = argv[2];
   // Create a novel session for the child process
   pid_t pid_session = setsid();
-  return_if(pid_session < 0, Error("E::Failed to create a novel session for janitor"));
+  Ensure(pid_session >= 0, "E::Failed to create a novel session for janitor");
   // Enable logger to write INFO messages to stdout (for pipe capture)
   ns_log::set_level(ns_log::Level::DEBUG);
   ns_log::set_as_fork();

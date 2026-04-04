@@ -74,15 +74,15 @@ inline Value<bool> is_fuse(fs::path const& path_dir_mount)
   {
     // Check if the FUSE process died before mounting
     auto code = Pop(child.try_wait());
-    return_if(code >= 0
-      , Error("E::FUSE process exited with code {} before mount appeared at '{}'", code, path_dir_filesystem.string())
+    Ensure(code < 0
+      , "E::FUSE process exited with code {} before mount appeared at '{}'", code, path_dir_filesystem.string()
     );
     auto expected_is_fuse = ns_fuse::is_fuse(path_dir_filesystem);
-    return_if(not expected_is_fuse, Error("E::Could not check if filesystem is fuse: {}", expected_is_fuse.error()));
+    Ensure(expected_is_fuse, "E::Could not check if filesystem is fuse: {}", expected_is_fuse.error());
     break_if(*expected_is_fuse, "D::Filesystem '{}' is fuse", path_dir_filesystem.string());
     auto time_cur = std::chrono::system_clock::now();
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(time_cur - time_beg);
-    return_if(elapsed.count() > 60, Error("E::Reached timeout waiting for FUSE mount '{}'", path_dir_filesystem.string()));
+    Ensure(elapsed.count() <= 60, "E::Reached timeout waiting for FUSE mount '{}'", path_dir_filesystem.string());
   } // while
   return {};
 } // function: wait_fuse
@@ -108,7 +108,7 @@ inline Value<int> unmount(fs::path const& path_dir_mount)
     .spawn();
 
   // Check if process was started
-  return_if(not child, Error("E::Could not spawn fusermount"));
+  Ensure(child, "E::Could not spawn fusermount");
 
   // Retrieve return code
   int code = Pop(child->wait());

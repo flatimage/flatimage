@@ -106,7 +106,7 @@ class Dwarfs final : public ns_filesystem::Filesystem
     .with_log_file(m_path_file_log)
     .spawn();
   // Wait for mount
-  return_if(not m_child, Error("E::No child process for DwarFS mount"));
+  Ensure(m_child, "E::No child process for DwarFS mount");
   Pop(ns_fuse::wait_fuse(m_path_dir_mount, *m_child)
     , "E::Failed to mount DwarFS at '{}'", m_path_dir_mount.string()
   );

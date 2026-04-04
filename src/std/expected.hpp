@@ -428,3 +428,26 @@ auto __except_impl(Fn&& f) -> Value<std::invoke_result_t<Fn>>
     }                                                  \
   }(__VA_ARGS__);                                      \
 })
+
+/**
+ * @brief Ensure a condition is true, otherwise return an error
+ *
+ * Shorthand for return_if(not condition, Error(fmt, args...)).
+ * If the condition is false, returns Error with the formatted message.
+ * Only for functions returning Value<T>.
+ *
+ * @param condition Expression that must be true to continue
+ * @param fmt Format string with log-level prefix (e.g. "E::message")
+ * @param ... Optional format arguments
+ *
+ * @code
+ * Value<void> process(fs::path const& path)
+ * {
+ *   Ensure(fs::exists(path), "E::File not found: {}", path);
+ *   Ensure(not path.empty(), "E::Path is empty");
+ *   return {};
+ * }
+ * @endcode
+ */
+#define Ensure(condition, ...) \
+  return_if(not (condition), Error(__VA_ARGS__))
