@@ -39,10 +39,10 @@ class TestFimOverlaySet(OverlayTestBase):
     success(out,err,code)
     check_overlay("OVERLAYFS")
     check_debug("FUSE_OVERLAYFS")
-    out,err,code = run_cmd(self.file_image, "fim-overlay", "set", "bwrap")
+    out,err,code = run_cmd(self.file_image, "fim-overlay", "set", "builtin")
     success(out,err,code)
-    check_overlay("BWRAP")
-    check_debug("BWRAP")
+    check_overlay("BUILTIN")
+    check_debug("BUILTIN")
 
   def test_set_cli(self):
     """Test CLI argument validation for set command"""
@@ -81,14 +81,14 @@ class TestFimOverlaySet(OverlayTestBase):
     os.environ["FIM_OVERLAY"] = "overlayfs"
     check_overlay("OVERLAYFS")
     check_debug("FUSE_OVERLAYFS")
-    os.environ["FIM_OVERLAY"] = "bwrap"
-    check_overlay("BWRAP")
-    check_debug("BWRAP")
+    os.environ["FIM_OVERLAY"] = "builtin"
+    check_overlay("BUILTIN")
+    check_debug("BUILTIN")
     # Invalid value
     os.environ["FIM_OVERLAY"] = "hello"
-    check_overlay("BWRAP")
-    check_debug("BWRAP")
+    check_overlay("BUILTIN")
+    check_debug("BUILTIN")
     # Empty variable
     os.environ["FIM_OVERLAY"] = ""
-    check_overlay("BWRAP")
-    check_debug("BWRAP")
+    check_overlay("BUILTIN")
+    check_debug("BUILTIN")

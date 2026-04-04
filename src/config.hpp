@@ -414,12 +414,12 @@ struct Config
     OverlayType overlay_type =
         ns_env::exists("FIM_OVERLAY", "unionfs")? ns_reserved::ns_overlay::OverlayType::UNIONFS
       : ns_env::exists("FIM_OVERLAY", "overlayfs")? ns_reserved::ns_overlay::OverlayType::OVERLAYFS
-      : ns_env::exists("FIM_OVERLAY", "bwrap")? ns_reserved::ns_overlay::OverlayType::BWRAP
+      : ns_env::exists("FIM_OVERLAY", "builtin")? ns_reserved::ns_overlay::OverlayType::BUILTIN
       : ns_reserved::ns_overlay::read(path_bin_self)
-        .value_or(OverlayType::BWRAP).get();
-    if(is_casefold and overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP)
+        .value_or(OverlayType::BUILTIN).get();
+    if(is_casefold and overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
     {
-      logger("W::casefold cannot be used with bwrap overlayfs, falling back to unionfs");
+      logger("W::casefold cannot be used with builtin overlay, falling back to unionfs");
       overlay_type = ns_reserved::ns_overlay::OverlayType::UNIONFS;
     }
 
@@ -582,13 +582,13 @@ struct FlatImage
     using ns_reserved::ns_overlay::OverlayType;
     OverlayType overlay_type = ns_env::exists("FIM_OVERLAY", "unionfs")? ns_reserved::ns_overlay::OverlayType::UNIONFS
       : ns_env::exists("FIM_OVERLAY", "overlayfs")? ns_reserved::ns_overlay::OverlayType::OVERLAYFS
-      : ns_env::exists("FIM_OVERLAY", "bwrap")? ns_reserved::ns_overlay::OverlayType::BWRAP
-      : ns_reserved::ns_overlay::read(path.bin.self).value_or(OverlayType::BWRAP).get();
+      : ns_env::exists("FIM_OVERLAY", "builtin")? ns_reserved::ns_overlay::OverlayType::BUILTIN
+      : ns_reserved::ns_overlay::read(path.bin.self).value_or(OverlayType::BUILTIN).get();
 
     // Check for case folding usage constraints
-    if(flags.is_casefold and overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP)
+    if(flags.is_casefold and overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
     {
-      logger("W::casefold cannot be used with bwrap overlayfs, falling back to unionfs");
+      logger("W::casefold cannot be used with builtin overlay, falling back to unionfs");
       overlay_type = ns_reserved::ns_overlay::OverlayType::UNIONFS;
     }
     return overlay_type;

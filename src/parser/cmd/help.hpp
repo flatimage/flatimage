@@ -287,12 +287,12 @@ inline std::string overlay_usage()
 {
   return HelpEntry{"fim-overlay"}
     .with_description("Show or select the default overlay filesystem")
-    .with_usage("fim-overlay <set> <overlayfs|unionfs|bwrap>")
+    .with_usage("fim-overlay <set> <overlayfs|unionfs|builtin>")
     .with_args({
       { "set", "Sets the default overlay filesystem to use" },
       { "overlayfs", "Uses 'fuse-overlayfs' as the overlay filesystem" },
       { "unionfs", "Uses 'unionfs-fuse' as the overlay filesystem" },
-      { "bwrap", "Uses 'bubblewrap' native overlay options as the overlay filesystem" },
+      { "builtin", "Uses the sandbox's native overlay (default)" },
     })
     .with_usage("fim-overlay <show>")
     .with_args({

@@ -366,7 +366,7 @@ inline Value<void> Bwrap::setup([[maybe_unused]] fs::path const& path_dir_root
   return_if(not Try(fs::exists(fim.path.bin.portal_daemon)), Error("E::Missing portal daemon binary"));
 
   // Overlay for multi-root
-  if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP and not layers_mounted.empty())
+  if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN and not layers_mounted.empty())
   {
     std::vector<fs::path> layers_root;
     for(auto const& layer : layers_mounted)
@@ -442,7 +442,7 @@ inline Value<void> Bwrap::setup([[maybe_unused]] fs::path const& path_dir_root
   log_if(errno_nr > 0, "E::Bwrap failed syscall '{}' with errno '{}'", syscall_nr, errno_nr);
 
   // SYS_mount fallback — retry entire lifecycle with unionfs
-  if(m_config.fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP and syscall_nr == SYS_mount)
+  if(m_config.fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN and syscall_nr == SYS_mount)
   {
     logger("E::Bwrap failed SYS_mount, retrying with fuse-unionfs...");
     m_config.fuse.overlay_type = ns_reserved::ns_overlay::OverlayType::UNIONFS;

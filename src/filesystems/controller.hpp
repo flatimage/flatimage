@@ -147,7 +147,7 @@ class Controller
     }
     else
     {
-      logger("D::Overlay type: BWRAP");
+      logger("D::Overlay type: BUILTIN");
     }
   }
   else
@@ -157,9 +157,9 @@ class Controller
   // Put casefold over overlay or upper dir
   if (config.is_casefold)
   {
-    if(config.overlay_type == ns_reserved::ns_overlay::OverlayType::BWRAP)
+    if(config.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
     {
-      logger("W::casefold cannot be used with bwrap overlays");
+      logger("W::casefold cannot be used with builtin overlays");
     }
     else
     {

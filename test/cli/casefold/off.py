@@ -43,7 +43,7 @@ class TestFimCasefoldOff(CasefoldTestBase):
     success(out,err,code)
     out,err,code = run_cmd(self.file_image, "fim-casefold", "off")
     self.assertEqual(out, "")
-    self.assertIn("casefold cannot be used with bwrap overlayfs, falling back to unionfs", err)
+    self.assertIn("casefold cannot be used with builtin overlay, falling back to unionfs", err)
     self.assertEqual(code, 0)
     out,err,code = run_cmd(self.file_image, "fim-exec", "mkdir", "-p", "/hElLo/WoRlD")
     success(out,err,code)

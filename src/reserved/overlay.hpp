@@ -22,7 +22,7 @@
  *
  * This namespace manages the overlay filesystem type stored as a single-byte mask in the
  * binary's reserved space. It allows selection between different overlay implementations:
- * BWRAP (bubblewrap native), OVERLAYFS (fuse-overlayfs), and UNIONFS (unionfs-fuse).
+ * BUILTIN (sandbox native overlay), OVERLAYFS (fuse-overlayfs), and UNIONFS (unionfs-fuse).
  * The overlay type determines how the writable layer is merged with read-only base layers
  * to create the final root filesystem.
  */
@@ -36,7 +36,7 @@ namespace fs = std::filesystem;
 
 }
 
-ENUM(OverlayType, BWRAP, OVERLAYFS, UNIONFS)
+ENUM(OverlayType, BUILTIN, OVERLAYFS, UNIONFS)
 
 /**
  * @brief Writes a overlay mask to the flatimage binary
@@ -50,7 +50,7 @@ inline Value<void> write(fs::path const& path_file_binary, OverlayType const& ov
   uint8_t mask{};
   switch(overlay)
   {
-    case OverlayType::BWRAP: mask = 1 << 1; break;
+    case OverlayType::BUILTIN: mask = 1 << 1; break;
     case OverlayType::OVERLAYFS: mask = 1 << 2; break;
     case OverlayType::UNIONFS: mask = 1 << 3; break;
     case OverlayType::NONE:
@@ -77,7 +77,7 @@ inline Value<OverlayType> read(fs::path const& path_file_binary)
   log_if(bytes != 1, "E::Possible error to read overlay byte, count is {}", bytes);
   switch(mask)
   {
-    case 1 << 1: return OverlayType::BWRAP;
+    case 1 << 1: return OverlayType::BUILTIN;
     case 1 << 2: return OverlayType::OVERLAYFS;
     case 1 << 3: return OverlayType::UNIONFS;
     default: return std::unexpected("Invalid overlay option");

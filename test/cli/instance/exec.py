@@ -13,7 +13,7 @@ class TestFimInstanceExec(InstanceTestBase):
   def setUp(self):
     super().setUp()
     init_debian(self.file_image)
-    # Commit so unionfs is used — bwrap native overlay blocks concurrent instances
+    # Commit so unionfs is used — builtin overlay blocks concurrent instances
     run_cmd(self.file_image, "fim-layer", "commit", "binary")
 
   def test_instances_exec(self):
