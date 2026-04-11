@@ -94,6 +94,51 @@ class TestFimRootMultiCommit(RootTestBase):
     self.assertEqual(err, "")
     self.assertIn("3.21", out)
 
+  def test_init_a_commit_init_b_no_commit_exec_b(self):
+    """Init A → commit → init B (no commit) → set B → exec B
+    Root B exists only in upper, committed layer has only A.
+    Regression: bwrap resolve_root used mount/ path which is empty in bwrap mode."""
+    self.init_root("debian:bookworm", "bash")
+    out, err, code = self.commit_binary()
+    self.assertEqual(code, 0)
+    self.init_root("alpine:v3.21", "busybox", "alpine-release")
+    out, err, code = self.set_root("alpine-v3.21")
+    self.assertEqual(code, 0)
+    self.assertEqual(err, "")
+    out, err, code = self.exec_cmd("cat", "/etc/alpine-release")
+    self.assertEqual(code, 0)
+    self.assertEqual(err, "")
+    self.assertIn("3.21", out)
+
+  def test_init_a_commit_init_b_no_commit_exec_a(self):
+    """Init A → commit → init B (no commit) → exec A (still active)
+    Root A is in both layer and upper, B is only in upper."""
+    self.init_root("debian:bookworm", "bash")
+    out, err, code = self.commit_binary()
+    self.assertEqual(code, 0)
+    self.init_root("alpine:v3.21", "busybox", "alpine-release")
+    # A is still active (first root auto-selected, B doesn't change it)
+    out, err, code = self.exec_cmd("bash", "-c", "echo from_a")
+    self.assertEqual(code, 0)
+    self.assertEqual(err, "")
+    self.assertEqual(out, "from_a")
+
+  def test_init_a_commit_wipe_init_b_exec_b(self):
+    """Init A → commit → wipe upper → init B → set B → exec B
+    Same as the regression case but with explicit upper wipe between commit and init B."""
+    self.init_root("debian:bookworm", "bash")
+    out, err, code = self.commit_binary()
+    self.assertEqual(code, 0)
+    self.wipe_upper()
+    self.init_root("alpine:v3.21", "busybox", "alpine-release")
+    out, err, code = self.set_root("alpine-v3.21")
+    self.assertEqual(code, 0)
+    self.assertEqual(err, "")
+    out, err, code = self.exec_cmd("cat", "/etc/alpine-release")
+    self.assertEqual(code, 0)
+    self.assertEqual(err, "")
+    self.assertIn("3.21", out)
+
   def test_layered_commit_preserves_both_roots(self):
     """Init A and B → single commit → wipe upper → list shows both → exec both works"""
     self.init_root("debian:bookworm", "bash")
