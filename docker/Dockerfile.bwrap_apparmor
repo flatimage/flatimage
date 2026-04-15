@@ -21,11 +21,11 @@ COPY . /fim/
 WORKDIR /fim
 
 # Compile
-WORKDIR /fim/src/bwrap
+WORKDIR /fim/src/sandbox
 RUN g++ -o fim_bwrap_apparmor bwrap_apparmor.cpp -static -Wall -Wextra -Weffc++ -Os --std=c++23
 RUN strip -s fim_bwrap_apparmor
 RUN upx -6 --no-lzma fim_bwrap_apparmor
 
 # Move to dist dir
 RUN mkdir -p /fim/dist
-RUN cp /fim/src/bwrap/fim_bwrap_apparmor /fim/dist
+RUN cp /fim/src/sandbox/fim_bwrap_apparmor /fim/dist

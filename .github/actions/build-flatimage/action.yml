@@ -1,32 +1,45 @@
 name: 'Build FlatImage'
-description: 'Build FlatImage for specified distribution'
+description: 'Build core FlatImage'
 inputs:
-  distribution:
-    description: 'Distribution to build (alpine, arch, etc.)'
-    required: true
-    default: 'alpine'
   architecture:
     description: 'Target architecture (x86_64, aarch64, etc.)'
     required: true
     default: 'x86_64'
+  remote-tools:
+    description: 'Full URL to the tools release (e.g., https://.../releases/download/v3-202604131602)'
+    required: true
+  remote-recipes:
+    description: 'Full URL to the recipes archive tarball'
+    required: true
 
 runs:
   using: 'composite'
   steps:
     - name: Build
       shell: bash
+      env:
+        REMOTE_TOOLS: ${{ inputs.remote-tools }}
+        REMOTE_RECIPES: ${{ inputs.remote-recipes }}
       run: |
         mkdir -p dist
-        sudo ./deploy/flatimage.sh ${{ inputs.distribution }}
-        # Rename the output file to include architecture
-        sudo mv ./build/dist/${{ inputs.distribution }}.flatimage ./build/dist/${{ inputs.distribution }}-${{ inputs.architecture }}.flatimage
-        sudo mv ./build/dist/${{ inputs.distribution }}.flatimage.sha256sum ./build/dist/${{ inputs.distribution }}-${{ inputs.architecture }}.flatimage.sha256sum
+        python3 ./deploy/flatimage.py --arch ${{ inputs.architecture }}
         cp ./build/dist/* ./dist
 
-    - name: Upload flatimage (v4)
+    - name: Upload artifact (Gitea)
+      if: ${{ !contains(github.server_url, 'github.com') }}
       uses: christopherhx/gitea-upload-artifact@v4
       with:
-        name: flatimage-${{ inputs.distribution }}-${{ inputs.architecture }}
+        name: flatimage-${{ inputs.architecture }}
+        path: dist
+        compression-level: 0
+        if-no-files-found: error
+        overwrite: false
+
+    - name: Upload artifact (GitHub)
+      if: ${{ contains(github.server_url, 'github.com') }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: flatimage-${{ inputs.architecture }}
         path: dist
         compression-level: 0
         if-no-files-found: error

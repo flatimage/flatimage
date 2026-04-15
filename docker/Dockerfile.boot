@@ -16,9 +16,6 @@ RUN apk add --no-cache build-base git libbsd-dev cmake clang clang-dev \
 COPY . /flatimage
 WORKDIR /flatimage
 
-ARG FIM_DIST
-ENV FIM_DIST=$FIM_DIST
-
 ARG FIM_RESERVED_SIZE
 ENV FIM_RESERVED_SIZE=$FIM_RESERVED_SIZE
 

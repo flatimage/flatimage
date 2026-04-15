@@ -7,7 +7,7 @@ jobs:
   build:
     strategy:
       matrix:
-        dist: [alpine,arch]
+        arch: [x86_64]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -21,15 +21,16 @@ jobs:
       - name: Build FlatImage
         uses: ./.github/actions/build-flatimage
         with:
-          distribution: ${{ matrix.dist }}
-          artifact-version: v4
+          architecture: ${{ matrix.arch }}
+          remote-tools: ${{ vars.REMOTE_TOOLS }}
+          remote-recipes: ${{ vars.REMOTE_RECIPES }}
 
   unittest:
     runs-on: ubuntu-latest
     needs: [build]
     strategy:
       matrix:
-        dist: [alpine,arch]
+        arch: [x86_64]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,10 +40,10 @@ jobs:
       - name: Download built artifact
         uses: christopherhx/gitea-download-artifact@v4
         with:
-          name: flatimage-${{ matrix.dist }}
+          name: flatimage-${{ matrix.arch }}
           path: dist
 
       - name: Run UnitTest
         uses: ./.github/actions/test-unittest
         with:
-          flatimage: dist/${{ matrix.dist }}.flatimage
+          flatimage: dist/core-${{ matrix.arch }}.flatimage
