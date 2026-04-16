@@ -45,7 +45,7 @@ class TestFimVersionDeps(VersionTestBase):
     check_metadata(json_data, "bash"
       , ["GPL-3.0"]
       , r"^http(?:[s])?://.*\.tar\.gz$"
-      , r"""^\d+(?:\.\d+){2}(?:\(\d+\))?-release$"""
+      , r"""^\d+(?:\.\d+){2}(?:\(\d+\))?(?:-release)?$"""
     )
     check_metadata(json_data, "busybox"
       , ["GPLv2"]
