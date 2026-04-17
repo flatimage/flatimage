@@ -51,8 +51,8 @@ class TestFimLayers(unittest.TestCase):
     # Remove image file
     if Path(self.file_image).exists():
       os.unlink(self.file_image)
-    # Remove data directories
-    shutil.rmtree(self.dir_data, ignore_errors=True)
+    # Remove layers created by tests
+    shutil.rmtree(self.dir_layers, ignore_errors=True)
     # Remove default data directory
     shutil.rmtree(self.dir_image, ignore_errors=True)
 
