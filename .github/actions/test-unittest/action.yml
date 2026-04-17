@@ -8,9 +8,6 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v3
-
     - name: Get current user UID and GID
       shell: bash
       id: user_info
@@ -19,18 +16,13 @@ runs:
         echo "gid=$(id -g)" >> $GITHUB_OUTPUT
 
     - name: Build UnitTest image
-      uses: docker/build-push-action@v5
-      with:
-        context: .
-        file: ./docker/Dockerfile.unittest
-        push: false
-        tags: flatimage-unittest:latest
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
-        load: true
-        build-args: |
-          USER_UID=${{ steps.user_info.outputs.uid }}
-          USER_GID=${{ steps.user_info.outputs.gid }}
+      shell: bash
+      run: |
+        docker build . \
+          -t flatimage-unittest:latest \
+          -f ./docker/Dockerfile.unittest \
+          --build-arg USER_UID=${{ steps.user_info.outputs.uid }} \
+          --build-arg USER_GID=${{ steps.user_info.outputs.gid }}
 
     - name: Extract distribution name
       shell: bash
@@ -40,7 +32,7 @@ runs:
         DIST_NAME=$(basename "${{ inputs.flatimage }}" .flatimage)
         echo "dist=$DIST_NAME" >> $GITHUB_OUTPUT
 
-    - name: Run UnitTests
+    - name: Run UnitTests (GitHub)
       if: ${{ contains(github.server_url, 'github.com') }}
       shell: bash
       run: |
@@ -53,7 +45,7 @@ runs:
         # Check for errors
         ! grep -E "FAILED.*failures=[0-9]+" test_unittest.log
 
-    - name: Run UnitTests
+    - name: Run UnitTests (Gitea)
       if: ${{ !contains(github.server_url, 'github.com') }}
       shell: bash
       run: |
@@ -75,7 +67,7 @@ runs:
 
     - name: Upload UnitTest logs
       uses: christopherhx/gitea-upload-artifact@v4
-      if: always() # Always submit the test file if it exists, even if other steps fail
+      if: always()
       with:
         name: logs_unittest_${{ steps.dist_name.outputs.dist }}
         path: test_unittest_${{ steps.dist_name.outputs.dist }}.log
