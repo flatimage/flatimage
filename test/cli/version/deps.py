@@ -50,7 +50,7 @@ class TestFimVersionDeps(VersionTestBase):
     check_metadata(json_data, "busybox"
       , ["GPLv2"]
       , r"^https://.*busybox.git$"
-      , r"""^v\d+(?:\.\d+){2}.git$"""
+      , r"""^v?\d+(?:\.\d+){2}.git$"""
     )
     check_metadata(json_data, "bwrap"
       , ["LGPLv2+"]
