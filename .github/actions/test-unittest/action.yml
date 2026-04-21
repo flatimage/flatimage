@@ -14,6 +14,7 @@ runs:
       run: |
         echo "uid=$(id -u)" >> $GITHUB_OUTPUT
         echo "gid=$(id -g)" >> $GITHUB_OUTPUT
+        echo "docker_gid=$(stat -c '%g' /var/run/docker.sock)" >> $GITHUB_OUTPUT
 
     - name: Build UnitTest image
       shell: bash
@@ -22,7 +23,8 @@ runs:
           -t flatimage-unittest:latest \
           -f ./docker/Dockerfile.unittest \
           --build-arg USER_UID=${{ steps.user_info.outputs.uid }} \
-          --build-arg USER_GID=${{ steps.user_info.outputs.gid }}
+          --build-arg USER_GID=${{ steps.user_info.outputs.gid }} \
+          --build-arg DOCKER_GID=${{ steps.user_info.outputs.docker_gid }}
 
     - name: Extract distribution name
       shell: bash
