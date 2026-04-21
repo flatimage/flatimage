@@ -1,12 +1,16 @@
 # Usage:
-# docker build . -t flatimage-unittest -f docker/Dockerfile.unittest --build-arg USER_UID=1000 --build-arg USER_GID=1000
+# docker build . -t flatimage-unittest -f docker/Dockerfile.unittest --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) --build-arg DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
 # docker run --privileged --device /dev/fuse -v $PWD:/workspace/flatimage/flatimage flatimage-unittest /path/to/image
 
 FROM alpine:latest
 
-# Accept uid and gid as build arguments (default to 1000)
-ARG USER_UID=1000
-ARG USER_GID=1000
+# Accept uid, gid, and docker gid as required build arguments
+ARG USER_UID
+ARG USER_GID
+ARG DOCKER_GID
+RUN test -n "$USER_UID" || (echo "ERROR: USER_UID build arg is required" && exit 1)
+RUN test -n "$USER_GID" || (echo "ERROR: USER_GID build arg is required" && exit 1)
+RUN test -n "$DOCKER_GID" || (echo "ERROR: DOCKER_GID build arg is required" && exit 1)
 
 # Update repositories to edge
 RUN echo https://dl-cdn.alpinelinux.org/alpine/edge/main/ > /etc/apk/repositories
@@ -22,11 +26,25 @@ RUN apk add --no-cache \
     fuse3-dev \
     fuse-dev \
     jq \
-    shared-mime-info
+    shared-mime-info \
+    sudo \
+    docker-cli \
+    py3-pytest
+
+# Create docker group with host GID for socket access
+RUN if getent group ${DOCKER_GID} >/dev/null; then \
+      delgroup $(getent group ${DOCKER_GID} | cut -d: -f1); \
+    fi && \
+    addgroup -g ${DOCKER_GID} docker
 
 # Run as a regular user
 RUN addgroup -g ${USER_GID} flatimage && \
-    adduser -D -u ${USER_UID} -G flatimage -h /home/user -s /bin/sh flatimage
+    adduser -D -u ${USER_UID} -G flatimage -h /home/user -s /bin/sh flatimage && \
+    adduser flatimage docker
+
+# Allow passwordless sudo
+RUN echo "flatimage ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+
 USER flatimage
 
 # Match expected workspace for gitea act runner
