@@ -6,6 +6,8 @@ import shutil
 import unittest
 import importlib
 from pathlib import Path
+import inspect
+import pytest
 
 # Bindings tests
 from cli.bindings.add import TestFimBindAdd
@@ -214,5 +216,27 @@ if __name__ == '__main__':
   os.environ["DIR_DATA"] = str(DIR_SCRIPT / "data")
   os.environ["FILE_IMAGE"] = str(DIR_SCRIPT / "data" / "app.flatimage")
   os.environ["DIR_IMAGE"] = str(DIR_SCRIPT / "data" / ".app.flatimage.data")
-  runner = unittest.TextTestRunner(verbosity=2)
-  runner.run(suite())
+  # Collect test modules and class names from suite
+  def collect_info(s):
+    classes, modules = set(), set()
+    for item in s:
+      if isinstance(item, unittest.TestSuite):
+        c, m = collect_info(item)
+        classes.update(c)
+        modules.update(m)
+      else:
+        cls = type(item)
+        classes.add(cls.__name__)
+        modules.add(cls.__module__)
+    return classes, modules
+  classes, modules = collect_info(suite())
+  sys.exit(pytest.main([
+    "-v",
+    "--tb=long",
+    "--showlocals",
+    "--pyargs",
+    "--import-mode=importlib",
+    "--rootdir", str(DIR_SCRIPT),
+    "-p", "no:cacheprovider",
+    "-k", " or ".join(classes),
+  ] + list(modules)))
