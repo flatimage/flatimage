@@ -10,3 +10,4 @@ compile_commands.json
 # Ignore temporary data the test directory
 test/data
 test/**/__pycache__
+.cache

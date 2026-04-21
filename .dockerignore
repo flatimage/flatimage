@@ -16,3 +16,4 @@ test/
 !bin/
 !mime/
 !.git/
+!README.md
