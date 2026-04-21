@@ -138,8 +138,8 @@ class TestFimRecipeInstall(RecipeTestBase):
     out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "supertuxkart")
     self.assertIn("Installing", out)
     self.assertEqual(code, 0)
-    # Verify supertuxkart was installed
-    _, _, code = run_cmd(self.file_image, "fim-exec", "which", "supertuxkart")
+    # Verify supertuxkart was installed (/usr/games is not in default PATH)
+    _, _, code = run_cmd(self.file_image, "fim-exec", "test", "-x", "/usr/games/supertuxkart")
     self.assertEqual(code, 0, "supertuxkart should be installed")
 
   # ===========================================================================
