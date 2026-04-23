@@ -38,14 +38,18 @@ runs:
       if: ${{ contains(github.server_url, 'github.com') }}
       shell: bash
       run: |
+        FILE_LOG=test_unittest_${{ steps.dist_name.outputs.dist }}.log
+        # Create the log file up front so the upload step always has
+        # something to ship, even if the commands below exit early.
+        touch "$FILE_LOG"
         echo "Running in GitHub Actions, using direct volume mount"
         # Configure apparmor for ubuntu
         sudo ln -s /usr/bin/sudo /usr/bin/pkexec
         # Run tests directly in the ubuntu runner
         2>&1 ./test/test.py ${{ inputs.flatimage }} \
-        | tee test_unittest_${{ steps.dist_name.outputs.dist }}.log
+        | tee "$FILE_LOG"
         # Check for errors
-        ! grep -E "FAILED.*failures=[0-9]+" test_unittest.log
+        ! grep -E "FAILED.*failures=[0-9]+" "$FILE_LOG"
 
     - name: Run UnitTests (Gitea)
       if: ${{ !contains(github.server_url, 'github.com') }}
@@ -53,6 +57,10 @@ runs:
       run: |
         # Get container ID for volumes-from (for gitea act_runner compatibility)
         FILE_LOG=test_unittest_${{ steps.dist_name.outputs.dist }}.log
+        # Create the log file up front so the upload step always has
+        # something to ship, even if the commands below exit early
+        # (e.g., the chown on a missing path, or docker build issues).
+        touch "$FILE_LOG"
         CONTAINER_ID=$(hostname)
         echo "Running in containerized environment (act_runner), using --volumes-from"
         # Set permissions to docker regular user
@@ -74,5 +82,5 @@ runs:
         name: logs_unittest_${{ steps.dist_name.outputs.dist }}
         path: test_unittest_${{ steps.dist_name.outputs.dist }}.log
         compression-level: 9
-        if-no-files-found: error
+        if-no-files-found: warn
         overwrite: false
