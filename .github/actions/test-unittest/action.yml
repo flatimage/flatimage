@@ -45,11 +45,11 @@ runs:
         echo "Running in GitHub Actions, using direct volume mount"
         # Configure apparmor for ubuntu
         sudo ln -s /usr/bin/sudo /usr/bin/pkexec
-        # Run tests directly in the ubuntu runner
+        # Run tests directly in the ubuntu runner. pytest's non-zero
+        # exit propagates through the pipe under pipefail, so a test
+        # failure naturally fails the step.
         2>&1 ./test/test.py ${{ inputs.flatimage }} \
         | tee "$FILE_LOG"
-        # Check for errors
-        ! grep -E "FAILED.*failures=[0-9]+" "$FILE_LOG"
 
     - name: Run UnitTests (Gitea)
       if: ${{ !contains(github.server_url, 'github.com') }}
@@ -66,14 +66,15 @@ runs:
         # Set permissions to docker regular user
         chown -R ${{ steps.user_info.outputs.uid }}:${{ steps.user_info.outputs.gid }} /workspace/flatimage/flatimage
         # Run docker with current volumes
+        # pytest's non-zero exit (and in turn docker run's) propagates
+        # through the pipe under pipefail, so a test failure naturally
+        # fails the step.
         2>&1 docker run --privileged \
           --device /dev/fuse \
           --volumes-from "$CONTAINER_ID" \
           -w "$GITHUB_WORKSPACE" \
           --rm flatimage-unittest:latest ${{ inputs.flatimage }} \
         | tee "$FILE_LOG"
-        # Check for errors
-        [ -f "$FILE_LOG" ] && ! grep -E "FAILED.*failures=[0-9]+" "$FILE_LOG"
 
     - name: Upload UnitTest logs
       uses: christopherhx/gitea-upload-artifact@v4
