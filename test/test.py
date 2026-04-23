@@ -234,6 +234,7 @@ if __name__ == '__main__':
     "-v",
     "--tb=long",
     "--showlocals",
+    "--durations=0",
     "--pyargs",
     "--import-mode=importlib",
     "--rootdir", str(DIR_SCRIPT),
