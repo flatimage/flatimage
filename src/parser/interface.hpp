@@ -19,7 +19,7 @@
 #include "../reserved/unshare.hpp"
 #include "../std/enum.hpp"
 #include "../db/bind.hpp"
-#include "cmd/desktop.hpp"
+#include "../db/desktop.hpp"
 
 /**
  * @namespace ns_parser::ns_interface
@@ -110,36 +110,53 @@ struct CmdEnv
   std::variant<Add,Clear,Del,List,Set> sub_cmd;
 };
 
-ENUM(CmdDesktopOp,CLEAN,DUMP,ENABLE,SETUP);
-ENUM(CmdDesktopDump,ENTRY,ICON,MIMETYPE);
+ENUM(CmdDesktopOp,ENTRY,ICON,INTEGRATIONS,MANIFEST,MIMETYPE);
+ENUM(CmdDesktopVerb,CLEAR,SET,SHOW);
 struct CmdDesktop
 {
-  struct Clean
+  using IntegrationItem = ns_db::ns_desktop::IntegrationItem;
+
+  struct Manifest
   {
+    struct Set { fs::path path_file_json; };
+    struct Show {};
+    struct Clear {};
+    std::variant<Set,Show,Clear> sub_cmd;
   };
-  struct Dump
+
+  struct Integrations
   {
-    struct Icon
-    {
-      fs::path path_file_icon;
-    };
-    struct Entry
-    {
-    };
-    struct MimeType
-    {
-    };
-    std::variant<Icon,Entry,MimeType> sub_cmd;
+    struct Set { std::set<IntegrationItem> items; };
+    struct Show {};
+    struct Clear {};
+    std::variant<Set,Show,Clear> sub_cmd;
   };
-  struct Enable
+
+  struct Entry
   {
-    std::set<ns_desktop::IntegrationItem> set_enable;
+    struct Set { fs::path path_file_desktop; };
+    struct Show {};
+    struct Clear {};
+    std::variant<Set,Show,Clear> sub_cmd;
   };
-  struct Setup
+
+  struct Mimetype
   {
-    std::filesystem::path path_file_setup;
+    struct Set { fs::path path_file_xml; };
+    struct Show {};
+    struct Clear {};
+    std::variant<Set,Show,Clear> sub_cmd;
   };
-  std::variant<Clean,Dump,Enable,Setup> sub_cmd;
+
+  struct Icon
+  {
+    struct Set { fs::path path_file_icon; };
+    struct Show {};
+    struct Clear {};
+    std::variant<Set,Show,Clear> sub_cmd;
+  };
+
+  std::variant<Manifest,Integrations,Entry,Mimetype,Icon> sub_cmd;
 };
 
 ENUM(CmdBootOp,SET,SHOW,CLEAR);

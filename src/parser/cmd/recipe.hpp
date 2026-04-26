@@ -255,14 +255,14 @@ namespace ns_recipe
     Ensure(file_desktop.is_open(), "E::Could not create temporary desktop JSON file");
     file_desktop << desktop_json;
     file_desktop.close();
-    // Setup desktop integration using the temporary JSON file
-    if(auto ret = ns_desktop::setup(fim, path_file_desktop_json); not ret)
+    // Apply the recipe's desktop manifest using the temporary JSON file
+    if(auto ret = ns_desktop::manifest_set(fim, path_file_desktop_json); not ret)
     {
-      logger("W::Failed to setup desktop integration: {}", ret.error());
+      logger("W::Failed to apply desktop manifest: {}", ret.error());
     }
     else
     {
-      logger("I::Desktop integration setup successful");
+      logger("I::Desktop manifest applied successfully");
     }
     // Clean up temporary file
     Try(fs::remove(path_file_desktop_json));

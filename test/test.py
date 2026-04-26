@@ -27,10 +27,11 @@ from cli.casefold.on import TestFimCasefoldOn
 from cli.casefold.off import TestFimCasefoldOff
 
 # Desktop tests
-from cli.desktop.setup import TestFimDesktopSetup
-from cli.desktop.enable import TestFimDesktopEnable
-from cli.desktop.dump import TestFimDesktopDump
-from cli.desktop.clean import TestFimDesktopClean
+from cli.desktop.manifest import TestFimDesktopManifest
+from cli.desktop.integrations import TestFimDesktopIntegrations
+from cli.desktop.entry import TestFimDesktopEntry
+from cli.desktop.mimetype import TestFimDesktopMimetype
+from cli.desktop.icon import TestFimDesktopIcon
 
 # Environment tests
 from cli.environment.add import TestFimEnvAdd
@@ -133,10 +134,11 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCasefoldOn))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCasefoldOff))
   # Desktop tests
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopSetup))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopEnable))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopDump))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopClean))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopManifest))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopIntegrations))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopEntry))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopMimetype))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopIcon))
   # Environment tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimEnvAdd))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimEnvDel))

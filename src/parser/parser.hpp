@@ -439,83 +439,137 @@ class VecArgs
     // Configure desktop
     case FimCommand::DESKTOP:
     {
-      // Check if is other command with valid args
       CmdDesktop cmd;
-      // Get operation
+      // First sub-token: sub-noun
       CmdDesktopOp op = Pop(CmdDesktopOp::from_string(
-        Pop(args.pop_front<"C::Missing op for 'fim-desktop' (enable,setup,clean,dump)">())), "C::Invalid desktop operation"
-      );
-      // Get operation specific arguments
+        Pop(args.pop_front<"C::Missing sub-noun for 'fim-desktop' (entry,icon,integrations,manifest,mimetype)">())
+      ), "C::Invalid desktop sub-noun");
+      // Second sub-token: verb
+      CmdDesktopVerb verb = Pop(CmdDesktopVerb::from_string(
+        Pop(args.pop_front<"C::Missing verb for 'fim-desktop' (set,show,clear)">())
+      ), "C::Invalid desktop verb");
+
       switch(op)
       {
-        case CmdDesktopOp::SETUP:
+        case CmdDesktopOp::MANIFEST:
         {
-          cmd.sub_cmd = CmdDesktop::Setup
+          CmdDesktop::Manifest manifest;
+          switch(verb)
           {
-            .path_file_setup = Pop(args.pop_front<"C::Missing argument for 'setup' (/path/to/file.json)">())
-          };
-        }
-        break;
-        case CmdDesktopOp::ENABLE:
-        {
-          // Get comma separated argument list
-          std::vector<std::string> vec_items =
-              Pop(args.pop_front<"C::Missing arguments for 'enable' (entry,mimetype,icon,none)">())
-            | std::views::split(',')
-            | std::ranges::to<std::vector<std::string>>();
-          // Create items
-          std::set<ns_desktop::IntegrationItem> set_enable;
-          for(auto&& item : vec_items)
-          {
-            set_enable.insert(Pop(ns_desktop::IntegrationItem::from_string(item), "C::Invalid integration item"));
+            case CmdDesktopVerb::SET:
+              manifest.sub_cmd = CmdDesktop::Manifest::Set{
+                .path_file_json = Pop(args.pop_front<"C::Missing path for 'manifest set' (/path/to/file.json)">())
+              };
+              break;
+            case CmdDesktopVerb::SHOW:
+              manifest.sub_cmd = CmdDesktop::Manifest::Show{};
+              break;
+            case CmdDesktopVerb::CLEAR:
+              manifest.sub_cmd = CmdDesktop::Manifest::Clear{};
+              break;
+            case CmdDesktopVerb::NONE: return Error("C::Invalid manifest verb");
           }
-          // Check for 'none'
-          if(set_enable.size() > 1 and set_enable.contains(ns_desktop::IntegrationItem::NONE))
-          {
-            return Error("C::'none' option should not be used with others");
-          }
-          cmd.sub_cmd = CmdDesktop::Enable
-          {
-            .set_enable = set_enable
-          };
+          cmd.sub_cmd = manifest;
         }
         break;
-        case CmdDesktopOp::DUMP:
+        case CmdDesktopOp::INTEGRATIONS:
         {
-          // Get dump operation
-          CmdDesktopDump op_dump = Pop(CmdDesktopDump::from_string(
-            Pop(args.pop_front<"C::Missing arguments for 'dump' (entry,mimetype,icon)">())
-          ), "C::Invalid dump operation");
-          // Parse dump operation
-          switch(op_dump)
+          CmdDesktop::Integrations integrations;
+          switch(verb)
           {
-            case CmdDesktopDump::ICON:
+            case CmdDesktopVerb::SET:
             {
-              cmd.sub_cmd = CmdDesktop::Dump { CmdDesktop::Dump::Icon {
-                .path_file_icon = Pop(args.pop_front<"C::Missing argument for 'icon' /path/to/dump/file">())
-              }};
+              auto const& tokens = args.data();
+              Ensure(not tokens.empty(),
+                "C::'integrations set' requires at least one item (entry, mimetype, icon)");
+              std::set<ns_db::ns_desktop::IntegrationItem> items;
+              for (auto const& tok : tokens)
+              {
+                auto item = Pop(ns_db::ns_desktop::IntegrationItem::from_string(tok),
+                  "C::Invalid integration item");
+                Ensure(item != ns_db::ns_desktop::IntegrationItem::NONE,
+                  "C::Invalid integration item: '{}' is not a valid item (use entry, mimetype, or icon)", tok);
+                items.insert(item);
+              }
+              integrations.sub_cmd = CmdDesktop::Integrations::Set{ .items = std::move(items) };
+              args.clear();
+              break;
             }
-            break;
-            case CmdDesktopDump::ENTRY:
-            {
-              cmd.sub_cmd = CmdDesktop::Dump { CmdDesktop::Dump::Entry{} };
-            }
-            break;
-            case CmdDesktopDump::MIMETYPE:
-            {
-              cmd.sub_cmd = CmdDesktop::Dump { CmdDesktop::Dump::MimeType{} };
-            }
-            break;
-            case CmdDesktopDump::NONE: return Error("C::Invalid desktop dump operation");
+            case CmdDesktopVerb::SHOW:
+              integrations.sub_cmd = CmdDesktop::Integrations::Show{};
+              break;
+            case CmdDesktopVerb::CLEAR:
+              integrations.sub_cmd = CmdDesktop::Integrations::Clear{};
+              break;
+            case CmdDesktopVerb::NONE: return Error("C::Invalid integrations verb");
           }
+          cmd.sub_cmd = integrations;
         }
         break;
-        case CmdDesktopOp::CLEAN:
+        case CmdDesktopOp::ENTRY:
         {
-          cmd.sub_cmd = CmdDesktop::Clean{};
+          CmdDesktop::Entry entry;
+          switch(verb)
+          {
+            case CmdDesktopVerb::SET:
+              entry.sub_cmd = CmdDesktop::Entry::Set{
+                .path_file_desktop = Pop(args.pop_front<"C::Missing path for 'entry set' (/path/to/file.desktop)">())
+              };
+              break;
+            case CmdDesktopVerb::SHOW:
+              entry.sub_cmd = CmdDesktop::Entry::Show{};
+              break;
+            case CmdDesktopVerb::CLEAR:
+              entry.sub_cmd = CmdDesktop::Entry::Clear{};
+              break;
+            case CmdDesktopVerb::NONE: return Error("C::Invalid entry verb");
+          }
+          cmd.sub_cmd = entry;
         }
         break;
-        case CmdDesktopOp::NONE: return Error("C::Invalid desktop operation");
+        case CmdDesktopOp::MIMETYPE:
+        {
+          CmdDesktop::Mimetype mimetype;
+          switch(verb)
+          {
+            case CmdDesktopVerb::SET:
+              mimetype.sub_cmd = CmdDesktop::Mimetype::Set{
+                .path_file_xml = Pop(args.pop_front<"C::Missing path for 'mimetype set' (/path/to/file.xml)">())
+              };
+              break;
+            case CmdDesktopVerb::SHOW:
+              mimetype.sub_cmd = CmdDesktop::Mimetype::Show{};
+              break;
+            case CmdDesktopVerb::CLEAR:
+              mimetype.sub_cmd = CmdDesktop::Mimetype::Clear{};
+              break;
+            case CmdDesktopVerb::NONE: return Error("C::Invalid mimetype verb");
+          }
+          cmd.sub_cmd = mimetype;
+        }
+        break;
+        case CmdDesktopOp::ICON:
+        {
+          CmdDesktop::Icon icon;
+          switch(verb)
+          {
+            case CmdDesktopVerb::SET:
+              icon.sub_cmd = CmdDesktop::Icon::Set{
+                .path_file_icon = Pop(args.pop_front<"C::Missing path for 'icon set' (/path/to/file.png|svg|jpg)">())
+              };
+              break;
+            case CmdDesktopVerb::SHOW:
+              icon.sub_cmd = CmdDesktop::Icon::Show{};
+              break;
+            case CmdDesktopVerb::CLEAR:
+              icon.sub_cmd = CmdDesktop::Icon::Clear{};
+              break;
+            case CmdDesktopVerb::NONE: return Error("C::Invalid icon verb");
+          }
+          cmd.sub_cmd = icon;
+        }
+        break;
+        case CmdDesktopOp::NONE: return Error("C::Invalid desktop sub-noun");
       }
       Ensure(args.empty(),"C::Trailing arguments for fim-desktop: {}", args.data());
       return CmdType(cmd);

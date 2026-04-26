@@ -155,34 +155,57 @@ inline std::string desktop_usage()
 {
   return HelpEntry{"fim-desktop"}
     .with_description("Configure the desktop integration")
-    .with_usage("fim-desktop <setup> <json-file>")
+
+    .with_usage("fim-desktop manifest <set> <json-file>")
     .with_args({
-      { "setup", "Sets up the desktop integration with an input json file" },
-      { "json-file", "Path to the json file with the desktop configuration"},
+      { "manifest", "Manage the JSON config (name, icon, categories, integrations)" },
+      { "set", "Load metadata from a JSON file (also extracts icon to icon slot)" },
+      { "json-file", "Path to the JSON file" },
     })
-    .with_usage("fim-desktop <enable> [entry,mimetype,icon,none]")
+    .with_usage("fim-desktop manifest <show|clear>")
     .with_args({
-      { "enable", "Enables the desktop integration selectively" },
-      { "entry", "Enables the start menu desktop entry"},
-      { "mimetype", "Enables the mimetype"},
-      { "icon", "Enables the icon for the file manager and desktop entry"},
-      { "none", "Disables desktop integrations"},
+      { "show", "Print the stored JSON" },
+      { "clear", "Wipe the stored JSON" },
     })
-    .with_usage("fim-desktop <clean>")
+
+    .with_usage("fim-desktop integrations <set> <items...>")
     .with_args({
-      { "clean", "Cleans the desktop integration files from XDG_DATA_HOME" },
+      { "integrations", "Manage which integrations are active on disk" },
+      { "set", "Replace the active set" },
+      { "items...", "One or more of: entry, mimetype, icon" },
     })
-    .with_usage("fim-desktop <dump> <icon> <file>")
+    .with_usage("fim-desktop integrations <show|clear>")
     .with_args({
-      { "dump", "Dumps the selected integration data" },
-      { "icon", "Dumps the desktop icon to a file" },
-      { "file", "Path to the icon file, the extension is appended automatically if not specified" },
+      { "show", "Print the currently active items" },
+      { "clear", "Empty the active set" },
     })
-    .with_usage("fim-desktop <dump> <entry|mimetype>")
+
+    .with_usage("fim-desktop entry <set> <.desktop-file>")
     .with_args({
-      { "dump", "Dumps the selected integration data" },
-      { "entry", "The desktop entry of the application" },
-      { "mimetype", "The mime type of the application" },
+      { "entry", "Manage the .desktop file content (override; empty = use generated default)" },
+      { "set", "Replace the stored .desktop content" },
+      { ".desktop-file", "Path to a .desktop file" },
+    })
+    .with_usage("fim-desktop entry <show|clear>")
+
+    .with_usage("fim-desktop mimetype <set> <xml-file>")
+    .with_args({
+      { "mimetype", "Manage the MIME type XML content (override; empty = use generated default)" },
+      { "set", "Replace the stored MIME XML" },
+      { "xml-file", "Path to an XML file" },
+    })
+    .with_usage("fim-desktop mimetype <show|clear>")
+
+    .with_usage("fim-desktop icon <set> <png|svg|jpg-file>")
+    .with_args({
+      { "icon", "Manage the icon image bytes" },
+      { "set", "Replace the stored icon (PNG, JPG, or SVG)" },
+      { "png|svg|jpg-file", "Path to a PNG, JPG, or SVG file" },
+    })
+    .with_usage("fim-desktop icon <show|clear>")
+    .with_args({
+      { "show", "Print the stored icon bytes to stdout (binary)" },
+      { "clear", "Wipe the stored icon" },
     })
     .get();
 }

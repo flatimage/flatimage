@@ -59,17 +59,11 @@ struct Reserved
   // casefold
   constexpr static uint64_t const fim_reserved_offset_casefold_begin = fim_reserved_offset_overlay_end;
   constexpr static uint64_t const fim_reserved_offset_casefold_end = fim_reserved_offset_casefold_begin + 1; 
-  // desktop
-  constexpr static uint64_t const fim_reserved_offset_desktop_begin = fim_reserved_offset_casefold_end;
-  constexpr static uint64_t const fim_reserved_offset_desktop_end = fim_reserved_offset_desktop_begin + 4_kib;
   // boot
-  constexpr static uint64_t const fim_reserved_offset_boot_begin = fim_reserved_offset_desktop_end;
+  constexpr static uint64_t const fim_reserved_offset_boot_begin = fim_reserved_offset_casefold_end;
   constexpr static uint64_t const fim_reserved_offset_boot_end = fim_reserved_offset_boot_begin + 8_kib;
-  // icon
-  constexpr static uint64_t const fim_reserved_offset_icon_begin = fim_reserved_offset_boot_end;
-  constexpr static uint64_t const fim_reserved_offset_icon_end = fim_reserved_offset_icon_begin + 1_mib;
   // environment
-  constexpr static uint64_t const fim_reserved_offset_environment_begin = fim_reserved_offset_icon_end;
+  constexpr static uint64_t const fim_reserved_offset_environment_begin = fim_reserved_offset_boot_end;
   constexpr static uint64_t const fim_reserved_offset_environment_end = fim_reserved_offset_environment_begin + 1_mib;
   // bindings
   constexpr static uint64_t const fim_reserved_offset_bindings_begin = fim_reserved_offset_environment_end;
@@ -83,13 +77,25 @@ struct Reserved
   // root selection (active root name string, e.g., "debian-bookworm")
   constexpr static uint64_t const fim_reserved_offset_root_begin = fim_reserved_offset_unshare_end;
   constexpr static uint64_t const fim_reserved_offset_root_end = fim_reserved_offset_root_begin + 256;
+  // desktop manifest (JSON config)
+  constexpr static uint64_t const fim_reserved_offset_desktop_manifest_begin = fim_reserved_offset_root_end;
+  constexpr static uint64_t const fim_reserved_offset_desktop_manifest_end = fim_reserved_offset_desktop_manifest_begin + 4_kib;
+  // desktop icon (image bytes)
+  constexpr static uint64_t const fim_reserved_offset_desktop_icon_begin = fim_reserved_offset_desktop_manifest_end;
+  constexpr static uint64_t const fim_reserved_offset_desktop_icon_end = fim_reserved_offset_desktop_icon_begin + 1_mib;
+  // desktop entry content (.desktop file body)
+  constexpr static uint64_t const fim_reserved_offset_desktop_entry_begin = fim_reserved_offset_desktop_icon_end;
+  constexpr static uint64_t const fim_reserved_offset_desktop_entry_end = fim_reserved_offset_desktop_entry_begin + 4_kib;
+  // desktop mimetype content (MIME XML)
+  constexpr static uint64_t const fim_reserved_offset_desktop_mimetype_begin = fim_reserved_offset_desktop_entry_end;
+  constexpr static uint64_t const fim_reserved_offset_desktop_mimetype_end = fim_reserved_offset_desktop_mimetype_begin + 4_kib;
 
   /**
    * @brief Validates reserved space layout at compile-time
    */
   constexpr Reserved()
   {
-    static_assert(fim_reserved_offset_root_end < FIM_RESERVED_SIZE, "Insufficient reserved space");
+    static_assert(fim_reserved_offset_desktop_mimetype_end < FIM_RESERVED_SIZE, "Insufficient reserved space");
   }
 };
 
@@ -108,15 +114,9 @@ uint64_t const FIM_RESERVED_OFFSET_OVERLAY_END = FIM_RESERVED_OFFSET + reserved.
 // Casefold
 uint64_t const FIM_RESERVED_OFFSET_CASEFOLD_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_casefold_begin;
 uint64_t const FIM_RESERVED_OFFSET_CASEFOLD_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_casefold_end;
-// Desktop
-uint64_t const FIM_RESERVED_OFFSET_DESKTOP_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_begin;
-uint64_t const FIM_RESERVED_OFFSET_DESKTOP_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_end;
 // Boot
 uint64_t const FIM_RESERVED_OFFSET_BOOT_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_boot_begin;
 uint64_t const FIM_RESERVED_OFFSET_BOOT_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_boot_end;
-// Icon
-uint64_t const FIM_RESERVED_OFFSET_ICON_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_icon_begin;
-uint64_t const FIM_RESERVED_OFFSET_ICON_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_icon_end;
 // Environment
 uint64_t const FIM_RESERVED_OFFSET_ENVIRONMENT_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_environment_begin;
 uint64_t const FIM_RESERVED_OFFSET_ENVIRONMENT_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_environment_end;
@@ -132,6 +132,18 @@ uint64_t const FIM_RESERVED_OFFSET_UNSHARE_END = FIM_RESERVED_OFFSET + reserved.
 // Root selection
 uint64_t const FIM_RESERVED_OFFSET_ROOT_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_root_begin;
 uint64_t const FIM_RESERVED_OFFSET_ROOT_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_root_end;
+// Desktop manifest (JSON config)
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_MANIFEST_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_manifest_begin;
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_MANIFEST_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_manifest_end;
+// Desktop icon (image bytes)
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_ICON_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_icon_begin;
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_ICON_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_icon_end;
+// Desktop entry content
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_ENTRY_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_entry_begin;
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_ENTRY_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_entry_end;
+// Desktop mimetype content
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_MIMETYPE_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_mimetype_begin;
+uint64_t const FIM_RESERVED_OFFSET_DESKTOP_MIMETYPE_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_mimetype_end;
 
 
 

@@ -14,8 +14,10 @@
 
 #include "../../std/expected.hpp"
 #include "../../db/desktop.hpp"
-#include "../../reserved/icon.hpp"
-#include "../../reserved/desktop.hpp"
+#include "../../reserved/desktop/entry.hpp"
+#include "../../reserved/desktop/icon.hpp"
+#include "../../reserved/desktop/manifest.hpp"
+#include "../../reserved/desktop/mimetype.hpp"
 #include "../../lib/subprocess.hpp"
 #include "../../lib/image.hpp"
 #include "../../lib/env.hpp"
@@ -420,7 +422,7 @@ namespace fs = std::filesystem;
   }
   Ensure(not ec, "E::Could not check if icon exists: {}", ec.message());
   // Read picture from flatimage binary
-  ns_reserved::ns_icon::Icon icon = Pop(ns_reserved::ns_icon::read(fim.path.bin.self));
+  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(ns_reserved::ns_desktop::ns_icon::read(fim.path.bin.self));
   // Create temporary file to write icon to
   auto path_file_tmp_icon = fim.path.dir.app / std::format("icon.{}", icon.m_ext);
   // Write icon to temporary file
@@ -444,6 +446,37 @@ namespace fs = std::filesystem;
   return {};
 }
 
+/**
+ * @brief Reads an icon file, validates extension/size, and constructs an Icon ready to write
+ *
+ * @param path_file_icon Path to the icon file (.png, .jpg, .jpeg, or .svg)
+ * @return Value<Icon> The encoded Icon struct, or the respective error
+ */
+[[nodiscard]] inline Value<ns_reserved::ns_desktop::ns_icon::Icon> icon_encode(fs::path const& path_file_icon)
+{
+  std::error_code ec;
+  std::string str_ext = (path_file_icon.extension() == ".svg")? "svg"
+    : (path_file_icon.extension() == ".png")? "png"
+    : (path_file_icon.extension() == ".jpg" or path_file_icon.extension() == ".jpeg")? "jpg"
+    : "";
+  Ensure(not str_ext.empty(), "E::Icon extension '{}' is not supported", path_file_icon.extension());
+  std::streamsize size_file_icon = fs::file_size(path_file_icon, ec);
+  Ensure(not ec, "E::Could not get size of file '{}': {}", path_file_icon, ec.message());
+  Ensure(static_cast<uint64_t>(size_file_icon) < ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_END - ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_BEGIN
+    , "E::File is too large, '{}' bytes", size_file_icon
+  );
+  std::unique_ptr<char[]> ptr_data = std::make_unique<char[]>(size_file_icon);
+  std::streamsize bytes = Pop(ns_reserved::read(path_file_icon, 0, ptr_data.get(), size_file_icon));
+  Ensure(bytes == size_file_icon
+    , "E::Icon read bytes '{}' do not match target size of '{}'", bytes, size_file_icon
+  );
+  ns_reserved::ns_desktop::ns_icon::Icon icon;
+  std::memcpy(icon.m_ext, str_ext.data(), std::min(str_ext.size(), sizeof(icon.m_ext)-1));
+  std::memcpy(icon.m_data, ptr_data.get(), bytes);
+  icon.m_size = bytes;
+  return icon;
+}
+
 } // namespace
 
 /**
@@ -455,7 +488,7 @@ namespace fs = std::filesystem;
 [[nodiscard]] inline Value<void> integrate(ns_config::FlatImage const& fim)
 {
   // Deserialize json from binary
-  auto str_raw_json = Pop(ns_reserved::ns_desktop::read(fim.path.bin.self)
+  auto str_raw_json = Pop(ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self)
     , "E::Could not read desktop json from binary"
   );
   auto desktop = Pop(ns_db::ns_desktop::deserialize(str_raw_json)
@@ -463,27 +496,111 @@ namespace fs = std::filesystem;
   );
   logger("D::Json desktop data: {}", str_raw_json);
 
-  // Create desktop entry
-  if(desktop.get_integrations().contains(IntegrationItem::ENTRY))
+  auto const& integrations = desktop.get_integrations();
+  auto f_try_erase = [](fs::path const& path) -> bool
   {
-    logger("I::Integrating desktop entry");
-    Pop(integrate_desktop_entry(desktop, fim.path.bin.self));
-  }
-  // Create and update mime
-  if(desktop.get_integrations().contains(IntegrationItem::MIMETYPE))
-  {
-    logger("I::Integrating mime database");
-    Pop(integrate_mime_database(desktop,  fim.path.bin.self));
-  }
-  // Create desktop icons
-  if(desktop.get_integrations().contains(IntegrationItem::ICON))
-  {
-    logger("I::Integrating desktop icons");
-    if(auto ret = integrate_icons(fim, desktop); not ret)
+    std::error_code ec;
+    if (not fs::exists(path, ec)) return false;
+    if (fs::remove(path, ec))
     {
-      logger("D::Could not integrate icons: '{}'", ret.error());
+      logger("I::Removed file '{}'", path);
+      return true;
+    }
+    if (ec) { logger("E::Could not remove '{}': {}", path, ec.message()); }
+    return false;
+  };
+
+  // Reconcile desktop entry
+  fs::path path_file_desktop = Pop(get_path_file_desktop(desktop));
+  if (integrations.contains(IntegrationItem::ENTRY))
+  {
+    auto str_entry = Pop(ns_reserved::ns_desktop::ns_entry::read(fim.path.bin.self));
+    if (not str_entry.empty())
+    {
+      logger("I::Writing custom desktop entry from override slot");
+      Pop(ns_fs::create_directories(path_file_desktop.parent_path()));
+      std::ofstream file_desktop(path_file_desktop, std::ios::out | std::ios::trunc);
+      Ensure(file_desktop.is_open(), "E::Could not open desktop file {}", path_file_desktop);
+      file_desktop << str_entry;
+    }
+    else
+    {
+      logger("I::Integrating desktop entry");
+      Pop(integrate_desktop_entry(desktop, fim.path.bin.self));
     }
   }
+  else
+  {
+    f_try_erase(path_file_desktop);
+  }
+
+  // Reconcile mime database
+  fs::path path_file_mimetype = Pop(get_path_file_mimetype(desktop));
+  if (integrations.contains(IntegrationItem::MIMETYPE))
+  {
+    auto str_mimetype = Pop(ns_reserved::ns_desktop::ns_mimetype::read(fim.path.bin.self));
+    if (not str_mimetype.empty())
+    {
+      logger("I::Writing custom mime XML from override slot");
+      Pop(ns_fs::create_directories(path_file_mimetype.parent_path()));
+      std::ofstream file_mimetype(path_file_mimetype, std::ios::out | std::ios::trunc);
+      Ensure(file_mimetype.is_open(), "E::Could not open mimetype file {}", path_file_mimetype);
+      file_mimetype << str_mimetype;
+      file_mimetype.close();
+      Pop(integrate_mime_database_generic());
+      Pop(update_mime_database());
+    }
+    else
+    {
+      logger("I::Integrating mime database");
+      Pop(integrate_mime_database(desktop, fim.path.bin.self));
+    }
+  }
+  else
+  {
+    if (f_try_erase(path_file_mimetype))
+    {
+      Pop(update_mime_database());
+    }
+  }
+
+  // Reconcile icons
+  if (integrations.contains(IntegrationItem::ICON))
+  {
+    auto icon = Pop(ns_reserved::ns_desktop::ns_icon::read(fim.path.bin.self));
+    if (icon.m_size == 0)
+    {
+      logger("W::Icon integration is active but icon slot is empty; skipping");
+    }
+    else
+    {
+      logger("I::Integrating desktop icons");
+      if (auto ret = integrate_icons(fim, desktop); not ret)
+      {
+        logger("D::Could not integrate icons: '{}'", ret.error());
+      }
+    }
+  }
+  else
+  {
+    auto icon = Pop(ns_reserved::ns_desktop::ns_icon::read(fim.path.bin.self));
+    if (std::string_view(icon.m_ext) == "png")
+    {
+      for (auto size : arr_sizes)
+      {
+        auto [path_icon_mime, path_icon_app] = Pop(get_path_file_icon_png(desktop.get_name(), size));
+        f_try_erase(path_icon_mime);
+        f_try_erase(path_icon_app);
+      }
+    }
+    else
+    {
+      auto [path_icon_mime, path_icon_app] = Pop(get_path_file_icon_svg(desktop.get_name()));
+      f_try_erase(path_icon_mime);
+      f_try_erase(path_icon_app);
+    }
+  }
+
   // Check if should notify
   if (fim.flags.is_notify)
   {
@@ -554,222 +671,221 @@ namespace fs = std::filesystem;
 }
 
 /**
- * @brief Setup desktop integration in FlatImage
+ * @brief Stores the desktop manifest JSON and the icon bytes derived from its 'icon' field
  *
  * @param fim FlatImage object
  * @param path_file_json_src Path to the json which contains configuration data
  * @return Value<void> Nothing on success, or the respective error
  */
-[[nodiscard]] inline Value<void> setup(ns_config::FlatImage const& fim, fs::path const& path_file_json_src)
+[[nodiscard]] inline Value<void> manifest_set(ns_config::FlatImage const& fim, fs::path const& path_file_json_src)
 {
-  std::error_code ec;
-  // Create desktop struct with input json
   std::ifstream file_json_src{path_file_json_src};
   return_if(not file_json_src.is_open()
-      , Error("E::Failed to open file '{}' for desktop integration", path_file_json_src)
+    , Error("E::Failed to open file '{}' for desktop integration", path_file_json_src)
   );
   auto desktop = Pop(ns_db::ns_desktop::deserialize(file_json_src), "E::Failed to deserialize json");
   Ensure(not desktop.get_name().contains('/'), "E::Application name cannot contain the '/' character");
-  // Validate icon
   auto icon_path_or_url = Pop(desktop.get_path_file_icon(), "E::Could not retrieve icon path field from json");
   fs::path path_file_icon = Pop(setup_resolve_icon(icon_path_or_url.string()), "E::Failed to resolve icon path or URL");
-  std::string str_ext = (path_file_icon.extension() == ".svg")? "svg"
-    : (path_file_icon.extension() == ".png")? "png"
-    : (path_file_icon.extension() == ".jpg" or path_file_icon.extension() == ".jpeg")? "jpg"
-    : "";
-  Ensure(not str_ext.empty(), "E::Icon extension '{}' is not supported", path_file_icon.extension());
-  // Read icon into memory
-  auto image_data = ({
-    std::streamsize size_file_icon = fs::file_size(path_file_icon, ec);
-    Ensure(not ec, "E::Could not get size of file '{}': {}", path_file_icon, ec.message());
-    Ensure(static_cast<uint64_t>(size_file_icon) < ns_reserved::FIM_RESERVED_OFFSET_ICON_END - ns_reserved::FIM_RESERVED_OFFSET_ICON_BEGIN
-      , "E::File is too large, '{}' bytes", size_file_icon
-    );
-    std::unique_ptr<char[]> ptr_data = std::make_unique<char[]>(size_file_icon);
-    std::streamsize bytes = Pop(ns_reserved::read(path_file_icon, 0, ptr_data.get(), size_file_icon));
-    Ensure(bytes == size_file_icon
-      , "E::Icon read bytes '{}' do not match target size of '{}'", bytes, size_file_icon
-    );
-    std::make_pair(std::move(ptr_data), bytes);
-  });
-  // Create icon struct
-  ns_reserved::ns_icon::Icon icon;
-  std::memset(icon.m_ext, 0, sizeof(icon.m_ext));
-  std::memcpy(icon.m_ext, str_ext.data(), std::min(str_ext.size(), sizeof(icon.m_ext)-1));
-  std::memcpy(icon.m_data, image_data.first.get(), image_data.second);
-  icon.m_size = image_data.second;
-  // Write icon struct to the flatimage binary
-  Pop(ns_reserved::ns_icon::write(fim.path.bin.self, icon), "E::Could not write image data");
-  // Write json to flatimage binary, excluding the input icon path
-  auto str_raw_json = Pop(ns_db::ns_desktop::serialize(desktop), "E::Failed to serialize desktop integration" );
+  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(icon_encode(path_file_icon), "E::Failed to encode icon");
+  Pop(ns_reserved::ns_desktop::ns_icon::write(fim.path.bin.self, icon), "E::Could not write image data");
+  auto str_raw_json = Pop(ns_db::ns_desktop::serialize(desktop), "E::Failed to serialize desktop integration");
   auto db = Pop(ns_db::from_string(str_raw_json), "E::Could not parse serialized json source");
   Ensure(db.erase("icon"), "E::Could not erase icon field");
-  Pop(ns_reserved::ns_desktop::write(fim.path.bin.self, Pop(db.dump())));
-  // Print written json
-  std::println("{}", Pop(db.dump()));
+  Pop(ns_reserved::ns_desktop::ns_manifest::write(fim.path.bin.self, Pop(db.dump())));
   return {};
 }
 
 /**
- * @brief Enables desktop integration for FlatImage
+ * @brief Reads the stored manifest JSON
  *
- * @param fim The FlatImage configuration object
- * @param set_integrations The set with integrations to enable
- * @return Value<void> Nothing on success or the respective error
+ * @param fim FlatImage object
+ * @return Value<std::string> The stored JSON (empty string if slot is empty), or the respective error
  */
-[[nodiscard]] inline Value<void> enable(ns_config::FlatImage const& fim, std::set<IntegrationItem> set_integrations)
+[[nodiscard]] inline Value<std::string> manifest_show(ns_config::FlatImage const& fim)
 {
-  // Read json
-  auto str_json = Pop(ns_reserved::ns_desktop::read(fim.path.bin.self));
-  // Deserialize json
+  return ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self);
+}
+
+/**
+ * @brief Wipes the stored manifest JSON
+ *
+ * @param fim FlatImage object
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> manifest_clear(ns_config::FlatImage const& fim)
+{
+  Pop(ns_reserved::ns_desktop::ns_manifest::write(fim.path.bin.self, ""));
+  return {};
+}
+
+/**
+ * @brief Replaces the active integrations set stored inside the manifest JSON
+ *
+ * @param fim FlatImage object
+ * @param set_integrations Items to mark as active
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> integrations_set(ns_config::FlatImage const& fim, std::set<IntegrationItem> set_integrations)
+{
+  auto str_json = Pop(ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self));
   auto desktop = Pop(ns_db::ns_desktop::deserialize(str_json));
-  // Update integrations value
   desktop.set_integrations(set_integrations);
-  // Print to standard output
-  for(auto const& str_integration : set_integrations)
-  {
-    std::println("{}", std::string{str_integration});
-  }
-  // Serialize json
   auto str_raw_json = Pop(ns_db::ns_desktop::serialize(desktop));
-  // Write json
-  Pop(ns_reserved::ns_desktop::write(fim.path.bin.self, str_raw_json));
+  Pop(ns_reserved::ns_desktop::ns_manifest::write(fim.path.bin.self, str_raw_json));
   return {};
 }
 
 /**
- * @brief Cleans desktop integration files
+ * @brief Reads the active integrations set from the manifest JSON
  *
- * @param fim The FlatImage configuration object
- * @return Value<void> Nothing on success or the respective error
+ * @param fim FlatImage object
+ * @return Value<std::set<IntegrationItem>> The active items, or the respective error
  */
-[[nodiscard]] inline Value<void> clean(ns_config::FlatImage const& fim)
+[[nodiscard]] inline Value<std::set<IntegrationItem>> integrations_show(ns_config::FlatImage const& fim)
 {
-  // Read json
-  auto str_json = Pop(ns_reserved::ns_desktop::read(fim.path.bin.self), "E::Failed to read from reserved space");
-  // Deserialize json
-  auto desktop = Pop(ns_db::ns_desktop::deserialize(str_json), "E::Failed to de-serialize desktop integration");
-  // Get integrations
-  auto integrations = desktop.get_integrations();
-  auto f_try_erase = [](fs::path const& path)
-  {
-    std::error_code ec;
-    fs::remove(path, ec);
-    if(ec)
-    {
-      logger("E::Could not remove '{}': {}", path, ec.message());
-    }
-    else
-    {
-      logger("I::Removed file '{}'", path);
-    }
-  };
-  // Remove entry
-  if( integrations.contains(ns_db::ns_desktop::IntegrationItem::ENTRY))
-  {
-    f_try_erase(Pop(get_path_file_desktop(desktop)));
-  }
-  // Remove mimetype database
-  if(integrations.contains(ns_db::ns_desktop::IntegrationItem::MIMETYPE))
-  {
-    f_try_erase(Pop(get_path_file_mimetype(desktop)));
-    Pop(update_mime_database());
-  }
-  // Remove icons
-  if(integrations.contains(ns_db::ns_desktop::IntegrationItem::ICON))
-  {
-    ns_reserved::ns_icon::Icon icon = Pop(ns_reserved::ns_icon::read(fim.path.bin.self));
-    if(std::string_view(icon.m_ext) == "png")
-    {
-      for(auto size : arr_sizes)
-      {
-        auto [path_icon_mime,path_icon_app] = Pop(get_path_file_icon_png(desktop.get_name(), size));
-        f_try_erase(path_icon_mime);
-        f_try_erase(path_icon_app);
-      }
-    }
-    else
-    {
-      auto [path_icon_mime,path_icon_app] = Pop(get_path_file_icon_svg(desktop.get_name()));
-      f_try_erase(path_icon_mime);
-      f_try_erase(path_icon_app);
-    }
-  }
+  auto str_json = Pop(ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self));
+  auto desktop = Pop(ns_db::ns_desktop::deserialize(str_json));
+  return desktop.get_integrations();
+}
+
+/**
+ * @brief Empties the active integrations set inside the manifest JSON
+ *
+ * @param fim FlatImage object
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> integrations_clear(ns_config::FlatImage const& fim)
+{
+  auto str_json = Pop(ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self));
+  auto desktop = Pop(ns_db::ns_desktop::deserialize(str_json));
+  desktop.set_integrations({});
+  auto str_raw_json = Pop(ns_db::ns_desktop::serialize(desktop));
+  Pop(ns_reserved::ns_desktop::ns_manifest::write(fim.path.bin.self, str_raw_json));
   return {};
 }
 
 /**
- * @brief Dumps the png or svg icon data to a file
+ * @brief Stores user-provided .desktop content as an entry override
  *
- * @param fim The FlatImage configuration object
- * @param path_file_dst The destination file to write the icon to
- * @return Value<void> Nothing on success or the respective error
+ * @param fim FlatImage object
+ * @param path_file_desktop Path to the .desktop file to read
+ * @return Value<void> Nothing on success, or the respective error
  */
-[[nodiscard]] inline Value<void> dump_icon(ns_config::FlatImage const& fim, fs::path path_file_dst)
+[[nodiscard]] inline Value<void> entry_set(ns_config::FlatImage const& fim, fs::path const& path_file_desktop)
 {
-  // Read icon data
-  ns_reserved::ns_icon::Icon icon = Pop(ns_reserved::ns_icon::read(fim.path.bin.self));
-  // Make sure it has valid data
-  Ensure(not std::all_of(icon.m_data, icon.m_data+sizeof(icon.m_data), [](char c){ return c == 0; })
-    , "E::Empty icon data"
-  );
-  // Get extension
-  std::string_view ext = icon.m_ext;
-  // Check if extension is valid
-  Ensure(ext == "png" or ext == "svg", "E::Invalid file extension saved in desktop configuration");
-  // Append extension to output destination file
-  if(not path_file_dst.extension().string().ends_with(ext))
-  {
-    path_file_dst = path_file_dst.parent_path() / (path_file_dst.filename().string() + std::format(".{}", ext));
-  }
-  // Open output file
-  std::fstream file_dst(path_file_dst, std::ios::out | std::ios::trunc);
-  Ensure(file_dst.is_open(), "E::Could not open output file '{}'", path_file_dst);
-  // Write data to output file
-  file_dst.write(icon.m_data, icon.m_size);
-  // Check bytes written
-  Ensure(file_dst
-    , "E::Could not write all '{}' bytes to output file", icon.m_size
-  );
-  return {};
-}
-
-/**
- * @brief Dumps the desktop entry if integration is configured
- *
- * @param fim The FlatImage configuration object
- * @return Value<std::string> The desktop entry or the respective error
- */
-[[nodiscard]] inline Value<std::string> dump_entry(ns_config::FlatImage const& fim)
-{
-  // Get desktop object
-  auto desktop = Pop(ns_db::ns_desktop::deserialize(
-    Pop(ns_reserved::ns_desktop::read(fim.path.bin.self))
-  ));
-  // Generate desktop entry
+  std::ifstream file_desktop(path_file_desktop);
+  Ensure(file_desktop.is_open(), "E::Could not open '{}'", path_file_desktop);
   std::stringstream ss;
-  Pop(generate_desktop_entry(desktop, fim.path.bin.self, ss));
-  // Dump contents
-  return ss.str();
+  ss << file_desktop.rdbuf();
+  Pop(ns_reserved::ns_desktop::ns_entry::write(fim.path.bin.self, ss.str()));
+  return {};
 }
 
 /**
- * @brief Dumps the application mime type file if integration is configured
+ * @brief Reads the stored .desktop override content
  *
- * @param fim The FlatImage configuration object
- * @return Value<std::string> The mime type data or the respective error
+ * @param fim FlatImage object
+ * @return Value<std::string> The stored content (empty if slot is empty), or the respective error
  */
-[[nodiscard]] inline Value<std::string> dump_mimetype(ns_config::FlatImage const& fim)
+[[nodiscard]] inline Value<std::string> entry_show(ns_config::FlatImage const& fim)
 {
-  // Get desktop object
-  auto desktop = Pop(ns_db::ns_desktop::deserialize(
-    Pop(ns_reserved::ns_desktop::read(fim.path.bin.self))
-  ));
-  // Generate mime database
+  return ns_reserved::ns_desktop::ns_entry::read(fim.path.bin.self);
+}
+
+/**
+ * @brief Wipes the .desktop override slot
+ *
+ * @param fim FlatImage object
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> entry_clear(ns_config::FlatImage const& fim)
+{
+  Pop(ns_reserved::ns_desktop::ns_entry::write(fim.path.bin.self, ""));
+  return {};
+}
+
+/**
+ * @brief Stores user-provided MIME XML as a mimetype override
+ *
+ * @param fim FlatImage object
+ * @param path_file_xml Path to the XML file to read
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> mimetype_set(ns_config::FlatImage const& fim, fs::path const& path_file_xml)
+{
+  std::ifstream file_xml(path_file_xml);
+  Ensure(file_xml.is_open(), "E::Could not open '{}'", path_file_xml);
   std::stringstream ss;
-  Pop(generate_mime_database(desktop, fim.path.bin.self, ss));
-  // Dump contents
-  return ss.str();
+  ss << file_xml.rdbuf();
+  Pop(ns_reserved::ns_desktop::ns_mimetype::write(fim.path.bin.self, ss.str()));
+  return {};
+}
+
+/**
+ * @brief Reads the stored MIME XML override content
+ *
+ * @param fim FlatImage object
+ * @return Value<std::string> The stored content (empty if slot is empty), or the respective error
+ */
+[[nodiscard]] inline Value<std::string> mimetype_show(ns_config::FlatImage const& fim)
+{
+  return ns_reserved::ns_desktop::ns_mimetype::read(fim.path.bin.self);
+}
+
+/**
+ * @brief Wipes the MIME XML override slot
+ *
+ * @param fim FlatImage object
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> mimetype_clear(ns_config::FlatImage const& fim)
+{
+  Pop(ns_reserved::ns_desktop::ns_mimetype::write(fim.path.bin.self, ""));
+  return {};
+}
+
+/**
+ * @brief Replaces the icon stored in the icon slot with the bytes of the given file
+ *
+ * @param fim FlatImage object
+ * @param path_file_icon Path to the icon file (.png, .jpg, .jpeg, or .svg)
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> icon_set(ns_config::FlatImage const& fim, fs::path const& path_file_icon)
+{
+  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(icon_encode(path_file_icon), "E::Failed to encode icon");
+  Pop(ns_reserved::ns_desktop::ns_icon::write(fim.path.bin.self, icon), "E::Could not write image data");
+  return {};
+}
+
+/**
+ * @brief Writes the stored icon bytes to standard output (binary)
+ *
+ * @param fim FlatImage object
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> icon_show(ns_config::FlatImage const& fim)
+{
+  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(ns_reserved::ns_desktop::ns_icon::read(fim.path.bin.self));
+  if (icon.m_size > 0)
+  {
+    std::cout.write(icon.m_data, icon.m_size);
+  }
+  return {};
+}
+
+/**
+ * @brief Wipes the icon slot
+ *
+ * @param fim FlatImage object
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> icon_clear(ns_config::FlatImage const& fim)
+{
+  ns_reserved::ns_desktop::ns_icon::Icon icon{};
+  Pop(ns_reserved::ns_desktop::ns_icon::write(fim.path.bin.self, icon));
+  return {};
 }
 
 } // namespace ns_desktop

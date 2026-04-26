@@ -1,7 +1,7 @@
 /**
  * @file icon.hpp
  * @author Ruan Formigoni
- * @brief Manages the icon reserved space
+ * @brief Manages the desktop icon reserved space
  *
  * @copyright Copyright (c) 2025 Ruan Formigoni
  */
@@ -11,12 +11,12 @@
 #include <algorithm>
 #include <filesystem>
 
-#include "../std/expected.hpp"
-#include "../macro.hpp"
-#include "reserved.hpp"
+#include "../../std/expected.hpp"
+#include "../../macro.hpp"
+#include "../reserved.hpp"
 
 /**
- * @namespace ns_reserved::ns_icon
+ * @namespace ns_reserved::ns_desktop::ns_icon
  * @brief Application icon image storage in reserved space
  *
  * This namespace manages embedded icon image data stored in the binary's reserved space.
@@ -25,7 +25,7 @@
  * application launchers, taskbars, and .desktop files. Icons are processed through
  * ImageMagick for resizing as needed.
  */
-namespace ns_reserved::ns_icon
+namespace ns_reserved::ns_desktop::ns_icon
 {
 
 namespace
@@ -83,12 +83,12 @@ struct Icon
  */
 inline Value<void> write(fs::path const& path_file_binary, Icon const& icon)
 {
-  uint64_t space_available = ns_reserved::FIM_RESERVED_OFFSET_ICON_END - ns_reserved::FIM_RESERVED_OFFSET_ICON_BEGIN;
+  uint64_t space_available = ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_END - ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_BEGIN;
   uint64_t space_required = sizeof(Icon);
   Ensure(space_available >= space_required, "E::Not enough space to fit icon data: {} vs {}", space_available, space_required);
   Pop(ns_reserved::write(path_file_binary
-    , ns_reserved::FIM_RESERVED_OFFSET_ICON_BEGIN
-    , ns_reserved::FIM_RESERVED_OFFSET_ICON_END
+    , ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_BEGIN
+    , ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_END
     , reinterpret_cast<char const*>(&icon)
     , sizeof(icon)
   ));
@@ -98,18 +98,18 @@ inline Value<void> write(fs::path const& path_file_binary, Icon const& icon)
 /**
  * @brief Reads the Icon struct from the target binary
  *
- * @param path_file_binary Target binary to write the struct from
+ * @param path_file_binary Target binary to read the struct from
  * @return On success it returns the read Icon struct, or the respective error message
  */
 inline Value<Icon> read(fs::path const& path_file_binary)
 {
   Icon icon;
-  uint64_t offset_begin = ns_reserved::FIM_RESERVED_OFFSET_ICON_BEGIN;
-  uint64_t size = ns_reserved::FIM_RESERVED_OFFSET_ICON_END - offset_begin;
+  uint64_t offset_begin = ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_BEGIN;
+  uint64_t size = ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_END - offset_begin;
   Pop(ns_reserved::read(path_file_binary, offset_begin, reinterpret_cast<char*>(&icon), size));
   return icon;
 }
 
-} // namespace ns_reserved::ns_icon
+} // namespace ns_reserved::ns_desktop::ns_icon
 
 /* vim: set expandtab fdm=marker ts=2 sw=2 tw=100 et :*/

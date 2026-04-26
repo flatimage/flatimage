@@ -267,36 +267,89 @@ using namespace ns_parser::ns_interface;
   // Configure desktop integration
   else if (auto cmd = std::get_if<CmdDesktop>(&variant_cmd))
   {
-    if(auto cmd_setup = std::get_if<CmdDesktop::Setup>(&(cmd->sub_cmd)))
+    if (auto manifest = std::get_if<CmdDesktop::Manifest>(&(cmd->sub_cmd)))
     {
-      Pop(ns_desktop::setup(fim, cmd_setup->path_file_setup), "E::Failed to setup desktop integration");
+      if (auto sub = std::get_if<CmdDesktop::Manifest::Set>(&(manifest->sub_cmd)))
+      {
+        Pop(ns_desktop::manifest_set(fim, sub->path_file_json), "E::Failed to set manifest");
+      }
+      else if (std::get_if<CmdDesktop::Manifest::Show>(&(manifest->sub_cmd)))
+      {
+        std::print("{}", Pop(ns_desktop::manifest_show(fim), "E::Failed to read manifest"));
+      }
+      else if (std::get_if<CmdDesktop::Manifest::Clear>(&(manifest->sub_cmd)))
+      {
+        Pop(ns_desktop::manifest_clear(fim), "E::Failed to clear manifest");
+      }
+      else { return Error("C::Invalid manifest sub-command"); }
     }
-    else if(auto cmd_enable = std::get_if<CmdDesktop::Enable>(&(cmd->sub_cmd)))
+    else if (auto integrations = std::get_if<CmdDesktop::Integrations>(&(cmd->sub_cmd)))
     {
-      Pop(ns_desktop::enable(fim, cmd_enable->set_enable), "E::Failed to enable desktop integration");
+      if (auto sub = std::get_if<CmdDesktop::Integrations::Set>(&(integrations->sub_cmd)))
+      {
+        Pop(ns_desktop::integrations_set(fim, sub->items), "E::Failed to set integrations");
+      }
+      else if (std::get_if<CmdDesktop::Integrations::Show>(&(integrations->sub_cmd)))
+      {
+        auto items = Pop(ns_desktop::integrations_show(fim), "E::Failed to read integrations");
+        for (auto const& item : items)
+        {
+          std::println("{}", std::string{item});
+        }
+      }
+      else if (std::get_if<CmdDesktop::Integrations::Clear>(&(integrations->sub_cmd)))
+      {
+        Pop(ns_desktop::integrations_clear(fim), "E::Failed to clear integrations");
+      }
+      else { return Error("C::Invalid integrations sub-command"); }
     }
-    else if(std::get_if<CmdDesktop::Clean>(&(cmd->sub_cmd)))
+    else if (auto entry = std::get_if<CmdDesktop::Entry>(&(cmd->sub_cmd)))
     {
-      Pop(ns_desktop::clean(fim), "E::Failed to clean desktop integration");
+      if (auto sub = std::get_if<CmdDesktop::Entry::Set>(&(entry->sub_cmd)))
+      {
+        Pop(ns_desktop::entry_set(fim, sub->path_file_desktop), "E::Failed to set entry");
+      }
+      else if (std::get_if<CmdDesktop::Entry::Show>(&(entry->sub_cmd)))
+      {
+        std::print("{}", Pop(ns_desktop::entry_show(fim), "E::Failed to read entry"));
+      }
+      else if (std::get_if<CmdDesktop::Entry::Clear>(&(entry->sub_cmd)))
+      {
+        Pop(ns_desktop::entry_clear(fim), "E::Failed to clear entry");
+      }
+      else { return Error("C::Invalid entry sub-command"); }
     }
-    else if(auto cmd_dump = std::get_if<CmdDesktop::Dump>(&(cmd->sub_cmd)))
+    else if (auto mimetype = std::get_if<CmdDesktop::Mimetype>(&(cmd->sub_cmd)))
     {
-      if(auto cmd_icon = std::get_if<CmdDesktop::Dump::Icon>(&(cmd_dump->sub_cmd)))
+      if (auto sub = std::get_if<CmdDesktop::Mimetype::Set>(&(mimetype->sub_cmd)))
       {
-        Pop(ns_desktop::dump_icon(fim, cmd_icon->path_file_icon), "E::Failed to dump desktop icon");
+        Pop(ns_desktop::mimetype_set(fim, sub->path_file_xml), "E::Failed to set mimetype");
       }
-      else if(std::get_if<CmdDesktop::Dump::Entry>(&(cmd_dump->sub_cmd)))
+      else if (std::get_if<CmdDesktop::Mimetype::Show>(&(mimetype->sub_cmd)))
       {
-        std::println("{}", Pop(ns_desktop::dump_entry(fim), "E::Failed to dump desktop entry"));
+        std::print("{}", Pop(ns_desktop::mimetype_show(fim), "E::Failed to read mimetype"));
       }
-      else if(std::get_if<CmdDesktop::Dump::MimeType>(&(cmd_dump->sub_cmd)))
+      else if (std::get_if<CmdDesktop::Mimetype::Clear>(&(mimetype->sub_cmd)))
       {
-        std::println("{}", Pop(ns_desktop::dump_mimetype(fim), "E::Failed to dump MIME type"));
+        Pop(ns_desktop::mimetype_clear(fim), "E::Failed to clear mimetype");
       }
-      else
+      else { return Error("C::Invalid mimetype sub-command"); }
+    }
+    else if (auto icon = std::get_if<CmdDesktop::Icon>(&(cmd->sub_cmd)))
+    {
+      if (auto sub = std::get_if<CmdDesktop::Icon::Set>(&(icon->sub_cmd)))
       {
-        return Error("C::Invalid dump sub-command");
+        Pop(ns_desktop::icon_set(fim, sub->path_file_icon), "E::Failed to set icon");
       }
+      else if (std::get_if<CmdDesktop::Icon::Show>(&(icon->sub_cmd)))
+      {
+        Pop(ns_desktop::icon_show(fim), "E::Failed to read icon");
+      }
+      else if (std::get_if<CmdDesktop::Icon::Clear>(&(icon->sub_cmd)))
+      {
+        Pop(ns_desktop::icon_clear(fim), "E::Failed to clear icon");
+      }
+      else { return Error("C::Invalid icon sub-command"); }
     }
     else
     {
