@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../lib/env.hpp"
+#include "../reserved/options.hpp"
 #include "../reserved/permissions.hpp"
 #include "../reserved/unshare.hpp"
 #include "../std/enum.hpp"
@@ -270,16 +271,29 @@ struct CmdBind
   std::variant<Add,Clear,Del,List,Set> sub_cmd;
 };
 
-ENUM(CmdNotifySwitch,ON,OFF);
-struct CmdNotify
+ENUM(CmdOptionsOp,ADD,CLEAR,DEL,LIST,SET);
+struct CmdOptions
 {
-  CmdNotifySwitch status;
-};
-
-ENUM(CmdCaseFoldSwitch,ON,OFF);
-struct CmdCaseFold
-{
-  CmdCaseFoldSwitch status;
+  using Option = ns_reserved::ns_options::Option;
+  struct Add
+  {
+    std::set<Option> options;
+  };
+  struct Clear
+  {
+  };
+  struct Del
+  {
+    std::set<Option> options;
+  };
+  struct List
+  {
+  };
+  struct Set
+  {
+    std::set<Option> options;
+  };
+  std::variant<Add,Clear,Del,List,Set> sub_cmd;
 };
 
 ENUM(CmdInstanceOp,EXEC,LIST);
@@ -389,8 +403,7 @@ using CmdType = std::variant<CmdRoot
   , CmdDesktop
   , CmdLayer
   , CmdBind
-  , CmdNotify
-  , CmdCaseFold
+  , CmdOptions
   , CmdBoot
   , CmdRemote
   , CmdRecipe

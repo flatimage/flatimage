@@ -22,9 +22,13 @@ from cli.boot.show import TestFimBootShow
 from cli.boot.clear import TestFimBootClear
 from cli.boot.cli import TestFimBootCLI
 
-# # Casefold tests
-from cli.casefold.on import TestFimCasefoldOn
-from cli.casefold.off import TestFimCasefoldOff
+# Options tests
+from cli.options.add import TestFimOptionsAdd
+from cli.options.delete import TestFimOptionsDel
+from cli.options.set import TestFimOptionsSet
+from cli.options.list import TestFimOptionsList
+from cli.options.clear import TestFimOptionsClear
+from cli.options.env import TestFimOptionsEnv
 
 # Desktop tests
 from cli.desktop.manifest import TestFimDesktopManifest
@@ -130,9 +134,13 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootShow))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootClear))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootCLI))
-  # Casefold tests
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCasefoldOn))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCasefoldOff))
+  # Options tests
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsAdd))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsDel))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsSet))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsList))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsClear))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsEnv))
   # Desktop tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopManifest))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDesktopIntegrations))

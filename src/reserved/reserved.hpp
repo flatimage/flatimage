@@ -50,17 +50,14 @@ struct Reserved
   // Permissions
   constexpr static uint64_t const fim_reserved_offset_permissions_begin = 0;
   constexpr static uint64_t const fim_reserved_offset_permissions_end = fim_reserved_offset_permissions_begin + 8;
-  // notify
-  constexpr static uint64_t const fim_reserved_offset_notify_begin = fim_reserved_offset_permissions_end;
-  constexpr static uint64_t const fim_reserved_offset_notify_end = fim_reserved_offset_notify_begin + 1; 
+  // options (boolean flags bitfield: casefold, notify)
+  constexpr static uint64_t const fim_reserved_offset_options_begin = fim_reserved_offset_permissions_end;
+  constexpr static uint64_t const fim_reserved_offset_options_end = fim_reserved_offset_options_begin + 8;
   // overlay
-  constexpr static uint64_t const fim_reserved_offset_overlay_begin = fim_reserved_offset_notify_end;
-  constexpr static uint64_t const fim_reserved_offset_overlay_end = fim_reserved_offset_overlay_begin + 1; 
-  // casefold
-  constexpr static uint64_t const fim_reserved_offset_casefold_begin = fim_reserved_offset_overlay_end;
-  constexpr static uint64_t const fim_reserved_offset_casefold_end = fim_reserved_offset_casefold_begin + 1; 
+  constexpr static uint64_t const fim_reserved_offset_overlay_begin = fim_reserved_offset_options_end;
+  constexpr static uint64_t const fim_reserved_offset_overlay_end = fim_reserved_offset_overlay_begin + 1;
   // boot
-  constexpr static uint64_t const fim_reserved_offset_boot_begin = fim_reserved_offset_casefold_end;
+  constexpr static uint64_t const fim_reserved_offset_boot_begin = fim_reserved_offset_overlay_end;
   constexpr static uint64_t const fim_reserved_offset_boot_end = fim_reserved_offset_boot_begin + 8_kib;
   // environment
   constexpr static uint64_t const fim_reserved_offset_environment_begin = fim_reserved_offset_boot_end;
@@ -105,15 +102,12 @@ constexpr Reserved reserved;
 // Permissions
 uint64_t const FIM_RESERVED_OFFSET_PERMISSIONS_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_permissions_begin;
 uint64_t const FIM_RESERVED_OFFSET_PERMISSIONS_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_permissions_end;
-// Notify
-uint64_t const FIM_RESERVED_OFFSET_NOTIFY_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_notify_begin;
-uint64_t const FIM_RESERVED_OFFSET_NOTIFY_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_notify_end;
+// Options (boolean flags bitfield)
+uint64_t const FIM_RESERVED_OFFSET_OPTIONS_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_options_begin;
+uint64_t const FIM_RESERVED_OFFSET_OPTIONS_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_options_end;
 // Overlay
 uint64_t const FIM_RESERVED_OFFSET_OVERLAY_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_overlay_begin;
 uint64_t const FIM_RESERVED_OFFSET_OVERLAY_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_overlay_end;
-// Casefold
-uint64_t const FIM_RESERVED_OFFSET_CASEFOLD_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_casefold_begin;
-uint64_t const FIM_RESERVED_OFFSET_CASEFOLD_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_casefold_end;
 // Boot
 uint64_t const FIM_RESERVED_OFFSET_BOOT_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_boot_begin;
 uint64_t const FIM_RESERVED_OFFSET_BOOT_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_boot_end;

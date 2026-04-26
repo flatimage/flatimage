@@ -23,8 +23,7 @@
 #include "../db/remote.hpp"
 #include "../db/boot.hpp"
 #include "../macro.hpp"
-#include "../reserved/notify.hpp"
-#include "../reserved/casefold.hpp"
+#include "../reserved/options.hpp"
 #include "../reserved/boot.hpp"
 #include "../reserved/root.hpp"
 #include "../config.hpp"
@@ -451,14 +450,36 @@ using namespace ns_parser::ns_interface;
       return Error("C::Invalid bind operation");
     }
   }
-  else if ( auto cmd = std::get_if<ns_parser::CmdNotify>(&variant_cmd) )
+  // Configure runtime options (boolean flags: casefold, notify)
+  else if ( auto cmd = std::get_if<ns_parser::CmdOptions>(&variant_cmd) )
   {
-    Pop(ns_reserved::ns_notify::write(fim.path.bin.self, cmd->status == CmdNotifySwitch::ON), "E::Failed to write notify status");
-  } // else if
-  // Enable or disable casefold (useful for wine)
-  else if ( auto cmd = std::get_if<ns_parser::CmdCaseFold>(&variant_cmd) )
-  {
-    Pop(ns_reserved::ns_casefold::write(fim.path.bin.self, cmd->status == CmdCaseFoldSwitch::ON), "E::Failed to write casefold status");
+    using Options = ns_reserved::ns_options::Options;
+    Options options(fim.path.bin.self);
+    if ( auto cmd_set = std::get_if<CmdOptions::Set>(&(cmd->sub_cmd)) )
+    {
+      Pop(options.set(cmd_set->options), "E::Failed to set options");
+    }
+    else if ( auto cmd_add = std::get_if<CmdOptions::Add>(&(cmd->sub_cmd)) )
+    {
+      Pop(options.add(cmd_add->options), "E::Failed to add options");
+    }
+    else if ( auto cmd_del = std::get_if<CmdOptions::Del>(&(cmd->sub_cmd)) )
+    {
+      Pop(options.del(cmd_del->options), "E::Failed to delete options");
+    }
+    else if ( std::get_if<CmdOptions::List>(&(cmd->sub_cmd)) )
+    {
+      auto list = Pop(options.to_strings(), "E::Failed to list options");
+      std::ranges::for_each(list, [](auto&& e){ std::println("{}", e); });
+    }
+    else if ( std::get_if<CmdOptions::Clear>(&(cmd->sub_cmd)) )
+    {
+      Pop(options.set_all(false), "E::Failed to clear options");
+    }
+    else
+    {
+      return Error("C::Invalid options sub-command");
+    }
   } // else if
   // Update default command on database
   else if ( auto cmd = std::get_if<ns_parser::CmdBoot>(&variant_cmd) )

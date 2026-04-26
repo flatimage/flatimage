@@ -31,8 +31,7 @@
 #include "lib/log.hpp"
 #include "macro.hpp"
 #include "std/expected.hpp"
-#include "reserved/casefold.hpp"
-#include "reserved/notify.hpp"
+#include "reserved/options.hpp"
 #include "reserved/overlay.hpp"
 #include "reserved/root.hpp"
 #include "std/filesystem.hpp"
@@ -469,13 +468,6 @@ struct Config
 /**
  * @brief Runtime feature flags
  *
- * Controls FlatImage behavior through environment variables and reserved space:
- *
- * Flag resolution priority (highest to lowest):
- * 1. Environment variables (FIM_DEBUG, FIM_CASEFOLD)
- * 2. Reserved space configuration (casefold, notify)
- * 3. Binary environment database (UID check for root)
- *
  * @note All flags are immutable after creation
  */
 struct Flags
@@ -485,27 +477,23 @@ struct Flags
 
   public:
   bool is_debug;      ///< Enable debug logging? Set via FIM_DEBUG=1
-  bool is_casefold;   ///< Enable case-insensitive filesystem? Via FIM_CASEFOLD or reserved space
-  bool is_notify;     ///< Show desktop notifications? Stored in reserved space
+  bool is_casefold;   ///< Enable case-insensitive filesystem?
+  bool is_notify;     ///< Show desktop notifications?
 
   /**
    * @brief Factory method to create Flags
-   *
-   * Resolves flags from multiple sources in priority order:
-   * - is_debug: FIM_DEBUG env
-   * - is_casefold: FIM_CASEFOLD env → reserved space
-   * - is_notify: reserved space only
    *
    * @param path_bin_self Path to FlatImage binary
    * @return Value<Flags> Initialized flags or error
    */
   static Value<Flags> create(fs::path const& path_bin_self)
   {
+    using Option = ns_reserved::ns_options::Option;
+    ns_reserved::ns_options::Options options(path_bin_self);
     Flags flags;
-    flags.is_casefold = ns_env::exists("FIM_CASEFOLD", "1")
-      or Pop(ns_reserved::ns_casefold::read(path_bin_self));
-    flags.is_notify = Pop(ns_reserved::ns_notify::read(path_bin_self));
-    flags.is_debug = ns_env::exists("FIM_DEBUG", "1");
+    flags.is_casefold = options.contains(Option::CASEFOLD);
+    flags.is_notify   = options.contains(Option::NOTIFY);
+    flags.is_debug    = ns_env::exists("FIM_DEBUG", "1");
     return flags;
   }
 };

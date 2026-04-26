@@ -36,9 +36,7 @@ namespace ns_parser
 /**
  * @brief Enumeration of FlatImage command types
  */
-enum class FimCommand
-{
-  NONE,
+ENUM(FimCommand,
   EXEC,
   ROOT,
   PERMS,
@@ -46,8 +44,7 @@ enum class FimCommand
   DESKTOP,
   LAYER,
   BIND,
-  NOTIFY,
-  CASEFOLD,
+  OPTIONS,
   BOOT,
   REMOTE,
   RECIPE,
@@ -56,7 +53,7 @@ enum class FimCommand
   UNSHARE,
   VERSION,
   HELP
-};
+);
 
 /**
  * @brief Convert string to FimCommand enum
@@ -66,25 +63,8 @@ enum class FimCommand
  */
 [[nodiscard]] inline Value<FimCommand> fim_command_from_string(std::string_view str)
 {
-  if (str == "fim-bind")     return FimCommand::BIND;
-  if (str == "fim-boot")     return FimCommand::BOOT;
-  if (str == "fim-casefold") return FimCommand::CASEFOLD;
-  if (str == "fim-desktop")  return FimCommand::DESKTOP;
-  if (str == "fim-env")      return FimCommand::ENV;
-  if (str == "fim-exec")     return FimCommand::EXEC;
-  if (str == "fim-help")     return FimCommand::HELP;
-  if (str == "fim-instance") return FimCommand::INSTANCE;
-  if (str == "fim-layer")    return FimCommand::LAYER;
-  if (str == "fim-notify")   return FimCommand::NOTIFY;
-  if (str == "fim-overlay")  return FimCommand::OVERLAY;
-  if (str == "fim-perms")    return FimCommand::PERMS;
-  if (str == "fim-recipe")   return FimCommand::RECIPE;
-  if (str == "fim-remote")   return FimCommand::REMOTE;
-  if (str == "fim-root")     return FimCommand::ROOT;
-  if (str == "fim-unshare")  return FimCommand::UNSHARE;
-  if (str == "fim-version")  return FimCommand::VERSION;
-
-  return Error("C::Unknown command: {}", str);
+  Ensure(str.starts_with("fim-"), "C::Unknown command: {}", str);
+  return FimCommand::from_string(std::string(str.substr(4)));
 }
 
 using namespace ns_parser::ns_interface;
@@ -721,27 +701,65 @@ class VecArgs
       return CmdType(cmd);
     }
 
-    // Notifies with notify-send when the program starts
-    case FimCommand::NOTIFY:
+    // Configure runtime options (boolean flags: casefold, notify)
+    case FimCommand::OPTIONS:
     {
-      constexpr ns_string::static_string msg = "C::Incorrect number of arguments for 'fim-notify' (<on|off>)";
-      auto cmd_notify = CmdType(CmdNotify{
-        Pop(CmdNotifySwitch::from_string(Pop(args.pop_front<msg>())), "C::Invalid notify switch")
-      });
-      Ensure(args.empty(),"C::{}", msg);
-      return cmd_notify;
-    }
-
-    // Enables or disable ignore case for paths (useful for wine)
-    case FimCommand::CASEFOLD:
-    {
-      constexpr ns_string::static_string msg = "C::Incorrect number of arguments for 'fim-casefold' (<on|off>)";
-      Ensure(not args.empty(),"C::{}", msg);
-      auto cmd_casefold = CmdType(CmdCaseFold{
-        Pop(CmdCaseFoldSwitch::from_string(Pop(args.pop_front<msg>())), "C::Invalid casefold switch")
-      });
-      Ensure(args.empty(),"C::Trailing arguments for fim-casefold: {}", args.data());
-      return cmd_casefold;
+      using Option = ns_reserved::ns_options::Option;
+      // Get op
+      CmdOptionsOp op = Pop(
+        CmdOptionsOp::from_string(Pop(args.pop_front<"C::Missing op for fim-options (add,del,list,set,clear)">())), "C::Invalid options operation"
+      );
+      auto f_process_options = [&] -> Value<std::set<Option>>
+      {
+        auto const& tokens = args.data();
+        Ensure(not tokens.empty(), "C::No arguments for '{}' command", op);
+        std::set<Option> options;
+        for(auto const& tok : tokens)
+        {
+          auto option = Pop(Option::from_string(tok), "C::Invalid option");
+          Ensure(option != Option::NONE, "C::Invalid option: 'none' is not a valid item");
+          options.insert(option);
+        }
+        args.clear();
+        return options;
+      };
+      // Process Ops
+      CmdOptions cmd_options;
+      switch(op)
+      {
+        case CmdOptionsOp::SET:
+        {
+          cmd_options.sub_cmd = CmdOptions::Set { .options = Pop(f_process_options(), "C::Failed to process options") };
+        }
+        break;
+        case CmdOptionsOp::ADD:
+        {
+          cmd_options.sub_cmd = CmdOptions::Add { .options = Pop(f_process_options(), "C::Failed to process options") };
+        }
+        break;
+        case CmdOptionsOp::DEL:
+        {
+          cmd_options.sub_cmd = CmdOptions::Del { .options = Pop(f_process_options(), "C::Failed to process options") };
+        }
+        break;
+        case CmdOptionsOp::LIST:
+        {
+          cmd_options.sub_cmd = CmdOptions::List{};
+        }
+        break;
+        case CmdOptionsOp::CLEAR:
+        {
+          cmd_options.sub_cmd = CmdOptions::Clear{};
+        }
+        break;
+        case CmdOptionsOp::NONE:
+        {
+          return Error("C::Invalid operation for options");
+        }
+      }
+      // Check for trailing arguments
+      Ensure(args.empty(),"C::Trailing arguments for fim-options: {}", args.data());
+      return CmdType{cmd_options};
     }
 
     // Set the default startup command
@@ -1016,13 +1034,12 @@ class VecArgs
 
       if      (help_topic == "bind")     { message = ns_cmd::ns_help::bind_usage(); }
       else if (help_topic == "boot")     { message = ns_cmd::ns_help::boot_usage(); }
-      else if (help_topic == "casefold") { message = ns_cmd::ns_help::casefold_usage(); }
       else if (help_topic == "desktop")  { message = ns_cmd::ns_help::desktop_usage(); }
       else if (help_topic == "env")      { message = ns_cmd::ns_help::env_usage(); }
       else if (help_topic == "exec")     { message = ns_cmd::ns_help::exec_usage(); }
       else if (help_topic == "instance") { message = ns_cmd::ns_help::instance_usage(); }
       else if (help_topic == "layer")    { message = ns_cmd::ns_help::layer_usage(); }
-      else if (help_topic == "notify")   { message = ns_cmd::ns_help::notify_usage(); }
+      else if (help_topic == "options")  { message = ns_cmd::ns_help::options_usage(); }
       else if (help_topic == "overlay")  { message = ns_cmd::ns_help::overlay_usage(); }
       else if (help_topic == "perms")    { message = ns_cmd::ns_help::perms_usage(); }
       else if (help_topic == "recipe")   { message = ns_cmd::ns_help::recipe_usage(); }

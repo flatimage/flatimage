@@ -84,7 +84,7 @@ inline std::string help_usage()
     .with_args({
       { "cmd", "Name of the command to display help details" },
     })
-    .with_note("Available commands: fim-{bind,boot,casefold,desktop,env,exec,instance,layer,notify,overlay,perms,recipe,remote,root,unshare,version}")
+    .with_note("Available commands: fim-{bind,boot,desktop,env,exec,instance,layer,options,overlay,perms,recipe,remote,root,unshare,version}")
     .with_example(R"(fim-help bind)")
     .get();
 }
@@ -139,14 +139,25 @@ inline std::string boot_usage()
     .get();
 }
 
-inline std::string casefold_usage()
+inline std::string options_usage()
 {
-  return HelpEntry{"fim-casefold"}
-    .with_description("Enables casefold for the filesystem (ignore case)")
-    .with_usage("fim-casefold <on|off>")
+  return HelpEntry{"fim-options"}
+    .with_description("Toggle runtime options (casefold filesystem, startup notification)")
+    .with_note("Options: casefold, notify, all")
+    .with_usage("fim-options <add|del|set> <options...>")
     .with_args({
-      { "on", "Enables casefold" },
-      { "off", "Disables casefold" },
+      { "add", "Enable one or more options" },
+      { "del", "Disable one or more options" },
+      { "set", "Replace all enabled options with the specified set" },
+      { "options...", "One or more options" },
+    })
+    .with_example("fim-options add casefold notify")
+    .with_example("fim-options set casefold")
+    .with_note("The 'all' option enables every option and cannot be combined with others")
+    .with_usage("fim-options <list|clear>")
+    .with_args({
+      { "list", "Lists the currently enabled options" },
+      { "clear", "Disable all options" },
     })
     .get();
 }
@@ -298,18 +309,6 @@ inline std::string layer_usage()
     .with_usage("fim-layer <list>")
     .with_args({
       { "list", "Lists all embedded and external layers in the format index:offset:size:path" },
-    })
-    .get();
-}
-
-inline std::string notify_usage()
-{
-  return HelpEntry{"fim-notify"}
-    .with_description("Notify with 'notify-send' when the program starts")
-    .with_usage("fim-notify <on|off>")
-    .with_args({
-      { "on", "Turns on notify-send to signal the application start" },
-      { "off", "Turns off notify-send to signal the application start" },
     })
     .get();
 }
