@@ -177,6 +177,44 @@ class VecArgs
 
 
 /**
+ * @brief Parses a single bind token of the form <src>:<dst>:<mode>
+ *
+ * The token must contain exactly two ':' separators, with non-empty src,
+ * dst, and mode parts. Mode is decoded via ns_db::ns_bind::Type::from_string
+ * (accepts ro, rw, dev). Source / destination paths containing literal ':'
+ * are not supported (matches docker convention).
+ *
+ * @param tok Token to parse
+ * @return Value<CmdBind::Binding> Parsed binding or descriptive error
+ */
+[[nodiscard]] inline Value<CmdBind::Binding> parse_binding(std::string_view tok)
+{
+  auto first = tok.find(':');
+  auto second = (first == std::string_view::npos) ? std::string_view::npos : tok.find(':', first + 1);
+  auto third = (second == std::string_view::npos) ? std::string_view::npos : tok.find(':', second + 1);
+  if ( first == std::string_view::npos
+    or second == std::string_view::npos
+    or third != std::string_view::npos )
+  {
+    return Error("C::Invalid binding '{}' — expected <src>:<dst>:<mode>", tok);
+  }
+  std::string_view src = tok.substr(0, first);
+  std::string_view dst = tok.substr(first + 1, second - first - 1);
+  std::string_view mode = tok.substr(second + 1);
+  if (src.empty() or dst.empty() or mode.empty())
+  {
+    return Error("C::Invalid binding '{}' — expected <src>:<dst>:<mode>", tok);
+  }
+  auto type = Pop(ns_db::ns_bind::Type::from_string(std::string{mode}), "C::Invalid bind type");
+  return CmdBind::Binding{
+    .type = type,
+    .path_src = std::filesystem::path{src},
+    .path_dst = std::filesystem::path{dst}
+  };
+}
+
+
+/**
  * @brief Parses FlatImage commands
  *
  * @param argc Argument counter
@@ -566,21 +604,29 @@ class VecArgs
       CmdBind cmd;
       // Check op
       CmdBindOp op = Pop(
-        CmdBindOp::from_string(Pop(args.pop_front<"C::Missing op for 'fim-bind' command (add,del,list)">())) , "C::Invalid bind operation"
+        CmdBindOp::from_string(Pop(args.pop_front<"C::Missing op for 'fim-bind' command (add,clear,del,list,set)">())) , "C::Invalid bind operation"
       );
       // Process command
       switch(op)
       {
         case CmdBindOp::ADD:
         {
-          constexpr ns_string::static_string msg = "C::Incorrect number of arguments for 'add' (<ro,rw,dev> <src> <dst>)";
-          cmd.sub_cmd = CmdBind::Add
+          auto const& tokens = args.data();
+          Ensure(not tokens.empty(), "C::'add' requires at least one binding (<src>:<dst>:<mode>)");
+          std::vector<CmdBind::Binding> bindings;
+          bindings.reserve(tokens.size());
+          for (auto const& tok : tokens)
           {
-            .type =  Pop(ns_db::ns_bind::Type::from_string(Pop(args.pop_front<msg>())), "C::Invalid bind type"),
-            .path_src = Pop(args.pop_front<msg>()),
-            .path_dst = Pop(args.pop_front<msg>())
-          };
-          Ensure(args.empty(),"C::{}", msg);
+            bindings.push_back(Pop(parse_binding(tok)));
+          }
+          cmd.sub_cmd = CmdBind::Add{ .bindings = std::move(bindings) };
+          args.clear();
+        }
+        break;
+        case CmdBindOp::CLEAR:
+        {
+          cmd.sub_cmd = CmdBind::Clear{};
+          Ensure(args.empty(),"C::'clear' command takes no arguments");
         }
         break;
         case CmdBindOp::DEL:
@@ -600,6 +646,20 @@ class VecArgs
         {
           cmd.sub_cmd = CmdBind::List{};
           Ensure(args.empty(),"C::'list' command takes no arguments");
+        }
+        break;
+        case CmdBindOp::SET:
+        {
+          auto const& tokens = args.data();
+          Ensure(not tokens.empty(), "C::'set' requires at least one binding (<src>:<dst>:<mode>)");
+          std::vector<CmdBind::Binding> bindings;
+          bindings.reserve(tokens.size());
+          for (auto const& tok : tokens)
+          {
+            bindings.push_back(Pop(parse_binding(tok)));
+          }
+          cmd.sub_cmd = CmdBind::Set{ .bindings = std::move(bindings) };
+          args.clear();
         }
         break;
         case CmdBindOp::NONE: return Error("C::Invalid operation for bind");
@@ -775,16 +835,21 @@ class VecArgs
       return CmdType(cmd);
     }
 
-    // Select or show the current overlay filesystem
+    // Select, show, or clear the current overlay filesystem
     case FimCommand::OVERLAY:
     {
-      constexpr ns_string::static_string msg = "C::Missing op for 'fim-overlay' (<set|show>)";
+      constexpr ns_string::static_string msg = "C::Missing op for 'fim-overlay' (<clear|set|show>)";
       // Get op
       CmdOverlayOp op = Pop(CmdOverlayOp::from_string(Pop(args.pop_front<msg>())), "C::Invalid overlay operation");
       // Build command
       CmdOverlay cmd;
       switch(op)
       {
+        case CmdOverlayOp::CLEAR:
+        {
+          cmd.sub_cmd = CmdOverlay::Clear{};
+        }
+        break;
         case CmdOverlayOp::SET:
         {
           cmd.sub_cmd = CmdOverlay::Set

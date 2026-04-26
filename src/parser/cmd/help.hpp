@@ -93,12 +93,15 @@ inline std::string bind_usage()
 {
   return HelpEntry{"fim-bind"}
     .with_description("Bind paths from the host to inside the container")
-    .with_usage("fim-bind <add> <type> <src> <dst>")
+    .with_usage("fim-bind <add> <src>:<dst>:<mode>...")
     .with_args({
-      { "add", "Create a novel binding of type <type> from <src> to <dst>" },
-      { "type", "ro, rw, dev" },
-      { "src" , "A file, directory, or device" },
-      { "dst" , "A file, directory, or device" },
+      { "add", "Add one or more bindings" },
+      { "src:dst:mode", "Host path : container path : ro|rw|dev" },
+    })
+    .with_usage("fim-bind <set> <src>:<dst>:<mode>...")
+    .with_args({
+      { "set", "Replace all bindings with one or more new ones" },
+      { "src:dst:mode", "Host path : container path : ro|rw|dev" },
     })
     .with_usage("fim-bind <del> <index>")
     .with_args({
@@ -109,6 +112,11 @@ inline std::string bind_usage()
     .with_args({
       { "list", "Lists current bindings"}
     })
+    .with_usage("fim-bind <clear>")
+    .with_args({
+      { "clear", "Removes all bindings"}
+    })
+    .with_note("Source / destination paths containing literal ':' are not supported")
     .get();
 }
 
@@ -297,6 +305,10 @@ inline std::string overlay_usage()
     .with_usage("fim-overlay <show>")
     .with_args({
       { "show", "Shows the current overlay filesystem" },
+    })
+    .with_usage("fim-overlay <clear>")
+    .with_args({
+      { "clear", "Reverts the overlay backend to the built-in default (builtin)" },
     })
     .get();
 }

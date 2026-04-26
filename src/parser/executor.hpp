@@ -366,11 +366,15 @@ using namespace ns_parser::ns_interface;
   {
     if(auto cmd_add = std::get_if<CmdBind::Add>(&(cmd->sub_cmd)))
     {
-      Pop(ns_cmd::ns_bind::add(fim.path.bin.self
-        , cmd_add->type
-        , cmd_add->path_src
-        , cmd_add->path_dst)
-      , "E::Failed to add binding");
+      for(auto const& b : cmd_add->bindings)
+      {
+        Pop(ns_cmd::ns_bind::add(fim.path.bin.self, b.type, b.path_src, b.path_dst)
+          , "E::Failed to add binding");
+      }
+    }
+    else if(std::get_if<CmdBind::Clear>(&(cmd->sub_cmd)))
+    {
+      Pop(ns_cmd::ns_bind::clear(fim.path.bin.self), "E::Failed to clear bindings");
     }
     else if(auto cmd_del = std::get_if<CmdBind::Del>(&(cmd->sub_cmd)))
     {
@@ -379,6 +383,15 @@ using namespace ns_parser::ns_interface;
     else if(std::get_if<CmdBind::List>(&(cmd->sub_cmd)))
     {
       Pop(ns_cmd::ns_bind::list(fim.path.bin.self), "E::Failed to list bindings");
+    }
+    else if(auto cmd_set = std::get_if<CmdBind::Set>(&(cmd->sub_cmd)))
+    {
+      Pop(ns_cmd::ns_bind::clear(fim.path.bin.self), "E::Failed to clear bindings");
+      for(auto const& b : cmd_set->bindings)
+      {
+        Pop(ns_cmd::ns_bind::add(fim.path.bin.self, b.type, b.path_src, b.path_dst)
+          , "E::Failed to add binding");
+      }
     }
     else
     {
@@ -537,7 +550,12 @@ using namespace ns_parser::ns_interface;
   }
   else if ( auto cmd = std::get_if<ns_parser::CmdOverlay>(&variant_cmd) )
   {
-    if(auto cmd_set = std::get_if<CmdOverlay::Set>(&(cmd->sub_cmd)))
+    if(std::get_if<CmdOverlay::Clear>(&(cmd->sub_cmd)))
+    {
+      Pop(ns_reserved::ns_overlay::write(fim.path.bin.self, ns_reserved::ns_overlay::OverlayType::BUILTIN)
+        , "E::Failed to clear overlay type");
+    }
+    else if(auto cmd_set = std::get_if<CmdOverlay::Set>(&(cmd->sub_cmd)))
     {
       Pop(ns_reserved::ns_overlay::write(fim.path.bin.self, cmd_set->overlay), "E::Failed to set overlay type");
     }

@@ -127,7 +127,7 @@ inline Value<void> db_write(fs::path const& path_file_binary, ns_db::ns_bind::Bi
 
 /**
  * @brief List bindings from the given bindings database
- * 
+ *
  * @param path_file_binary Path to the flatimage binary
  */
 [[nodiscard]] inline Value<void> list(fs::path const& path_file_binary)
@@ -138,6 +138,19 @@ inline Value<void> db_write(fs::path const& path_file_binary, ns_db::ns_bind::Bi
   {
     std::println("{}", Pop(Pop(ns_db::ns_bind::serialize(binds)).dump()));
   }
+  return {};
+}
+
+/**
+ * @brief Removes all bindings from the database
+ *
+ * @param path_file_binary Path to the flatimage binary
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> clear(fs::path const& path_file_binary)
+{
+  ns_db::ns_bind::Binds binds;
+  Pop(db_write(path_file_binary, binds));
   return {};
 }
 

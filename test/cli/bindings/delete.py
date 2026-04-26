@@ -26,7 +26,7 @@ class TestFimBindDel(BindTestBase):
     """Test deleting file bindings"""
     # Add binding and read file contents
     test_file: Path = self.create_tmp("output")
-    out, err, code = run_cmd(self.file_image, "fim-bind", "add", "ro", test_file, "/host/test_file")
+    out, err, code = run_cmd(self.file_image, "fim-bind", "add", f"{test_file}:/host/test_file:ro")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     self.assertIn("Binding index is '0'", out)

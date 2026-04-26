@@ -23,8 +23,8 @@ class TestFimBindList(BindTestBase):
     """Test listing all file bindings"""
     test_file_1: Path = self.create_tmp("output1")
     test_file_2: Path = self.create_tmp("output2")
-    run_cmd(self.file_image, "fim-bind", "add", "ro", test_file_1, "/host/files/file_1")
-    run_cmd(self.file_image, "fim-bind", "add", "ro", test_file_2, "/host/files/file_2")
+    run_cmd(self.file_image, "fim-bind", "add", f"{test_file_1}:/host/files/file_1:ro")
+    run_cmd(self.file_image, "fim-bind", "add", f"{test_file_2}:/host/files/file_2:ro")
     out, err, code = run_cmd(self.file_image, "fim-bind", "list")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

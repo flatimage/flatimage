@@ -223,14 +223,21 @@ struct CmdLayer
   std::variant<Add,Commit,Create,List> sub_cmd;
 };
 
-ENUM(CmdBindOp,ADD,DEL,LIST);
+ENUM(CmdBindOp,ADD,CLEAR,DEL,LIST,SET);
 struct CmdBind
 {
-  struct Add
+  struct Binding
   {
     ns_db::ns_bind::Type type;
     fs::path path_src;
-    fs::path path_dst; 
+    fs::path path_dst;
+  };
+  struct Add
+  {
+    std::vector<Binding> bindings;
+  };
+  struct Clear
+  {
   };
   struct Del
   {
@@ -239,7 +246,11 @@ struct CmdBind
   struct List
   {
   };
-  std::variant<Add,Del,List> sub_cmd;
+  struct Set
+  {
+    std::vector<Binding> bindings;
+  };
+  std::variant<Add,Clear,Del,List,Set> sub_cmd;
 };
 
 ENUM(CmdNotifySwitch,ON,OFF);
@@ -268,9 +279,12 @@ struct CmdInstance
   std::variant<Exec,List> sub_cmd;
 };
 
-ENUM(CmdOverlayOp,SET,SHOW);
+ENUM(CmdOverlayOp,CLEAR,SET,SHOW);
 struct CmdOverlay
 {
+  struct Clear
+  {
+  };
   struct Set
   {
     ns_reserved::ns_overlay::OverlayType overlay;
@@ -278,7 +292,7 @@ struct CmdOverlay
   struct Show
   {
   };
-  std::variant<Set,Show> sub_cmd;
+  std::variant<Clear,Set,Show> sub_cmd;
 };
 
 ENUM(CmdUnshareOp,ADD,CLEAR,DEL,LIST,SET);

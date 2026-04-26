@@ -13,6 +13,8 @@ import pytest
 from cli.bindings.add import TestFimBindAdd
 from cli.bindings.list import TestFimBindList
 from cli.bindings.delete import TestFimBindDel
+from cli.bindings.clear import TestFimBindClear
+from cli.bindings.set import TestFimBindSet
 
 # Boot tests
 from cli.boot.set import TestFimBootSet
@@ -55,6 +57,7 @@ from cli.layer.list import TestFimLayerList
 # Overlay tests
 from cli.overlay.set import TestFimOverlaySet
 from cli.overlay.show import TestFimOverlayShow
+from cli.overlay.clear import TestFimOverlayClear
 
 # Permissions tests
 from cli.permissions.add import TestFimPermsAdd
@@ -119,6 +122,8 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBindAdd))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBindList))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBindDel))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBindClear))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBindSet))
   # Boot tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootSet))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootShow))
@@ -153,6 +158,7 @@ def suite():
   # Overlay tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOverlaySet))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOverlayShow))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOverlayClear))
   # Permissions tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimPermsAdd))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimPermsDel))
