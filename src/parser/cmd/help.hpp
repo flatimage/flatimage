@@ -286,29 +286,23 @@ inline std::string instance_usage()
 inline std::string layer_usage()
 {
   return HelpEntry{"fim-layer"}
-    .with_description("Manage the layers of the current FlatImage")
-    .with_usage("fim-layer <create> <in-dir> <out-file>")
+    .with_description("Manage the layer stack and save the live overlay")
+    .with_usage("fim-layer overlay save [--from=<dir>] [--to=<dst>]")
     .with_args({
-      { "create", "Creates a novel layer from <in-dir> and save in <out-file>" },
-      { "in-dir", "Input directory to create a novel layer from"},
-      { "out-file" , "Output file name of the layer file"},
+      { "overlay", "Operates on the live runtime overlay" },
+      { "save", "Save the overlay (or any directory) to a destination" },
+      { "--from", "Source directory; defaults to the live overlay" },
+      { "--to", "Destination; defaults to the FlatImage binary." },
     })
-    .with_usage("fim-layer <add> <in-file>")
+    .with_example("fim-layer overlay save")
+    .with_example("fim-layer overlay save --to=\"$FIM_DIR_LAYERS\"")
+    .with_example("fim-layer overlay save --to=./out.layer")
+    .with_example("fim-layer overlay save --from=./mydir --to=./out.layer")
+    .with_usage("fim-layer stack <add|list>")
     .with_args({
-      { "add", "Includes the novel layer <in-file> in the image in the top of the layer stack" },
-      { "in-file", "Path to the layer file to include in the FlatImage"},
-    })
-    .with_usage("fim-layer <commit> <binary|layer|file> [path]")
-    .with_args({
-      { "commit", "Compresses current changes into a layer" },
-      { "binary", "Appends the layer to the FlatImage binary" },
-      { "layer", "Saves the layer to $FIM_DIR_DATA/layers with auto-increment naming" },
-      { "file", "Saves the layer to the specified file path" },
-      { "path", "File path (required when using 'file' mode)" },
-    })
-    .with_usage("fim-layer <list>")
-    .with_args({
-      { "list", "Lists all embedded and external layers in the format index:offset:size:path" },
+      { "stack", "Operates on the committed layer stack" },
+      { "add", "Append an existing layer file to the stack" },
+      { "list", "Print embedded and external layers (index:offset:size:path)" },
     })
     .get();
 }

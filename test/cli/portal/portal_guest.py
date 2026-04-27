@@ -13,7 +13,7 @@ class TestFimPortalGuest(PortalTestBase):
     super().setUp()
     init_debian(self.file_image)
     # Commit so unionfs is used — builtin overlay blocks concurrent instances
-    run_cmd(self.file_image, "fim-layer", "commit", "binary")
+    run_cmd(self.file_image, "fim-layer", "overlay", "save")
     os.environ["FIM_OVERLAY"] = "unionfs"
     # Spawn a background instance for the guest portal to target
     self.proc = spawn_cmd(self.file_image, "fim-exec", "sleep", "30")

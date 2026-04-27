@@ -11,7 +11,7 @@ class TestFimOverlaySet(OverlayTestBase):
     super().setUp()
     init_debian(self.file_image)
     # Commit so there's a layer and the overlay actually mounts
-    run_cmd(self.file_image, "fim-layer", "commit", "binary")
+    run_cmd(self.file_image, "fim-layer", "overlay", "save")
   """Test suite for fim-overlay set command"""
 
   def test_set_show(self):

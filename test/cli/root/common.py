@@ -39,15 +39,15 @@ class RootTestBase(TestBase):
 
   def commit_binary(self):
     """Commit current overlay to binary"""
-    return run_cmd(self.file_image, "fim-layer", "commit", "binary")
+    return run_cmd(self.file_image, "fim-layer", "overlay", "save")
 
   def commit_layer(self):
     """Commit current overlay to layer directory"""
-    return run_cmd(self.file_image, "fim-layer", "commit", "layer")
+    return run_cmd(self.file_image, "fim-layer", "overlay", "save", f"--to={self.dir_image}/layers")
 
   def commit_file(self, path):
     """Commit current overlay to a specific file"""
-    return run_cmd(self.file_image, "fim-layer", "commit", "file", str(path))
+    return run_cmd(self.file_image, "fim-layer", "overlay", "save", f"--to={path}")
 
   def exec_cmd(self, *args):
     """Execute a command inside the container"""

@@ -40,7 +40,7 @@ class TestFimDirData(unittest.TestCase):
     os.environ["FIM_COMPRESSION_LEVEL"] = "0"
     # Initialize a root and commit so any FIM_DIR_DATA directory works
     init_debian(self.file_image)
-    run_cmd(self.file_image, "fim-layer", "commit", "binary")
+    run_cmd(self.file_image, "fim-layer", "overlay", "save")
 
   def tearDown(self):
     # Remove image file

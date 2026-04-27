@@ -208,37 +208,32 @@ struct CmdRecipe
   std::variant<Fetch,Info,Install> sub_cmd;
 };
 
-ENUM(CmdLayerOp,ADD,COMMIT,CREATE,LIST);
-ENUM(CmdLayerCommitOp,BINARY,LAYER,FILE);
+ENUM(CmdLayerOp,OVERLAY,STACK);
+ENUM(CmdLayerOverlayOp,SAVE);
+ENUM(CmdLayerStackOp,ADD,LIST);
 struct CmdLayer
 {
-  struct Add
+  struct Overlay
   {
-    fs::path path_file_src;
+    struct Save
+    {
+      std::optional<fs::path> path_from;
+      std::optional<fs::path> path_to;
+    };
+    std::variant<Save> sub_cmd;
   };
-  struct Commit
+  struct Stack
   {
-    struct Binary
+    struct Add
+    {
+      fs::path path_file_src;
+    };
+    struct List
     {
     };
-    struct Layer
-    {
-    };
-    struct File
-    {
-      fs::path path_file_dst;
-    };
-    std::variant<Binary,Layer,File> sub_cmd;
+    std::variant<Add,List> sub_cmd;
   };
-  struct Create
-  {
-    fs::path path_dir_src;
-    fs::path path_file_target;
-  };
-  struct List
-  {
-  };
-  std::variant<Add,Commit,Create,List> sub_cmd;
+  std::variant<Overlay,Stack> sub_cmd;
 };
 
 ENUM(CmdBindOp,ADD,CLEAR,DEL,LIST,SET);

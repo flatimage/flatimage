@@ -45,7 +45,7 @@ class TestFimLayers(unittest.TestCase):
     os.environ["FIM_COMPRESSION_LEVEL"] = "0"
     # Initialize a root and commit so any FIM_DIR_DATA directory works
     init_debian(self.file_image)
-    run_cmd(self.file_image, "fim-layer", "commit", "binary")
+    run_cmd(self.file_image, "fim-layer", "overlay", "save")
 
   def tearDown(self):
     # Remove image file
@@ -82,7 +82,7 @@ class TestFimLayers(unittest.TestCase):
     # Commit to layer file
     out, err, code = run_cmd(
       self.file_image,
-      "fim-layer", "commit", "file", str(layer_path),
+      "fim-layer", "overlay", "save", f"--to={layer_path}",
       env=env
     )
     self.assertEqual(code, 0, f"Failed to commit layer: {err}")

@@ -55,9 +55,9 @@ from cli.instance.exec import TestFimInstanceExec
 from cli.instance.list import TestFimInstanceList
 
 # Layer tests
-from cli.layer.commit import TestFimLayerCommit
-from cli.layer.create import TestFimLayerCreate
-from cli.layer.list import TestFimLayerList
+from cli.layer.overlay_save import TestFimLayerOverlaySave
+from cli.layer.stack_add import TestFimLayerStackAdd
+from cli.layer.stack_list import TestFimLayerStackList
 
 # Overlay tests
 from cli.overlay.set import TestFimOverlaySet
@@ -162,9 +162,9 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimInstanceExec))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimInstanceList))
   # Layer tests
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerCommit))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerCreate))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerList))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerOverlaySave))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerStackAdd))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerStackList))
   # Overlay tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOverlaySet))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOverlayShow))

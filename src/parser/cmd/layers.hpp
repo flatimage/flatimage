@@ -19,6 +19,7 @@
 #include "../../lib/env.hpp"
 #include "../../std/expected.hpp"
 #include "../../filesystems/layers.hpp"
+#include "../../config.hpp"
 
 namespace
 {
@@ -31,20 +32,74 @@ namespace fs = std::filesystem;
  * @namespace ns_layers
  * @brief Filesystem layer management command implementation
  *
- * Implements the fim-layer command for creating, listing, and managing DwarFS compressed
- * filesystem layers. Supports layer commit operations to snapshot the current writable overlay
- * into a compressed read-only layer, and layer enumeration to display all available layers.
+ * Implements the fim-layer command. Internal namespaces mirror the CLI hierarchy:
+ *   ns_layers::ns_stack    — operations on the committed layer stack
+ *   ns_layers::ns_overlay  — operations on the live runtime overlay
  */
 namespace ns_layers
 {
 
+namespace ns_stack
+{
+
 /**
- * @brief Creates a layer (filesystem) from a source directory
+ * @brief Append an existing layer file to the binary's stack
  *
- * @param path_dir_src Path to the source directory
- * @param path_file_dst Path to the output filesystem file
- * @param path_file_list Path to a temporary file to store the list of files to compress
- * @param compression_level The compression level to create the filesystem
+ * @param path_file_binary Target FlatImage binary
+ * @param path_file_layer Source layer file to append
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> add(fs::path const& path_file_binary, fs::path const& path_file_layer)
+{
+  // Open binary file for writing
+  std::ofstream file_binary(path_file_binary, std::ios::app | std::ios::binary);
+  Ensure(file_binary.is_open(), "E::Failed to open output file '{}'", path_file_binary);
+  std::ifstream file_layer(path_file_layer, std::ios::in | std::ios::binary);
+  Ensure(file_layer.is_open(), "E::Failed to open input file '{}'", path_file_layer);
+  // Get byte size
+  uint64_t file_size = Try(fs::file_size(path_file_layer));
+  // Write byte size
+  file_binary.write(reinterpret_cast<char*>(&file_size), sizeof(file_size));
+  char buff[8192];
+  while( file_layer.read(buff, sizeof(buff)) or file_layer.gcount() > 0 )
+  {
+    file_binary.write(buff, file_layer.gcount());
+    Ensure(file_binary, "E::Error writing data to file");
+  }
+  logger("I::Included novel layer from file '{}'", path_file_layer);
+  return {};
+}
+
+/**
+ * @brief Prints the current layer stack as index:offset:size:path, one line per layer
+ */
+inline void list(ns_filesystems::ns_layers::Layers const& layers)
+{
+  for(uint64_t index = 0; auto const& layer : layers.get_layers())
+  {
+    std::cout << std::format("{}:{}:{}:{}\n", index, layer.offset, layer.size, layer.path.string());
+    ++index;
+  }
+}
+
+} // namespace ns_stack
+
+
+namespace ns_overlay
+{
+
+namespace
+{
+
+enum class CommitMode { BINARY, LAYER, FILE };
+
+/**
+ * @brief Compresses a directory into a DwarFS layer file via mkdwarfs
+ *
+ * @param path_dir_src Source directory
+ * @param path_file_dst Destination layer file
+ * @param path_file_list Temp file used to materialize the input list
+ * @param compression_level Compression level (clamped 0-9)
  * @return Value<void> Nothing on success, or the respective error
  */
 [[nodiscard]] inline Value<void> create(fs::path const& path_dir_src
@@ -118,38 +173,7 @@ namespace ns_layers
 }
 
 /**
- * @brief Includes a filesystem in the target FlatImage
- *
- * @param path_file_binary Path to the target FlatImage in which to include the filesystem
- * @param path_file_layer Path to the filesystem to include in the FlatImage
- * @return Value<void> Nothing on success, or the respective error
- */
-[[nodiscard]] inline Value<void> add(fs::path const& path_file_binary, fs::path const& path_file_layer)
-{
-  // Open binary file for writing
-  std::ofstream file_binary(path_file_binary, std::ios::app | std::ios::binary);
-  Ensure(file_binary.is_open(), "E::Failed to open output file '{}'", path_file_binary);
-  std::ifstream file_layer(path_file_layer, std::ios::in | std::ios::binary);
-  Ensure(file_layer.is_open(), "E::Failed to open input file '{}'", path_file_layer);
-  // Get byte size
-  uint64_t file_size = Try(fs::file_size(path_file_layer));
-  // Write byte size
-  file_binary.write(reinterpret_cast<char*>(&file_size), sizeof(file_size));
-  char buff[8192];
-  while( file_layer.read(buff, sizeof(buff)) or file_layer.gcount() > 0 )
-  {
-    file_binary.write(buff, file_layer.gcount());
-    Ensure(file_binary, "E::Error writing data to file");
-  }
-  logger("I::Included novel layer from file '{}'", path_file_layer);
-  return {};
-}
-
-/**
- * @brief Finds the next available layer number in the layers directory
- *
- * @param path_dir_layers Path to the layers directory
- * @return uint64_t Next available layer number (0-indexed)
+ * @brief Finds the next available layer-NNN.layer number in the managed layers directory
  */
 [[nodiscard]] inline Value<uint64_t> find_next_layer_number(fs::path const& path_dir_layers)
 {
@@ -174,16 +198,14 @@ namespace ns_layers
 }
 
 /**
- * @brief Handles layer placement based on commit mode
+ * @brief Routes a freshly-produced layer file to a destination based on commit mode
  *
- * @param path_file_binary Path to the FlatImage binary
- * @param path_file_layer_tmp Temporary layer file path
- * @param mode Commit mode (binary, layer, or file)
- * @param path_dst Destination path (required for layer/file modes)
+ * @param path_file_binary Target FlatImage binary (used by BINARY mode)
+ * @param path_file_layer_tmp Source layer file (will be consumed)
+ * @param mode Destination mode
+ * @param path_dst Destination dir (LAYER) or file path (FILE); ignored for BINARY
  * @return Value<void> Nothing on success, or the respective error
  */
-enum class CommitMode { BINARY, LAYER, FILE };
-
 [[nodiscard]] inline Value<void> commit_mode(
     fs::path const& path_file_binary
   , fs::path const& path_file_layer_tmp
@@ -195,7 +217,7 @@ enum class CommitMode { BINARY, LAYER, FILE };
     case CommitMode::BINARY:
     {
       // Include filesystem in the image
-      Pop(add(path_file_binary, path_file_layer_tmp));
+      Pop(ns_stack::add(path_file_binary, path_file_layer_tmp));
       // Remove layer file
       Ensure(Catch(fs::remove(path_file_layer_tmp)).value_or(false)
         , "E::Could not erase layer file '{}'", path_file_layer_tmp.string()
@@ -236,39 +258,20 @@ enum class CommitMode { BINARY, LAYER, FILE };
 }
 
 /**
- * @brief Commit changes into a novel layer (binary/layer/file modes)
+ * @brief After a live-overlay commit, prune the source files referenced in the input list
  *
- * @param path_file_binary Path to the FlatImage binary
- * @param path_dir_src Source directory with overlay changes
- * @param path_file_layer_tmp Temporary layer file path
- * @param path_file_list_tmp Temporary file list path
- * @param layer_compression_level Compression level for the layer
- * @param mode Commit mode (binary, layer, or file)
- * @param path_dst Destination path (only for file mode)
- * @return Value<void> Nothing on success, or the respective error
+ * Reads the file list (each line a path relative to the overlay root), removes each file,
+ * and removes the parent directory if it becomes empty. Best-effort: logs warnings on failure.
  */
-[[nodiscard]] inline Value<void> commit(
-    fs::path const& path_file_binary
-  , fs::path const& path_dir_src
-  , fs::path const& path_file_layer_tmp
-  , fs::path const& path_file_list_tmp
-  , uint32_t layer_compression_level
-  , CommitMode mode
-  , std::optional<fs::path> const& path_dst = std::nullopt)
+inline void prune_overlay_source(fs::path const& path_dir_src, fs::path const& path_file_list)
 {
-  // Create filesystem based on the contents of src
-  Pop(ns_layers::create(path_dir_src
-    , path_file_layer_tmp
-    , path_file_list_tmp
-    , layer_compression_level
-  ));
-  // Handle the layer based on the commit mode
-  Pop(commit_mode(path_file_binary, path_file_layer_tmp, mode, path_dst));
-  // Remove files from the compression list
-  std::ifstream file_list(path_file_list_tmp);
-  Ensure(file_list.is_open(), "E::Could not open file list for erasing files...");
+  std::ifstream file_list(path_file_list);
+  if (not file_list.is_open())
+  {
+    logger("W::Could not open file list for erasing files...");
+    return;
+  }
   std::string line;
-  // getline doesn't throw by default, no need to wrap
   while(std::getline(file_list, line))
   {
     fs::path path_file_target = path_dir_src / line;
@@ -288,22 +291,73 @@ enum class CommitMode { BINARY, LAYER, FILE };
     }
   }
   logger("I::Finished erasing files");
+}
+
+} // anonymous namespace
+
+/**
+ * @brief Save a layer artifact from a source to a destination
+ *
+ * Source defaults to the live overlay (`fuse.path_dir_upper`). Destination defaults to the
+ * FlatImage binary (appends to the in-binary stack). When `path_to` resolves to an existing
+ * directory, an auto-numbered `layer-NNN.layer` is written inside it. When `path_to` is a
+ * file path (existing file or non-existent), the layer is written there literally.
+ *
+ * When `path_from` is unset (the live-overlay case), the source files referenced by the
+ * compressed layer are pruned from the overlay after a successful save.
+ *
+ * @param fim FlatImage configuration
+ * @param fuse Filesystem controller config (provides path_dir_upper, compression_level)
+ * @param path_from Optional explicit source directory (nullopt → live overlay)
+ * @param path_to Optional explicit destination (nullopt → binary)
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> save(
+    ns_config::FlatImage const& fim
+  , ns_filesystems::ns_controller::Config const& fuse
+  , std::optional<fs::path> const& path_from
+  , std::optional<fs::path> const& path_to)
+{
+  // Resolve source
+  fs::path path_dir_src = path_from.value_or(fuse.path_dir_upper);
+  bool is_live_overlay = not path_from.has_value();
+
+  // Resolve destination mode
+  CommitMode mode;
+  std::optional<fs::path> path_dst;
+  if (not path_to.has_value())
+  {
+    mode = CommitMode::BINARY;
+  }
+  else if (Catch(fs::is_directory(*path_to)).value_or(false))
+  {
+    mode = CommitMode::LAYER;
+    path_dst = *path_to;
+  }
+  else
+  {
+    mode = CommitMode::FILE;
+    path_dst = *path_to;
+  }
+
+  // Compress source into a temp layer file
+  fs::path path_file_layer_tmp = fim.path.dir.host_data_tmp / "layer.tmp";
+  fs::path path_file_list_tmp = fim.path.dir.host_data_tmp / "compression.list";
+  Pop(create(path_dir_src, path_file_layer_tmp, path_file_list_tmp, fuse.compression_level));
+
+  // Route to destination
+  Pop(commit_mode(fim.path.bin.self, path_file_layer_tmp, mode, path_dst));
+
+  // For the live-overlay case, prune the source files now that they're committed
+  if (is_live_overlay)
+  {
+    prune_overlay_source(path_dir_src, path_file_list_tmp);
+  }
+
   return {};
 }
 
-/**
- * @brief Lists all layers in the format index:offset:size:path
- *
- * @param layers The Layers object containing all filesystem layers
- */
-inline void list(ns_filesystems::ns_layers::Layers const& layers)
-{
-  for(uint64_t index = 0; auto const& layer : layers.get_layers())
-  {
-    std::cout << std::format("{}:{}:{}:{}\n", index, layer.offset, layer.size, layer.path.string());
-    ++index;
-  }
-}
+} // namespace ns_overlay
 
 } // namespace ns_layers
 

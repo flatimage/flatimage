@@ -558,76 +558,79 @@ class VecArgs
     // Manage layers
     case FimCommand::LAYER:
     {
-      // Create cmd
       CmdLayer cmd;
-      // Get op
-      CmdLayerOp op = Pop(
-        CmdLayerOp::from_string(Pop(args.pop_front<"C::Missing op for 'fim-layer' (create,add,commit,list)">())), "C::Invalid layer operation"
-      );
-      // Process command
+      // First sub-token: sub-resource (overlay | stack)
+      CmdLayerOp op = Pop(CmdLayerOp::from_string(
+        Pop(args.pop_front<"C::Missing sub-resource for 'fim-layer' (overlay,stack)">())
+      ), "C::Invalid fim-layer sub-resource");
+
       switch(op)
       {
-        case CmdLayerOp::ADD:
+        case CmdLayerOp::OVERLAY:
         {
-          constexpr ns_string::static_string error_msg = "C::add requires exactly one argument (/path/to/file.layer)";
-          cmd.sub_cmd = CmdLayer::Add
+          CmdLayer::Overlay overlay;
+          CmdLayerOverlayOp verb = Pop(CmdLayerOverlayOp::from_string(
+            Pop(args.pop_front<"C::Missing verb for 'fim-layer overlay' (save)">())
+          ), "C::Invalid fim-layer overlay verb");
+
+          switch(verb)
           {
-            .path_file_src = (Pop(args.pop_front<error_msg>()))
-          };
-          Ensure(args.empty(),"C::{}", error_msg);
-        }
-        break;
-        case CmdLayerOp::CREATE:
-        {
-          constexpr ns_string::static_string error_msg = "C::create requires exactly two arguments (/path/to/dir /path/to/file.layer)";
-          cmd.sub_cmd = CmdLayer::Create
-          {
-            .path_dir_src = Pop(args.pop_front<error_msg>()),
-            .path_file_target = Pop(args.pop_front<error_msg>())
-          };
-          Ensure(args.empty(),"C::{}", error_msg);
-        }
-        break;
-        case CmdLayerOp::COMMIT:
-        {
-          CmdLayerCommitOp commit_op = Pop(
-              CmdLayerCommitOp::from_string(Pop(args.pop_front<"C::Missing op for 'commit' (binary,layer,file)">()))
-            , "C::Invalid commit operation"
-          );
-          CmdLayer::Commit cmd_commit;
-          switch(commit_op)
-          {
-            case CmdLayerCommitOp::BINARY:
+            case CmdLayerOverlayOp::SAVE:
             {
-              cmd_commit.sub_cmd = CmdLayer::Commit::Binary{};
+              auto flags = Pop(ns_flags::Flags::parse(args.data(), {
+                { .name = "--from", .type = ns_flags::FlagType::STRING },
+                { .name = "--to",   .type = ns_flags::FlagType::STRING },
+              }), "C::Failed to parse flags for 'fim-layer overlay save'");
+              auto positionals = flags.get_positionals();
+              Ensure(positionals.empty(),
+                "C::Trailing positional arguments for 'fim-layer overlay save': {}", positionals);
+              CmdLayer::Overlay::Save save;
+              if (flags.has("--from"))
+              {
+                save.path_from = fs::path{Pop(flags.get_string("--from"))};
+              }
+              if (flags.has("--to"))
+              {
+                save.path_to = fs::path{Pop(flags.get_string("--to"))};
+              }
+              args.clear();
+              overlay.sub_cmd = save;
             }
             break;
-            case CmdLayerCommitOp::LAYER:
+            case CmdLayerOverlayOp::NONE: return Error("C::Invalid fim-layer overlay verb");
+          }
+          cmd.sub_cmd = overlay;
+        }
+        break;
+        case CmdLayerOp::STACK:
+        {
+          CmdLayer::Stack stack;
+          CmdLayerStackOp verb = Pop(CmdLayerStackOp::from_string(
+            Pop(args.pop_front<"C::Missing verb for 'fim-layer stack' (add,list)">())
+          ), "C::Invalid fim-layer stack verb");
+
+          switch(verb)
+          {
+            case CmdLayerStackOp::ADD:
             {
-              cmd_commit.sub_cmd = CmdLayer::Commit::Layer{};
-            }
-            break;
-            case CmdLayerCommitOp::FILE:
-            {
-              cmd_commit.sub_cmd = CmdLayer::Commit::File{
-                .path_file_dst = Pop(args.pop_front<"C::Missing path for 'file' operation">())
+              stack.sub_cmd = CmdLayer::Stack::Add{
+                .path_file_src = Pop(args.pop_front<"C::Missing path for 'stack add' (/path/to/file.layer)">())
               };
             }
             break;
-            case CmdLayerCommitOp::NONE: return Error("C::Invalid commit operation");
+            case CmdLayerStackOp::LIST:
+            {
+              stack.sub_cmd = CmdLayer::Stack::List{};
+            }
+            break;
+            case CmdLayerStackOp::NONE: return Error("C::Invalid fim-layer stack verb");
           }
-          Ensure(args.empty(),"C::Trailing arguments for fim-layer commit: {}", args.data());
-          cmd.sub_cmd = cmd_commit;
+          cmd.sub_cmd = stack;
         }
         break;
-        case CmdLayerOp::LIST:
-        {
-          cmd.sub_cmd = CmdLayer::List{};
-          Ensure(args.empty(),"C::Trailing arguments for fim-layer list: {}", args.data());
-        }
-        break;
-        case CmdLayerOp::NONE: return Error("C::Invalid layer operation");
+        case CmdLayerOp::NONE: return Error("C::Invalid fim-layer sub-resource");
       }
+      Ensure(args.empty(), "C::Trailing arguments for fim-layer: {}", args.data());
       return CmdType(cmd);
     }
 

@@ -25,7 +25,7 @@ class TestFuseFailure(unittest.TestCase):
     subprocess.run([file_image_tmp, "fim-root", "builder",
                     "--from", "debian:bookworm", "install", "bash"],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-    subprocess.run([file_image_tmp, "fim-layer", "commit", "binary"],
+    subprocess.run([file_image_tmp, "fim-layer", "overlay", "save"],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     # Create Docker container (no FUSE device available)
     image_name = file_image_tmp.name

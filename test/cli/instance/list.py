@@ -14,7 +14,7 @@ class TestFimInstanceList(InstanceTestBase):
     super().setUp()
     init_debian(self.file_image)
     # Commit so unionfs is used — builtin overlay blocks concurrent instances
-    run_cmd(self.file_image, "fim-layer", "commit", "binary")
+    run_cmd(self.file_image, "fim-layer", "overlay", "save")
 
   def test_instances_list(self):
     """Test listing active instances"""

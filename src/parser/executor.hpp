@@ -355,62 +355,38 @@ using namespace ns_parser::ns_interface;
       return Error("C::Invalid desktop sub-command");
     }
   }
-  // Manager layers
+  // Manage layers
   else if ( auto cmd = std::get_if<ns_parser::CmdLayer>(&variant_cmd) )
   {
-    if(auto cmd_add = std::get_if<CmdLayer::Add>(&(cmd->sub_cmd)))
+    if (auto cmd_overlay = std::get_if<CmdLayer::Overlay>(&(cmd->sub_cmd)))
     {
-      Pop(ns_layers::add(fim.path.bin.self, cmd_add->path_file_src), "E::Failed to add layer");
-    }
-    else if(auto cmd_commit = std::get_if<CmdLayer::Commit>(&(cmd->sub_cmd)))
-    {
-      // Determine commit mode and optional file path
-      ns_layers::CommitMode mode;
-      std::optional<fs::path> path_file_dst;
-      if(std::get_if<CmdLayer::Commit::Binary>(&(cmd_commit->sub_cmd)))
+      if (auto cmd_save = std::get_if<CmdLayer::Overlay::Save>(&(cmd_overlay->sub_cmd)))
       {
-        mode = ns_layers::CommitMode::BINARY;
-      }
-      else if(std::get_if<CmdLayer::Commit::Layer>(&(cmd_commit->sub_cmd)))
-      {
-        mode = ns_layers::CommitMode::LAYER;
-        path_file_dst = fim.path.dir.host_data_layers;
-      }
-      else if(auto cmd_file = std::get_if<CmdLayer::Commit::File>(&(cmd_commit->sub_cmd)))
-      {
-        mode = ns_layers::CommitMode::FILE;
-        path_file_dst = cmd_file->path_file_dst;
+        Pop(ns_layers::ns_overlay::save(fim, fuse, cmd_save->path_from, cmd_save->path_to), "E::Failed to save overlay");
       }
       else
       {
-        return Error("E::Invalid commit sub-command");
+        return Error("C::Invalid overlay sub-command");
       }
-      // Call commit with the mode
-      Pop(ns_layers::commit(fim.path.bin.self
-        , fuse.path_dir_upper
-        , fim.path.dir.host_data_tmp / "layer.tmp"
-        , fim.path.dir.host_data_tmp / "compression.list"
-        , fuse.compression_level
-        , mode
-        , path_file_dst
-      ), "E::Failed to commit layer");
     }
-    else if(auto cmd_create = std::get_if<CmdLayer::Create>(&(cmd->sub_cmd)))
+    else if (auto cmd_stack = std::get_if<CmdLayer::Stack>(&(cmd->sub_cmd)))
     {
-      Pop(ns_layers::create(cmd_create->path_dir_src
-        , cmd_create->path_file_target
-        , fim.path.dir.host_data_tmp / "compression.list"
-        , fuse.compression_level
-      ), "E::Failed to create layer");
-      logger("I::Filesystem created without errors");
-    }
-    else if(std::get_if<CmdLayer::List>(&(cmd->sub_cmd)))
-    {
-      ns_layers::list(fuse.layers);
+      if (auto cmd_add = std::get_if<CmdLayer::Stack::Add>(&(cmd_stack->sub_cmd)))
+      {
+        Pop(ns_layers::ns_stack::add(fim.path.bin.self, cmd_add->path_file_src), "E::Failed to add layer");
+      }
+      else if (std::get_if<CmdLayer::Stack::List>(&(cmd_stack->sub_cmd)))
+      {
+        ns_layers::ns_stack::list(fuse.layers);
+      }
+      else
+      {
+        return Error("C::Invalid stack sub-command");
+      }
     }
     else
     {
-      return Error("C::Invalid layer operation");
+      return Error("C::Invalid fim-layer sub-resource");
     }
   }
   // Bind a device or file to the flatimage

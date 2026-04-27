@@ -62,7 +62,7 @@ class TestFimRootSystemList(RootTestBase):
     out, err, code = self.commit_file(layer_file)
     self.assertEqual(code, 0)
     # Add the layer file to the binary
-    out, err, code = run_cmd(self.file_image, "fim-layer", "add", str(layer_file))
+    out, err, code = run_cmd(self.file_image, "fim-layer", "stack", "add", str(layer_file))
     self.assertEqual(code, 0)
     self.wipe_upper()
     out, err, code = self.list_roots()
