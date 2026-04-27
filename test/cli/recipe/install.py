@@ -161,7 +161,7 @@ class TestFimRecipeInstall(RecipeTestBase):
     out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "test-desktop")
     self.assertIn("Found desktop integration in recipe 'test-desktop'", out)
     self.assertIn("Setting up desktop integration from recipe", out)
-    self.assertIn("Desktop integration setup successful", out)
+    self.assertIn("Desktop manifest applied successfully", out)
     self.assertNotIn("E::", err)
     self.assertEqual(code, 0)
     # Verify package was installed
@@ -251,7 +251,7 @@ class TestFimRecipeInstall(RecipeTestBase):
     out, _, code = run_cmd(self.file_image, "fim-recipe", "install", "url-icon-png")
     self.assertIn("Found desktop integration in recipe 'url-icon-png'", out)
     self.assertIn("Setting up desktop integration from recipe", out)
-    self.assertIn("Desktop integration setup successful", out)
+    self.assertIn("Desktop manifest applied successfully", out)
     self.assertEqual(code, 0)
     # Verify package was installed
     _, _, code = run_cmd(self.file_image, "fim-exec", "which", "htop")
@@ -273,7 +273,7 @@ class TestFimRecipeInstall(RecipeTestBase):
     out, _, code = run_cmd(self.file_image, "fim-recipe", "install", "integrations")
     self.assertIn("Found desktop integration in recipe 'integrations'", out)
     self.assertIn("Setting up desktop integration from recipe", out)
-    self.assertIn("Desktop integration setup successful", out)
+    self.assertIn("Desktop manifest applied successfully", out)
     self.assertEqual(code, 0)
     # Verify package was installed
     _, _, code = run_cmd(self.file_image, "fim-exec", "which", "htop")

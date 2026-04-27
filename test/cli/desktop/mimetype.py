@@ -1,7 +1,7 @@
 #!/bin/python3
 
 import unittest
-from cli.test_runner import run_cmd
+from cli.test_runner import run_cmd, run_cmd_raw
 from .common import DesktopTestBase
 
 class TestFimDesktopMimetype(DesktopTestBase):
@@ -38,7 +38,7 @@ class TestFimDesktopMimetype(DesktopTestBase):
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    out, err, code = run_cmd(self.file_image, "fim-desktop", "mimetype", "show")
+    out, err, code = run_cmd_raw(self.file_image, "fim-desktop", "mimetype", "show")
     self.assertEqual(out, content)
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

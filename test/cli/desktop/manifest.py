@@ -2,7 +2,7 @@
 
 import unittest
 import json
-from cli.test_runner import run_cmd
+from cli.test_runner import run_cmd, run_cmd_bytes
 from .common import DesktopTestBase
 
 class TestFimDesktopManifest(DesktopTestBase):
@@ -34,10 +34,10 @@ class TestFimDesktopManifest(DesktopTestBase):
     self.assertEqual(desktop["integrations"], ["ENTRY", "MIMETYPE", "ICON"])
     self.assertEqual(desktop["name"], name)
     self.assertNotIn("icon", desktop)
-    # icon slot has been populated with the file bytes
-    out, err, code = run_cmd(self.file_image, "fim-desktop", "icon", "show")
-    self.assertGreater(len(out), 0)
-    self.assertEqual(err, "")
+    # icon slot has been populated with the file bytes (binary output: raw PNG)
+    out_bytes, err_bytes, code = run_cmd_bytes(self.file_image, "fim-desktop", "icon", "show")
+    self.assertGreater(len(out_bytes), 0)
+    self.assertEqual(err_bytes, b"")
     self.assertEqual(code, 0)
     # entry slot remains empty (override-only, not populated by manifest set)
     out, err, code = run_cmd(self.file_image, "fim-desktop", "entry", "show")

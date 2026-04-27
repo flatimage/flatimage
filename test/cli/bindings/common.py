@@ -18,7 +18,8 @@ class BindTestBase(TestBase):
 
   def tearDown(self):
     super().tearDown()
-    shutil.rmtree(self.binding_dir, ignore_errors=False)
+    if self.binding_dir.exists():
+      shutil.rmtree(self.binding_dir, ignore_errors=False)
 
   def create_tmp(self, name):
     """Create a temporary file for binding tests"""

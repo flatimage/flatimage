@@ -122,11 +122,11 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     name = "MyApp"
     path_dir_xdg = self.setup_xdg_data_home()
     self.make_json_setup(r'''"ENTRY","MIMETYPE","ICON"''', name)
-    os.environ["FIM_DEBUG"] = "1"
     out, err, code = run_cmd(self.file_image, "fim-desktop", "manifest", "set", str(self.file_desktop))
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
+    os.environ["FIM_DEBUG"] = "1"
     # First run integrates mime database
     out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
     self.assertIn("Updating mime database", out)

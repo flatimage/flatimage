@@ -37,6 +37,45 @@ def run_cmd(file_image: str, *args, env: Optional[Dict[str, str]] = None) -> Tup
     return (result.stdout.strip(), result.stderr.strip(), result.returncode)
 
 
+def run_cmd_raw(file_image: str, *args, env: Optional[Dict[str, str]] = None) -> Tuple[str, str, int]:
+    """
+    Execute a command against the FlatImage binary without stripping stdout/stderr.
+
+    Use this when the test needs byte-exact comparison of output (e.g., verifying
+    that a stored file is round-tripped verbatim, including trailing whitespace).
+
+    Returns:
+        Tuple of (stdout, stderr, returncode) — unstripped.
+    """
+    result = subprocess.run(
+        [file_image] + list(args),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env or os.environ.copy()
+    )
+    return (result.stdout, result.stderr, result.returncode)
+
+
+def run_cmd_bytes(file_image: str, *args, env: Optional[Dict[str, str]] = None) -> Tuple[bytes, bytes, int]:
+    """
+    Execute a command against the FlatImage binary capturing raw bytes (no UTF-8 decode).
+
+    Use this for commands that emit binary data (e.g., `fim-desktop icon show`),
+    where forcing text mode would raise UnicodeDecodeError on non-UTF-8 bytes.
+
+    Returns:
+        Tuple of (stdout, stderr, returncode) — raw bytes, unstripped.
+    """
+    result = subprocess.run(
+        [file_image] + list(args),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env or os.environ.copy()
+    )
+    return (result.stdout, result.stderr, result.returncode)
+
+
 def run_cmd_with_stdin(file_image: str, *args, env: Optional[Dict[str, str]] = None) -> Tuple[str, str, int]:
     """
     Execute a command against the FlatImage binary with stdin pipe available.
