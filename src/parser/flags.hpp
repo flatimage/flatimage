@@ -102,21 +102,40 @@ class Flags
           break;
         }
 
+        // Split off an inline value when the token is in --name=value form.
+        std::string name = args[i];
+        std::optional<std::string> inline_value;
+        if(auto pos = name.find('='); pos != std::string::npos)
+        {
+          inline_value = name.substr(pos + 1);
+          name = name.substr(0, pos);
+        }
+
         // Look up flag in specs
-        auto it = spec_map.find(args[i]);
-        Ensure(it != spec_map.end(), "C::Unknown flag '{}'", args[i]);
+        auto it = spec_map.find(name);
+        Ensure(it != spec_map.end(), "C::Unknown flag '{}'", name);
 
         auto const& spec = *(it->second);
 
         if(spec.type == FlagType::BOOLEAN)
         {
+          Ensure(not inline_value.has_value()
+            , "C::Boolean flag '{}' does not accept an inline value", name
+          );
           flags.m_values[spec.name] = "true";
         }
         else if(spec.type == FlagType::STRING)
         {
-          Ensure(i + 1 < args.size(), "C::Flag '{}' requires a value", spec.name);
-          ++i;
-          flags.m_values[spec.name] = args[i];
+          if(inline_value.has_value())
+          {
+            flags.m_values[spec.name] = *inline_value;
+          }
+          else
+          {
+            Ensure(i + 1 < args.size(), "C::Flag '{}' requires a value", spec.name);
+            ++i;
+            flags.m_values[spec.name] = args[i];
+          }
         }
       }
 
