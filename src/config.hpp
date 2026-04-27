@@ -416,11 +416,6 @@ struct Config
       : ns_env::exists("FIM_OVERLAY", "builtin")? ns_reserved::ns_overlay::OverlayType::BUILTIN
       : ns_reserved::ns_overlay::read(path_bin_self)
         .value_or(OverlayType::BUILTIN).get();
-    if(is_casefold and overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
-    {
-      logger("W::casefold cannot be used with builtin overlay, falling back to unionfs");
-      overlay_type = ns_reserved::ns_overlay::OverlayType::UNIONFS;
-    }
 
     // Compression level configuration (clamps from 0 to 9, default is 7)
     uint32_t const compression_level = ({
@@ -572,13 +567,6 @@ struct FlatImage
       : ns_env::exists("FIM_OVERLAY", "overlayfs")? ns_reserved::ns_overlay::OverlayType::OVERLAYFS
       : ns_env::exists("FIM_OVERLAY", "builtin")? ns_reserved::ns_overlay::OverlayType::BUILTIN
       : ns_reserved::ns_overlay::read(path.bin.self).value_or(OverlayType::BUILTIN).get();
-
-    // Check for case folding usage constraints
-    if(flags.is_casefold and overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
-    {
-      logger("W::casefold cannot be used with builtin overlay, falling back to unionfs");
-      overlay_type = ns_reserved::ns_overlay::OverlayType::UNIONFS;
-    }
     return overlay_type;
   }
 }; // struct FlatImage

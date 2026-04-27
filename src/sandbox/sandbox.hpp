@@ -604,6 +604,12 @@ inline void Sandbox::unshare_cgroup() { logger("W::Unshare CGROUP not supported 
   // Wait for data dir
   Pop(ns_filesystems::ns_utils::wait_busy(fim.path.dir.host_data, std::chrono::seconds(60)));
 
+  if(fim.flags.is_casefold and fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
+  {
+    logger("W::casefold cannot be used with builtin overlay, falling back to unionfs");
+    fuse.overlay_type = ns_reserved::ns_overlay::OverlayType::UNIONFS;
+  }
+
   // Mount filesystems
   [[maybe_unused]] auto filesystem_controller =
     Pop(ns_filesystems::ns_controller::Controller::create(fim.logs.filesystems, fuse));

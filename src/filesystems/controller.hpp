@@ -157,17 +157,12 @@ class Controller
   // Put casefold over overlay or upper dir
   if (config.is_casefold)
   {
-    if(config.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
-    {
-      logger("W::casefold cannot be used with builtin overlays");
-    }
-    else
-    {
-      // When no layers, mount CIOPFS on upper dir directly
-      auto const& casefold_source = layers_mounted.empty() ? config.path_dir_upper : config.path_dir_mount;
-      Pop(ctrl.mount_ciopfs(casefold_source, config.path_dir_ciopfs));
-      logger("D::casefold is enabled");
-    }
+    Ensure(config.overlay_type != ns_reserved::ns_overlay::OverlayType::BUILTIN
+      , "E::casefold is incompatible with builtin overlay");
+    // When no layers, mount CIOPFS on upper dir directly
+    auto const& casefold_source = layers_mounted.empty() ? config.path_dir_upper : config.path_dir_mount;
+    Pop(ctrl.mount_ciopfs(casefold_source, config.path_dir_ciopfs));
+    logger("D::casefold is enabled");
   }
   else
   {
