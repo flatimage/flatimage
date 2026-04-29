@@ -14,7 +14,7 @@ runs:
       run: |
         echo "uid=$(id -u)" >> $GITHUB_OUTPUT
         echo "gid=$(id -g)" >> $GITHUB_OUTPUT
-        echo "docker_gid=$(stat -c '%g' /var/run/docker.sock)" >> $GITHUB_OUTPUT
+        echo "docker_gid=$(stat -Lc '%g' /var/run/docker.sock)" >> $GITHUB_OUTPUT
 
     - name: Build UnitTest image
       shell: bash

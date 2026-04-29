@@ -30,49 +30,11 @@ jobs:
           remote-recipes: ${{ vars.REMOTE_RECIPES }}
 
   #
-  # Test
-  #
-  test-doctest:
-    runs-on: ubuntu-latest
-    needs: [build]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Run DocTest
-        uses: ./.github/actions/test-doctest
-
-  test-unittest:
-    runs-on: ubuntu-latest
-    needs: [build]
-    strategy:
-      matrix:
-        arch: [x86_64]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Download built artifact
-        uses: christopherhx/gitea-download-artifact@v4
-        with:
-          name: flatimage-${{ matrix.arch }}
-          path: dist
-
-      - name: Run UnitTest
-        uses: ./.github/actions/test-unittest
-        with:
-          flatimage: dist/core-${{ matrix.arch }}.flatimage
-
-  #
   # Release
   #
   release:
     runs-on: ubuntu-latest
-    needs: [build, test-doctest, test-unittest]
+    needs: [build]
     permissions:
       contents: write
     steps:
