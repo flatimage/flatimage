@@ -516,7 +516,7 @@ class Writer
  * @brief Debug-level logger (lowest priority)
  *
  * Only outputs to console when logger level is set to Level::DEBUG.
- * Always writes to sink file if configured. Uses stdout.
+ * Always writes to sink file if configured. Uses stderr.
  */
 class debug final : public Writer
 {
@@ -528,7 +528,7 @@ class debug final : public Writer
      * @param location Source location (automatically captured if not specified)
      */
     debug(Location location = Location())
-      : Writer(location, Level::DEBUG, "D", std::cout)
+      : Writer(location, Level::DEBUG, "D", std::cerr)
       , m_loc(location)
     {}
 };
@@ -537,7 +537,7 @@ class debug final : public Writer
  * @brief Info-level logger (informational messages)
  *
  * Outputs to console when logger level is INFO or higher.
- * Always writes to sink file if configured. Uses stdout.
+ * Always writes to sink file if configured. Uses stderr.
  */
 class info : public Writer
 {
@@ -549,7 +549,7 @@ class info : public Writer
      * @param location Source location (automatically captured if not specified)
      */
     info(Location location = Location())
-      : Writer(location, Level::INFO, "I", std::cout)
+      : Writer(location, Level::INFO, "I", std::cerr)
       , m_loc(location)
     {}
 };
