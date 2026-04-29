@@ -10,9 +10,11 @@
 
 #include <filesystem>
 #include <algorithm>
+#include <vector>
 
 #include "../../db/db.hpp"
 #include "../../db/bind.hpp"
+#include "../../lib/printer.hpp"
 #include "../../reserved/bind.hpp"
 
 /**
@@ -100,8 +102,6 @@ inline Value<void> db_write(fs::path const& path_file_binary, ns_db::ns_bind::Bi
     .type = bind_type,
   };
   binds.push_back(bind);
-  logger("I::Binding index is '{}'", bind.index);
-  // Write database
   Pop(db_write(path_file_binary, binds));
   return {};
 }
@@ -124,22 +124,30 @@ inline Value<void> db_write(fs::path const& path_file_binary, ns_db::ns_bind::Bi
   Pop(db_write(path_file_binary, binds));
   return {};
 }
-
 /**
- * @brief List bindings from the given bindings database
+ * @brief Lists all bindings
  *
  * @param path_file_binary Path to the flatimage binary
+ * @param format Output format (plain/json/short)
+ * @return Value<void> Nothing on success or the respective error
  */
-[[nodiscard]] inline Value<void> list(fs::path const& path_file_binary)
+[[nodiscard]] inline Value<void> list(fs::path const& path_file_binary, ns_printer::Format format)
 {
-  // Deserialize bindings
-  ns_db::ns_bind::Binds binds = Pop(db_read(path_file_binary));
-  if(not binds.empty())
+  auto binds = Pop(db_read(path_file_binary));
+  std::vector<ns_db::Db> records;
+  for (auto const& bind : binds.get())
   {
-    std::println("{}", Pop(Pop(ns_db::ns_bind::serialize(binds)).dump()));
+    ns_db::Db rec;
+    rec("src")  = bind.path_src.string();
+    rec("dst")  = bind.path_dst.string();
+    rec("type") = ns_db::ns_bind::Type(bind.type).lower();
+    records.push_back(rec);
   }
-  return {};
+  ns_printer::Printer printer;
+  printer.with_ns("bind") = records;
+  return printer.print(format);
 }
+
 
 /**
  * @brief Removes all bindings from the database

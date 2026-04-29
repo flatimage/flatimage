@@ -66,7 +66,7 @@ class TestFimRecipeInstall(RecipeTestBase):
     mock2 = {"description": "bmon", "packages": ["bmon"]}
     self.create_mock_recipe("htop", mock1)
     self.create_mock_recipe("bmon", mock2)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "htop,bmon")
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "htop", "bmon")
     self.assertIn("Installing", out)
     self.assertNotIn("E::", err)
     self.assertEqual(code, 0)
@@ -206,7 +206,7 @@ class TestFimRecipeInstall(RecipeTestBase):
     }
     self.create_mock_recipe("first-app", recipe1)
     self.create_mock_recipe("second-app", recipe2)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "first-app,second-app")
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "first-app", "second-app")
     self.assertIn("Found desktop integration in recipe 'first-app'", out)
     self.assertIn("Found desktop integration in recipe 'second-app'", out)
     self.assertIn("Setting up desktop integration from recipe", out)

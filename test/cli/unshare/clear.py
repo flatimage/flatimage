@@ -17,7 +17,7 @@ class TestFimUnshareClear(UnshareTestBase):
   def test_clear_with_options_set(self):
     """Test clearing when unshare options are set"""
     # Add some options
-    run_cmd(self.file_image, "fim-unshare", "add", "user,ipc,pid,net")
+    run_cmd(self.file_image, "fim-unshare", "add", "user", "ipc", "pid", "net")
 
     # Verify they were added
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
@@ -90,7 +90,7 @@ class TestFimUnshareClear(UnshareTestBase):
   def test_clear_idempotent(self):
     """Test that clearing multiple times is idempotent"""
     # Add options
-    run_cmd(self.file_image, "fim-unshare", "add", "ipc,pid")
+    run_cmd(self.file_image, "fim-unshare", "add", "ipc", "pid")
 
     # Clear once
     out, err, code = run_cmd(self.file_image, "fim-unshare", "clear")

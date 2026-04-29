@@ -97,13 +97,21 @@ inline Value<std::string> expand(ns_concept::StringRepresentable auto&& var)
 {
   std::string expanded = ns_string::to_string(var);
 
-  // Perform word expansion
+  // Perform word expansion. wordexp splits the result on whitespace; rejoin
+  // with single spaces so values containing spaces are preserved (lossy on
+  // multiple-space runs, but byte-identical for single-space content).
   wordexp_t data;
   if (int ret = wordexp(expanded.c_str(), &data, 0); ret == 0)
   {
     if (data.we_wordc > 0)
     {
-      expanded = data.we_wordv[0];
+      std::string joined = data.we_wordv[0];
+      for (size_t i = 1; i < data.we_wordc; ++i)
+      {
+        joined += " ";
+        joined += data.we_wordv[i];
+      }
+      expanded = std::move(joined);
     } // if
     wordfree(&data);
   } // if

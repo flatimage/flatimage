@@ -18,7 +18,7 @@ class TestFimPermsClear(PermsTestBase):
   def test_clear(self):
     """Test clear command"""
     # Set permissions
-    run_cmd(self.file_image, "fim-perms", "add", "audio,wayland,xorg")
+    run_cmd(self.file_image, "fim-perms", "add", "audio", "wayland", "xorg")
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
     lines = out.strip().splitlines()
     self.assertGreaterEqual(len(lines), 3)

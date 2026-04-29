@@ -30,17 +30,17 @@ class TestFimRootIdempotency(RootTestBase):
     self.assertEqual(err, "")
     self.assertEqual(out, "still_works")
 
-  def test_double_set_same_root(self):
-    """Setting the same root twice is idempotent"""
+  def test_double_use_same_root(self):
+    """Selecting the same root twice is idempotent (silent on success per spec)"""
     self.init_root("debian:bookworm", "bash")
-    out, err, code = self.set_root("debian-bookworm")
+    out, err, code = self.use_root("debian-bookworm")
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
-    self.assertIn("Active root set to", out)
-    out, err, code = self.set_root("debian-bookworm")
+    self.assertEqual(out, "")
+    out, err, code = self.use_root("debian-bookworm")
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
-    self.assertIn("Active root set to", out)
+    self.assertEqual(out, "")
 
   def test_double_list(self):
     """Listing twice produces the same output"""

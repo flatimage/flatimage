@@ -66,7 +66,7 @@ namespace ns_stack
     file_binary.write(buff, file_layer.gcount());
     Ensure(file_binary, "E::Error writing data to file");
   }
-  logger("I::Included novel layer from file '{}'", path_file_layer);
+  logger("D::Included novel layer from file '{}'", path_file_layer);
   return {};
 }
 
@@ -112,7 +112,7 @@ enum class CommitMode { BINARY, LAYER, FILE };
   // Compression level
   Ensure(compression_level <= 9, "E::Out-of-bounds compression level '{}'", compression_level);
   // Search for all viable files to compress
-  logger("I::Gathering files to compress...");
+  logger("D::Gathering files to compress...");
   std::ofstream file_list(path_file_list, std::ios::out | std::ios::trunc);
   Ensure(file_list.is_open()
     , "E::Could not open list of files '{}' to compress", path_file_list
@@ -140,7 +140,7 @@ enum class CommitMode { BINARY, LAYER, FILE };
       // Ignore directory as it is not traverseable
       if(::access(path_entry.c_str(), R_OK | X_OK) != 0)
       {
-        logger("I::Insufficient permissions to enter directory '{}'", path_entry);
+        logger("W::Insufficient permissions to enter directory '{}'", path_entry);
         entry.disable_recursion_pending();
         continue;
       }
@@ -155,14 +155,14 @@ enum class CommitMode { BINARY, LAYER, FILE };
     // Unsupported for compression
     else
     {
-      logger("I::Ignoring file '{}'", path_entry);
+      logger("D::Ignoring file '{}'", path_entry);
     }
   }
   file_list.close();
 
   // Compress filesystem
-  logger("I::Compression level: '{}'", compression_level);
-  logger("I::Compress filesystem to '{}'", path_file_dst);
+  logger("D::Compression level: '{}'", compression_level);
+  logger("D::Compress filesystem to '{}'", path_file_dst);
   Pop(ns_subprocess::Subprocess(path_file_mkdwarfs)
     .with_args("-f")
     .with_args("-i", path_dir_src, "-o", path_file_dst)
@@ -222,7 +222,7 @@ enum class CommitMode { BINARY, LAYER, FILE };
       Ensure(Catch(fs::remove(path_file_layer_tmp)).value_or(false)
         , "E::Could not erase layer file '{}'", path_file_layer_tmp.string()
       );
-      logger("I::Filesystem appended to binary without errors");
+      logger("D::Filesystem appended to binary without errors");
     }
     break;
     case CommitMode::LAYER:
@@ -235,11 +235,11 @@ enum class CommitMode { BINARY, LAYER, FILE };
       uint64_t layer_num = Pop(find_next_layer_number(path_dst.value()));
       // Create layer path as layer-xxx.layer
       fs::path layer_path = path_dst.value() / std::format("layer-{:03d}.layer", layer_num);
-      logger("I::Layer number: {}", layer_num);
-      logger("I::Layer path: {}", layer_path);
+      logger("D::Layer number: {}", layer_num);
+      logger("D::Layer path: {}", layer_path);
       // Move layer file to layers directory, or return on error
       Try(fs::rename(path_file_layer_tmp, layer_path));
-      logger("I::Layer saved to '{}'", layer_path.string());
+      logger("D::Layer saved to '{}'", layer_path.string());
     }
     break;
     case CommitMode::FILE:
@@ -250,7 +250,7 @@ enum class CommitMode { BINARY, LAYER, FILE };
       Ensure(not Try(fs::exists(path_dst.value())), "E::Destination file already exists");
       // Move layer file to destination, or return on error
       Try(fs::rename(path_file_layer_tmp, path_dst.value()));
-      logger("I::Layer saved to '{}'", path_dst.value().string());
+      logger("D::Layer saved to '{}'", path_dst.value().string());
     }
     break;
   }
@@ -290,7 +290,7 @@ inline void prune_overlay_source(fs::path const& path_dir_src, fs::path const& p
       }
     }
   }
-  logger("I::Finished erasing files");
+  logger("D::Finished erasing files");
 }
 
 } // anonymous namespace

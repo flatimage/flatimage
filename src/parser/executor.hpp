@@ -8,10 +8,12 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -26,8 +28,10 @@
 #include "../reserved/options.hpp"
 #include "../reserved/boot.hpp"
 #include "../reserved/root.hpp"
+#include "../reserved/unshare.hpp"
 #include "../config.hpp"
 #include "../lib/subprocess.hpp"
+#include "../lib/printer.hpp"
 #include "../sandbox/bwrap.hpp"
 #include "interface.hpp"
 #include "parser.hpp"
@@ -86,7 +90,7 @@ using namespace ns_parser::ns_interface;
       std::println(stderr, "");
       std::println(stderr, "Then manage roots with:");
       std::println(stderr, "  fim-root system list");
-      std::println(stderr, "  fim-root system set <name>");
+      std::println(stderr, "  fim-root system use <name>");
       return EXIT_FAILURE;
     }
   }
@@ -157,40 +161,49 @@ using namespace ns_parser::ns_interface;
         if(current.empty())
         {
           Pop(ns_reserved::ns_root::write(fim.path.bin.self, name));
-          logger("I::Set default root to '{}'", name);
+          logger("D::Set default root to '{}'", name);
         }
       }
       return code;
     }
-    else if(std::get_if<CmdRoot::SystemList>(&(cmd->sub_cmd)))
+    else if(auto cmd_list = std::get_if<CmdRoot::SystemList>(&(cmd->sub_cmd)))
     {
       std::string name_root_active = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
       auto names_root = Pop(ns_filesystems::ns_roots::list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
-      if(names_root.empty())
+      std::vector<ns_db::Db> records;
+      for (auto const& name : names_root)
       {
-        std::println("No roots found.");
-        return EXIT_SUCCESS;
+        ns_db::Db rec;
+        rec("name")   = name;
+        rec("active") = (name == name_root_active) ? "true" : "false";
+        records.push_back(rec);
       }
-      for(auto const& name : names_root)
-      {
-        if(name == name_root_active) { std::println("{} (active)", name); }
-        else { std::println("{}", name); }
-      }
+      ns_printer::Printer printer;
+      printer.with_ns("root") = records;
+      Pop(printer.print(cmd_list->format));
       return EXIT_SUCCESS;
     }
-    else if(auto cmd_set = std::get_if<CmdRoot::SystemSet>(&(cmd->sub_cmd)))
+    else if(auto cmd_use = std::get_if<CmdRoot::SystemUse>(&(cmd->sub_cmd)))
     {
       auto names_root = Pop(ns_filesystems::ns_roots::list(path_dir_roots, fuse.layers, fim.path.bin.dwarfsck));
-      Ensure(names_root.contains(cmd_set->name), "C::Root '{}' does not exist", cmd_set->name);
-      Pop(ns_reserved::ns_root::write(fim.path.bin.self, cmd_set->name));
-      std::println("Active root set to '{}'", cmd_set->name);
+      Ensure(names_root.contains(cmd_use->name), "C::Root '{}' does not exist", cmd_use->name);
+      Pop(ns_reserved::ns_root::write(fim.path.bin.self, cmd_use->name));
       return EXIT_SUCCESS;
     }
-    else // CmdRoot::SystemShow
+    else if(auto cmd_show = std::get_if<CmdRoot::SystemShow>(&(cmd->sub_cmd)))
     {
       std::string name = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
-      std::println("{}", name.empty() ? "(none)" : name);
+      ns_printer::Printer printer;
+      if (not name.empty())
+      {
+        printer.with_ns("root") = name;
+      }
+      Pop(printer.print(cmd_show->format));
       return EXIT_SUCCESS;
+    }
+    else
+    {
+      return Error("C::Invalid root subcommand");
     }
   }
   // Execute a command as a regular user
@@ -218,11 +231,13 @@ using namespace ns_parser::ns_interface;
     {
       Pop(permissions.del(cmd_del->permissions), "E::Failed to delete permissions");
     }
-    else if(std::get_if<CmdPerms::List>(&(cmd->sub_cmd)))
+    else if(auto cmd_list = std::get_if<CmdPerms::List>(&(cmd->sub_cmd)))
     {
-      std::ranges::copy(Pop(permissions.to_strings(), "E::Failed to stringfy permissions")
-        , std::ostream_iterator<std::string>(std::cout, "\n")
-      );
+      auto strings = Pop(permissions.to_strings(), "E::Failed to stringfy permissions");
+      std::vector<std::string> values(strings.begin(), strings.end());
+      ns_printer::Printer printer;
+      printer.with_ns("perms") = values;
+      Pop(printer.print(cmd_list->format));
     }
     else if(auto cmd_set = std::get_if<CmdPerms::Set>(&(cmd->sub_cmd)))
     {
@@ -248,11 +263,17 @@ using namespace ns_parser::ns_interface;
     {
       Pop(ns_db::ns_env::del(fim.path.bin.self, cmd_del->variables), "E::Failed to delete variables");
     }
-    else if(std::get_if<CmdEnv::List>(&(cmd->sub_cmd)))
+    else if(auto cmd_list = std::get_if<CmdEnv::List>(&(cmd->sub_cmd)))
     {
-      std::ranges::copy(Pop(ns_db::ns_env::get(fim.path.bin.self), "E::Failed to list variables")
-        , std::ostream_iterator<std::string>(std::cout, "\n")
-      );
+      auto entries = Pop(ns_db::ns_env::get(fim.path.bin.self), "E::Failed to list variables");
+      ns_printer::Printer printer;
+      for (auto const& entry : entries)
+      {
+        auto pos = entry.find('=');
+        if (pos == std::string::npos) { continue; }
+        printer.with_ns("env").with_ns(entry.substr(0, pos)) = entry.substr(pos + 1);
+      }
+      Pop(printer.print(cmd_list->format));
     }
     else if(auto cmd_set = std::get_if<CmdEnv::Set>(&(cmd->sub_cmd)))
     {
@@ -272,9 +293,30 @@ using namespace ns_parser::ns_interface;
       {
         Pop(ns_desktop::manifest_set(fim, sub->path_file_json), "E::Failed to set manifest");
       }
-      else if (std::get_if<CmdDesktop::Manifest::Show>(&(manifest->sub_cmd)))
+      else if (auto cmd_show = std::get_if<CmdDesktop::Manifest::Show>(&(manifest->sub_cmd)))
       {
-        std::print("{}", Pop(ns_desktop::manifest_show(fim), "E::Failed to read manifest"));
+        auto json_str = Pop(ns_desktop::manifest_show(fim), "E::Failed to read manifest");
+        ns_printer::Printer printer;
+        if (not json_str.empty())
+        {
+          auto desktop_obj = Pop(ns_db::ns_desktop::deserialize(json_str), "E::Failed to deserialize manifest");
+          printer.with_ns("desktop").with_ns("manifest").with_ns("name") = desktop_obj.get_name();
+          auto const& cats = desktop_obj.get_categories();
+          if (not cats.empty())
+          {
+            std::vector<std::string> values(cats.begin(), cats.end());
+            printer.with_ns("desktop").with_ns("manifest").with_ns("categories") = values;
+          }
+          auto const& ints = desktop_obj.get_integrations();
+          if (not ints.empty())
+          {
+            std::vector<std::string> values;
+            values.reserve(ints.size());
+            for (auto const& item : ints) { values.push_back(ns_db::ns_desktop::IntegrationItem(item).lower()); }
+            printer.with_ns("desktop").with_ns("manifest").with_ns("integrations") = values;
+          }
+        }
+        Pop(printer.print(cmd_show->format));
       }
       else if (std::get_if<CmdDesktop::Manifest::Clear>(&(manifest->sub_cmd)))
       {
@@ -288,13 +330,15 @@ using namespace ns_parser::ns_interface;
       {
         Pop(ns_desktop::integrations_set(fim, sub->items), "E::Failed to set integrations");
       }
-      else if (std::get_if<CmdDesktop::Integrations::Show>(&(integrations->sub_cmd)))
+      else if (auto cmd_show = std::get_if<CmdDesktop::Integrations::Show>(&(integrations->sub_cmd)))
       {
         auto items = Pop(ns_desktop::integrations_show(fim), "E::Failed to read integrations");
-        for (auto const& item : items)
-        {
-          std::println("{}", std::string{item});
-        }
+        std::vector<std::string> values;
+        values.reserve(items.size());
+        for (auto const& item : items) { values.push_back(ns_db::ns_desktop::IntegrationItem(item).lower()); }
+        ns_printer::Printer printer;
+        if (not values.empty()) { printer.with_ns("desktop").with_ns("integrations") = values; }
+        Pop(printer.print(cmd_show->format));
       }
       else if (std::get_if<CmdDesktop::Integrations::Clear>(&(integrations->sub_cmd)))
       {
@@ -375,9 +419,21 @@ using namespace ns_parser::ns_interface;
       {
         Pop(ns_layers::ns_stack::add(fim.path.bin.self, cmd_add->path_file_src), "E::Failed to add layer");
       }
-      else if (std::get_if<CmdLayer::Stack::List>(&(cmd_stack->sub_cmd)))
+      else if (auto cmd_list = std::get_if<CmdLayer::Stack::List>(&(cmd_stack->sub_cmd)))
       {
-        ns_layers::ns_stack::list(fuse.layers);
+        std::vector<ns_db::Db> records;
+        for (uint64_t index = 0; auto const& layer : fuse.layers.get_layers())
+        {
+          ns_db::Db rec;
+          rec("index")  = std::to_string(index++);
+          rec("offset") = std::to_string(layer.offset);
+          rec("size")   = std::to_string(layer.size);
+          rec("path")   = layer.path.string();
+          records.push_back(rec);
+        }
+        ns_printer::Printer printer;
+        printer.with_ns("layer").with_ns("stack") = records;
+        Pop(printer.print(cmd_list->format));
       }
       else
       {
@@ -408,9 +464,9 @@ using namespace ns_parser::ns_interface;
     {
       Pop(ns_cmd::ns_bind::del(fim.path.bin.self, cmd_del->index), "E::Failed to delete binding");
     }
-    else if(std::get_if<CmdBind::List>(&(cmd->sub_cmd)))
+    else if(auto cmd_list = std::get_if<CmdBind::List>(&(cmd->sub_cmd)))
     {
-      Pop(ns_cmd::ns_bind::list(fim.path.bin.self), "E::Failed to list bindings");
+      Pop(ns_cmd::ns_bind::list(fim.path.bin.self, cmd_list->format), "E::Failed to list bindings");
     }
     else if(auto cmd_set = std::get_if<CmdBind::Set>(&(cmd->sub_cmd)))
     {
@@ -443,10 +499,13 @@ using namespace ns_parser::ns_interface;
     {
       Pop(options.del(cmd_del->options), "E::Failed to delete options");
     }
-    else if ( std::get_if<CmdOptions::List>(&(cmd->sub_cmd)) )
+    else if (auto cmd_list = std::get_if<CmdOptions::List>(&(cmd->sub_cmd)))
     {
-      auto list = Pop(options.to_strings(), "E::Failed to list options");
-      std::ranges::for_each(list, [](auto&& e){ std::println("{}", e); });
+      auto strings = Pop(options.to_strings(), "E::Failed to list options");
+      std::vector<std::string> values(strings.begin(), strings.end());
+      ns_printer::Printer printer;
+      printer.with_ns("options") = values;
+      Pop(printer.print(cmd_list->format));
     }
     else if ( std::get_if<CmdOptions::Clear>(&(cmd->sub_cmd)) )
     {
@@ -477,19 +536,16 @@ using namespace ns_parser::ns_interface;
       // Write boot configuration
       Pop(ns_reserved::ns_boot::write(fim.path.bin.self, Pop(ns_db::ns_boot::serialize(boot), "E::Failed to serialize boot configuration")), "E::Failed to set boot configuration");
     }
-    else if(std::get_if<CmdBoot::Show>(&(cmd->sub_cmd)))
+    else if(auto cmd_show = std::get_if<CmdBoot::Show>(&(cmd->sub_cmd)))
     {
-      // Read json data
       std::string data = Pop(ns_reserved::ns_boot::read(fim.path.bin.self), "E::Failed to read boot configuration");
-      // Deserialize boot configuration
       ns_db::ns_boot::Boot boot = ns_db::ns_boot::deserialize(data).or_default();
-      // If no program was set, default to bash
-      if (boot.get_program().empty())
-      {
-        boot.set_program("bash");
-      }
-      // Serialize and print
-      std::cout << Pop(ns_db::ns_boot::serialize(boot), "E::Failed to serialize boot configuration") << '\n';
+      if (boot.get_program().empty()) { boot.set_program("bash"); }
+      ns_printer::Printer printer;
+      printer.with_ns("boot").with_ns("program") = boot.get_program();
+      auto const& boot_args = boot.get_args();
+      if (not boot_args.empty()) { printer.with_ns("boot").with_ns("args") = boot_args; }
+      Pop(printer.print(cmd_show->format));
     }
     else
     {
@@ -507,9 +563,12 @@ using namespace ns_parser::ns_interface;
     {
       Pop(ns_db::ns_remote::set(fim.path.bin.self, cmd_set->url), "E::Failed to set remote URL");
     }
-    else if(std::get_if<CmdRemote::Show>(&(cmd->sub_cmd)))
+    else if(auto cmd_show = std::get_if<CmdRemote::Show>(&(cmd->sub_cmd)))
     {
-      std::println("{}", Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::Failed to get remote URL"));
+      std::string url = Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::Failed to read remote URL");
+      ns_printer::Printer printer;
+      printer.with_ns("remote") = url;
+      Pop(printer.print(cmd_show->format));
     }
     else
     {
@@ -521,8 +580,9 @@ using namespace ns_parser::ns_interface;
   {
     if(std::get_if<CmdRecipe::Fetch>(&(cmd->sub_cmd)))
     {
-      Pop(ns_recipe::fetch(
-          Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::No remote URL configured. Use 'fim-remote set <url>'")
+      std::string url = Pop(ns_db::ns_remote::get(fim.path.bin.self));
+      Ensure(not url.empty(), "C::No remote URL configured. Use 'fim-remote set <url>'");
+      Pop(ns_recipe::fetch(url
         , fim.path.dir.app_sbin / "wget"
         , fim.path.dir.app_sbin / "tar"
         , fim.path.dir.host_data
@@ -545,8 +605,9 @@ using namespace ns_parser::ns_interface;
       fs::path path_dir_recipes = fim.path.dir.host_data / "recipes";
       if(not Try(fs::exists(path_dir_recipes / dist.name / dist.release)))
       {
-        Pop(ns_recipe::fetch(
-            Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::No remote URL configured. Use 'fim-remote set <url>'")
+        std::string url = Pop(ns_db::ns_remote::get(fim.path.bin.self));
+        Ensure(not url.empty(), "C::No remote URL configured. Use 'fim-remote set <url>'");
+        Pop(ns_recipe::fetch(url
           , fim.path.dir.app_sbin / "wget"
           , fim.path.dir.app_sbin / "tar"
           , fim.path.dir.host_data
@@ -554,6 +615,43 @@ using namespace ns_parser::ns_interface;
       }
       // Install packages from recipes via flatroot
       return ns_recipe::install(fim, dist, fim.path.dir.host_data, cmd_install->recipes);
+    }
+    else if(auto cmd_list = std::get_if<CmdRecipe::List>(&(cmd->sub_cmd)))
+    {
+      fs::path path_dir_recipes = fim.path.dir.host_data / "recipes";
+      ns_printer::Printer printer;
+      if(Try(fs::exists(path_dir_recipes)))
+      {
+        // Group recipes by (distro, release) into sorted maps so the rendered
+        // output is deterministic regardless of directory_iterator order.
+        std::map<std::string, std::map<std::string, std::vector<std::string>>> tree;
+        for(auto const& entry_distro : fs::directory_iterator(path_dir_recipes))
+        {
+          if(not entry_distro.is_directory()) { continue; }
+          std::string name_distro = entry_distro.path().filename().string();
+          for(auto const& entry_release : fs::directory_iterator(entry_distro.path()))
+          {
+            if(not entry_release.is_directory()) { continue; }
+            std::string name_release = entry_release.path().filename().string();
+            for(auto const& entry_recipe : fs::directory_iterator(entry_release.path()))
+            {
+              if(entry_recipe.path().extension() == ".json")
+              {
+                tree[name_distro][name_release].push_back(entry_recipe.path().stem().string());
+              }
+            }
+          }
+        }
+        for(auto& [name_distro, releases] : tree)
+        {
+          for(auto& [name_release, recipes] : releases)
+          {
+            std::ranges::sort(recipes);
+            printer.with_ns("recipe").with_ns(name_distro).with_ns(name_release) = recipes;
+          }
+        }
+      }
+      Pop(printer.print(cmd_list->format));
     }
     else
     {
@@ -586,12 +684,19 @@ using namespace ns_parser::ns_interface;
         .with_args(cmd_exec->args)
         .spawn()->wait());
     }
-    else if(std::get_if<CmdInstance::List>(&(cmd->sub_cmd)))
+    else if(auto cmd_list = std::get_if<CmdInstance::List>(&(cmd->sub_cmd)))
     {
-      for(uint32_t i = 0; Instance const& instance : instances)
+      std::vector<ns_db::Db> records;
+      for (uint32_t i = 0; Instance const& instance : instances)
       {
-        std::println("{}:{}", i++, instance.path.filename().string());
+        ns_db::Db rec;
+        rec("id")   = std::to_string(i++);
+        rec("name") = instance.path.filename().string();
+        records.push_back(rec);
       }
+      ns_printer::Printer printer;
+      printer.with_ns("instance") = records;
+      Pop(printer.print(cmd_list->format));
     }
     else
     {
@@ -609,9 +714,11 @@ using namespace ns_parser::ns_interface;
     {
       Pop(ns_reserved::ns_overlay::write(fim.path.bin.self, cmd_set->overlay), "E::Failed to set overlay type");
     }
-    else if(std::get_if<CmdOverlay::Show>(&(cmd->sub_cmd)))
+    else if(auto cmd_show = std::get_if<CmdOverlay::Show>(&(cmd->sub_cmd)))
     {
-      std::println("{}", std::string{fuse.overlay_type});
+      ns_printer::Printer printer;
+      printer.with_ns("overlay") = ns_reserved::ns_overlay::OverlayType(fuse.overlay_type).lower();
+      Pop(printer.print(cmd_show->format));
     }
     else
     {
@@ -636,9 +743,9 @@ using namespace ns_parser::ns_interface;
     {
       Pop(ns_cmd::ns_unshare::clear(fim.path.bin.self), "E::Failed to clear unshare options");
     }
-    else if(std::get_if<CmdUnshare::List>(&(cmd->sub_cmd)))
+    else if(auto cmd_list = std::get_if<CmdUnshare::List>(&(cmd->sub_cmd)))
     {
-      Pop(ns_cmd::ns_unshare::list(fim.path.bin.self), "E::Failed to list unshare options");
+      Pop(ns_cmd::ns_unshare::list(fim.path.bin.self, cmd_list->format), "E::Failed to list unshare options");
     }
     else
     {
@@ -647,21 +754,28 @@ using namespace ns_parser::ns_interface;
   }
   else if ( auto cmd = std::get_if<ns_parser::CmdVersion>(&variant_cmd) )
   {
-    if(auto cmd_short = std::get_if<CmdVersion::Short>(&(cmd->sub_cmd)))
+    auto cmd_show = std::get_if<CmdVersion::Show>(&(cmd->sub_cmd));
+    Ensure(cmd_show, "C::Invalid operation for fim-version");
+    if (cmd_show->format == Format::NONE or cmd_show->format == Format::SHORT)
     {
-      std::println("{}", cmd_short->dump());
-    }
-    else if(auto cmd_full = std::get_if<CmdVersion::Full>(&(cmd->sub_cmd)))
-    {
-      std::println("{}", Pop(cmd_full->dump(), "E::Failed to dump full version info"));
-    }
-    else if(auto cmd_deps = std::get_if<CmdVersion::Deps>(&(cmd->sub_cmd)))
-    {
-      std::println("{}", Pop(cmd_deps->dump(), "E::Failed to dump dependencies info"));
+      ns_printer::Printer printer;
+      printer.with_ns("version").with_ns("tag") = FIM_VERSION;
+      Pop(printer.print(Format::PLAIN));
     }
     else
     {
-      return Error("C::Invalid operation for fim-version");
+      constexpr static char str_raw_json[] = {
+        #embed FIM_FILE_META
+        , '\0'
+      };
+      ns_printer::Printer printer;
+      printer.with_ns("version").with_ns("tag") = FIM_VERSION;
+      printer.with_ns("version").with_ns("commit") = FIM_COMMIT;
+      printer.with_ns("version").with_ns("timestamp") = FIM_TIMESTAMP;
+      printer.with_ns("version").with_ns("root") = ns_env::get_expected("FIM_ROOT_ACTIVE").value_or("");
+      auto deps = Pop(ns_db::from_string(std::string_view{str_raw_json}), "E::Failed to parse dependencies metadata");
+      printer.with_ns("version").with_ns("dependencies") = deps;
+      Pop(printer.print(cmd_show->format));
     }
   }
   // Update default command on database

@@ -30,7 +30,7 @@ class TestFimUnshareAdd(UnshareTestBase):
 
   def test_add_multiple_options(self):
     """Test adding multiple unshare options at once"""
-    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "ipc,pid,uts")
+    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "ipc", "pid", "uts")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
@@ -53,7 +53,7 @@ class TestFimUnshareAdd(UnshareTestBase):
     self.assertEqual(code, 0)
 
     # Add first set
-    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "ipc,pid")
+    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "ipc", "pid")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
@@ -62,7 +62,7 @@ class TestFimUnshareAdd(UnshareTestBase):
     self.assertEqual(out.strip(), "ipc\npid")
 
     # Add more options
-    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "user,net")
+    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "user", "net")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
@@ -98,7 +98,7 @@ class TestFimUnshareAdd(UnshareTestBase):
 
   def test_add_all_with_others_error(self):
     """Test that 'all' cannot be combined with other options"""
-    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "all,ipc")
+    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "all", "ipc")
     self.assertEqual(out, "")
     self.assertIn("Unshare option 'all' should not be used with others", err)
     self.assertEqual(code, 125)
@@ -119,7 +119,7 @@ class TestFimUnshareAdd(UnshareTestBase):
 
   def test_add_invalid_mixed_with_valid(self):
     """Test add command with mix of valid and invalid options"""
-    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "ipc,invalid")
+    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "ipc", "invalid")
     self.assertEqual(out, "")
     self.assertIn("Invalid unshare option", err)
     self.assertEqual(code, 125)
@@ -129,13 +129,6 @@ class TestFimUnshareAdd(UnshareTestBase):
     out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "none")
     self.assertEqual(out, "")
     self.assertIn("Invalid unshare option 'NONE'", err)
-    self.assertEqual(code, 125)
-
-  def test_add_trailing_arguments(self):
-    """Test add command with trailing arguments"""
-    out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "ipc", "extra")
-    self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-unshare: ['extra',]", err)
     self.assertEqual(code, 125)
 
   def test_add_duplicate_option(self):

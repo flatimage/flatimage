@@ -46,7 +46,7 @@ class TestFimRootWorkflow(RootTestBase):
     self.assertEqual(err, "")
     self.assertIn("debian", out.lower())
     # Switch to alpine
-    out, err, code = self.set_root("alpine-v3.21")
+    out, err, code = self.use_root("alpine-v3.21")
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
     out, err, code = self.exec_cmd("cat", "/etc/alpine-release")

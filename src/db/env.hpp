@@ -11,6 +11,7 @@
 #include <ranges>
 #include <filesystem>
 #include <format>
+#include <print>
 
 #include "../std/expected.hpp"
 #include "../lib/env.hpp"
@@ -87,11 +88,11 @@ namespace fs = std::filesystem;
   {
     if( db.erase(entry) )
     {
-      logger("I::Erase key '{}'", entry);
+      logger("D::Erase key '{}'", entry);
     }
     else
     {
-      logger("I::Key '{}' not found for deletion", entry);
+      logger("W::Key '{}' not found for deletion", entry);
     }
   });
   Pop(ns_reserved::ns_env::write(path_file_binary, Pop(db.dump())));
@@ -114,7 +115,6 @@ namespace fs = std::filesystem;
   for (auto&& [key,value] : map(entries))
   {
     db(key) = value;
-    logger("I::Included variable '{}' with value '{}'", key, value);
   }
   // Write to the database
   Pop(ns_reserved::ns_env::write(path_file_binary, Pop(db.dump())));

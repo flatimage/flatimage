@@ -49,14 +49,14 @@ class TestFimRootCli(RootTestBase):
     self.assertEqual(out, "")
     self.assertIn("'fim-root system show' takes no arguments", err)
 
-  def test_system_set_requires_one_argument(self):
-    """'system set' takes exactly one argument"""
-    out, err, code = run_cmd(self.file_image, "fim-root", "system", "set")
+  def test_system_use_requires_one_argument(self):
+    """'system use' takes exactly one argument"""
+    out, err, code = run_cmd(self.file_image, "fim-root", "system", "use")
     self.assertNotEqual(code, 0)
     self.assertEqual(out, "")
-    self.assertIn("'fim-root system set' takes exactly one argument", err)
+    self.assertIn("'fim-root system use' takes exactly one argument", err)
 
-    out, err, code = run_cmd(self.file_image, "fim-root", "system", "set", "a", "b")
+    out, err, code = run_cmd(self.file_image, "fim-root", "system", "use", "a", "b")
     self.assertNotEqual(code, 0)
     self.assertEqual(out, "")
-    self.assertIn("'fim-root system set' takes exactly one argument", err)
+    self.assertIn("'fim-root system use' takes exactly one argument", err)

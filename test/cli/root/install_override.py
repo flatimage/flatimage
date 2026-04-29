@@ -39,7 +39,7 @@ class TestFimRootInstallOverride(RootTestBase):
     # Reserved-space root name must remain empty (no install ran).
     out, err, code = self.show_active()
     self.assertEqual(code, 0)
-    self.assertEqual(out, "(none)")
+    self.assertEqual(out, "")
 
   def test_reject_short_after_install(self):
     self._assert_rejected("fim-root", "builder", "--from", "alpine:v3.21", "install",

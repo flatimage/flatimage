@@ -29,9 +29,9 @@ class RootTestBase(TestBase):
     """List all installed root systems"""
     return run_cmd(self.file_image, "fim-root", "system", "list")
 
-  def set_root(self, name):
-    """Set the active root system"""
-    return run_cmd(self.file_image, "fim-root", "system", "set", name)
+  def use_root(self, name):
+    """Select the active root system"""
+    return run_cmd(self.file_image, "fim-root", "system", "use", name)
 
   def show_active(self):
     """Show the currently active root system"""

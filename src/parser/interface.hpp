@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../lib/env.hpp"
+#include "../lib/printer.hpp"
 #include "../reserved/options.hpp"
 #include "../reserved/permissions.hpp"
 #include "../reserved/unshare.hpp"
@@ -33,7 +34,7 @@
  */
 namespace ns_parser::ns_interface
 {
-  
+
 namespace
 {
 
@@ -41,17 +42,19 @@ namespace fs = std::filesystem;
 
 }
 
+using Format = ns_printer::Format;
+
 ENUM(CmdRootOp, BUILDER, SYSTEM);
-ENUM(CmdRootSystemOp, LIST, SET, SHOW);
+ENUM(CmdRootSystemOp, LIST, USE, SHOW);
 
 struct CmdRoot
 {
   struct Builder    { std::vector<std::string> args; };
-  struct SystemList {};
-  struct SystemSet  { std::string name; };
-  struct SystemShow {};
+  struct SystemList { Format format = Format::PLAIN; };
+  struct SystemUse  { std::string name; };
+  struct SystemShow { Format format = Format::PLAIN; };
 
-  std::variant<Builder, SystemList, SystemSet, SystemShow> sub_cmd;
+  std::variant<Builder, SystemList, SystemUse, SystemShow> sub_cmd;
 };
 
 struct CmdExec
@@ -79,6 +82,7 @@ struct CmdPerms
   };
   struct List
   {
+    Format format = Format::PLAIN;
   };
   struct Set
   {
@@ -103,6 +107,7 @@ struct CmdEnv
   };
   struct List
   {
+    Format format = Format::PLAIN;
   };
   struct Set
   {
@@ -120,7 +125,7 @@ struct CmdDesktop
   struct Manifest
   {
     struct Set { fs::path path_file_json; };
-    struct Show {};
+    struct Show { Format format = Format::PLAIN; };
     struct Clear {};
     std::variant<Set,Show,Clear> sub_cmd;
   };
@@ -128,7 +133,7 @@ struct CmdDesktop
   struct Integrations
   {
     struct Set { std::set<IntegrationItem> items; };
-    struct Show {};
+    struct Show { Format format = Format::PLAIN; };
     struct Clear {};
     std::variant<Set,Show,Clear> sub_cmd;
   };
@@ -136,7 +141,7 @@ struct CmdDesktop
   struct Entry
   {
     struct Set { fs::path path_file_desktop; };
-    struct Show {};
+    struct Show { Format format = Format::PLAIN; };
     struct Clear {};
     std::variant<Set,Show,Clear> sub_cmd;
   };
@@ -144,7 +149,7 @@ struct CmdDesktop
   struct Mimetype
   {
     struct Set { fs::path path_file_xml; };
-    struct Show {};
+    struct Show { Format format = Format::PLAIN; };
     struct Clear {};
     std::variant<Set,Show,Clear> sub_cmd;
   };
@@ -152,7 +157,7 @@ struct CmdDesktop
   struct Icon
   {
     struct Set { fs::path path_file_icon; };
-    struct Show {};
+    struct Show { Format format = Format::PLAIN; };
     struct Clear {};
     std::variant<Set,Show,Clear> sub_cmd;
   };
@@ -173,6 +178,7 @@ struct CmdBoot
   };
   struct Show
   {
+    Format format = Format::PLAIN;
   };
   std::variant<Clear,Set,Show> sub_cmd;
 };
@@ -189,23 +195,29 @@ struct CmdRemote
   };
   struct Show
   {
+    Format format = Format::PLAIN;
   };
   std::variant<Clear,Set,Show> sub_cmd;
 };
 
-ENUM(CmdRecipeOp,FETCH,INFO,INSTALL);
+ENUM(CmdRecipeOp,FETCH,INFO,INSTALL,LIST);
 struct CmdRecipe
 {
   struct Fetch {};
   struct Info
   {
     std::vector<std::string> recipes;
+    Format format = Format::PLAIN;
   };
   struct Install
   {
     std::vector<std::string> recipes;
   };
-  std::variant<Fetch,Info,Install> sub_cmd;
+  struct List
+  {
+    Format format = Format::PLAIN;
+  };
+  std::variant<Fetch,Info,Install,List> sub_cmd;
 };
 
 ENUM(CmdLayerOp,OVERLAY,STACK);
@@ -230,6 +242,7 @@ struct CmdLayer
     };
     struct List
     {
+      Format format = Format::PLAIN;
     };
     std::variant<Add,List> sub_cmd;
   };
@@ -258,6 +271,7 @@ struct CmdBind
   };
   struct List
   {
+    Format format = Format::PLAIN;
   };
   struct Set
   {
@@ -283,6 +297,7 @@ struct CmdOptions
   };
   struct List
   {
+    Format format = Format::PLAIN;
   };
   struct Set
   {
@@ -301,6 +316,7 @@ struct CmdInstance
   };
   struct List
   {
+    Format format = Format::PLAIN;
   };
   std::variant<Exec,List> sub_cmd;
 };
@@ -317,6 +333,7 @@ struct CmdOverlay
   };
   struct Show
   {
+    Format format = Format::PLAIN;
   };
   std::variant<Clear,Set,Show> sub_cmd;
 };
@@ -338,6 +355,7 @@ struct CmdUnshare
   };
   struct List
   {
+    Format format = Format::PLAIN;
   };
   struct Set
   {
@@ -346,41 +364,13 @@ struct CmdUnshare
   std::variant<Add,Clear,Del,List,Set> sub_cmd;
 };
 
-ENUM(CmdVersionOp,SHORT,FULL,DEPS);
 struct CmdVersion
 {
-  struct Short
+  struct Show
   {
-    std::string dump()
-    {
-      return FIM_VERSION;
-    }
+    Format format = Format::PLAIN;
   };
-  struct Full
-  {
-    Value<std::string> dump()
-    {
-      ns_db::Db db;
-      db("VERSION") = FIM_VERSION;
-      db("COMMIT") = FIM_COMMIT;
-      db("ROOT_ACTIVE") = ns_env::get_expected("FIM_ROOT_ACTIVE").value_or("");
-      db("TIMESTAMP") = FIM_TIMESTAMP;
-      return Pop(db.dump());
-    }
-  };
-  struct Deps
-  {
-    // This placeholder is replaced before compiling
-    Value<std::string> dump()
-    {
-      constexpr static char str_raw_json[] =
-      {
-        #embed FIM_FILE_META
-      };
-      return Pop(Pop(ns_db::from_string(str_raw_json)).dump());
-    }
-  };
-  std::variant<Short,Full,Deps> sub_cmd;
+  std::variant<Show> sub_cmd;
 };
 
 struct CmdNone

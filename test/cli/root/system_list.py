@@ -8,11 +8,11 @@ class TestFimRootSystemList(RootTestBase):
   """Test fim-root system list command"""
 
   def test_list_no_roots(self):
-    """Test list on fresh image with no roots"""
+    """Test list on fresh image emits zero bytes (per CLI spec for empty Tree)"""
     out, err, code = self.list_roots()
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
-    self.assertIn("No roots found", out)
+    self.assertEqual(out, "")
 
   def test_list_single_uncommitted(self):
     """Test list with one uncommitted root"""

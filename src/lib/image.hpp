@@ -60,7 +60,7 @@ inline Value<void> resize_impl(fs::path const& path_file_src
   namespace gil = boost::gil;
 
   // Create icon directory and set file name
-  logger("I::Reading image {}", path_file_src);
+  logger("D::Reading image {}", path_file_src);
   Ensure(Try(fs::is_regular_file(path_file_src))
     , "E::File '{}' does not exist or is not a regular file", path_file_src
   );
@@ -85,8 +85,8 @@ inline Value<void> resize_impl(fs::path const& path_file_src
   {
     Try(gil::read_and_convert_image(path_file_src, img, gil::png_tag()));
   }
-  logger("I::Image size is {}x{}", std::to_string(img.width()), std::to_string(img.height()));
-  logger("I::Saving image to {}", path_file_dst);
+  logger("D::Image size is {}x{}", std::to_string(img.width()), std::to_string(img.height()));
+  logger("D::Saving image to {}", path_file_dst);
   // Search for imagemagick
   fs::path path_bin_magick = Pop(ns_env::search_path("magick"));
   // Resize

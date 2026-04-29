@@ -76,7 +76,7 @@ class TestFimPermsAdd(PermsTestBase):
 
   def test_multiple_permissions(self):
     """Test adding multiple permissions at once"""
-    run_cmd(self.file_image, "fim-perms", "add", "home,network")
+    run_cmd(self.file_image, "fim-perms", "add", "home", "network")
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
@@ -84,7 +84,7 @@ class TestFimPermsAdd(PermsTestBase):
     self.assertIn("home", out)
     self.assertIn("network", out)
     self.assertGreaterEqual(len(lines), 2)
-    run_cmd(self.file_image, "fim-perms", "del", "home,network")
+    run_cmd(self.file_image, "fim-perms", "del", "home", "network")
     self.assertEqual(out, "home\nnetwork")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
@@ -106,7 +106,7 @@ class TestFimPermsAdd(PermsTestBase):
     self.assertIn("Invalid permission", err)
     self.assertEqual(code, 125)
     # Invalid permission mixed with valid permission
-    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "home,hello")
+    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "home", "hello")
     self.assertEqual(out, "")
     self.assertIn("Invalid permission", err)
     self.assertEqual(code, 125)
@@ -115,20 +115,15 @@ class TestFimPermsAdd(PermsTestBase):
     self.assertEqual(out, "")
     self.assertIn("Invalid permission 'NONE'", err)
     self.assertEqual(code, 125)
-    # Extra arguments
-    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "home", "world")
-    self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-perms: ['world',]", err)
-    self.assertEqual(code, 125)
     # Argument add
-    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "home,xorg,wayland,network")
+    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "home", "xorg", "wayland", "network")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
     self.assertEqual("home\nnetwork\nwayland\nxorg", out)
     # Add more permissions
-    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "dbus_system,dbus_user")
+    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "dbus_system", "dbus_user")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
@@ -137,7 +132,7 @@ class TestFimPermsAdd(PermsTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Add all + others
-    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "all,home")
+    out, err, code = run_cmd(self.file_image, "fim-perms", "add", "all", "home")
     self.assertEqual(out, "")
     self.assertIn("Permission 'all' should not be used with others", err)
     self.assertEqual(code, 125)

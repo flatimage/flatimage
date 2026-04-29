@@ -80,6 +80,7 @@ from cli.recipe.cli import TestFimRecipeCLI, TestFimRecipeCLINoRoot
 from cli.recipe.fetch import TestFimRecipeFetch
 from cli.recipe.info import TestFimRecipeInfo
 from cli.recipe.install import TestFimRecipeInstall
+from cli.recipe.list import TestFimRecipeList
 
 # Remote tests
 from cli.remote.cli import TestFimRemoteCli
@@ -93,7 +94,7 @@ from cli.root.cli import TestFimRootCli
 from cli.root.install import TestFimRootInstall
 from cli.root.install_override import TestFimRootInstallOverride
 from cli.root.system_list import TestFimRootSystemList
-from cli.root.system_set import TestFimRootSystemSet
+from cli.root.system_use import TestFimRootSystemUse
 from cli.root.system_show import TestFimRootSystemShow
 from cli.root.remote_list import TestFimRootRemoteList
 from cli.root.release_list import TestFimRootReleaseList
@@ -111,10 +112,23 @@ from cli.unshare.delete import TestFimUnshareDel
 from cli.unshare.clear import TestFimUnshareClear
 from cli.unshare.list import TestFimUnshareList
 
-# Version tests
-from cli.version.deps import TestFimVersionDeps
-from cli.version.full import TestFimVersionFull
-from cli.version.short import TestFimVersionShort
+# IO tests (exact stdout / stderr / exit code per OUTPUT_DESIGN_PROPOSAL.md)
+from cli.io.overlay import TestIoFimOverlay
+from cli.io.remote import TestIoFimRemote
+from cli.io.boot import TestIoFimBoot
+from cli.io.perms import TestIoFimPerms
+from cli.io.options import TestIoFimOptions
+from cli.io.unshare import TestIoFimUnshare
+from cli.io.env import TestIoFimEnv
+from cli.io.bind import TestIoFimBind
+from cli.io.version import TestIoFimVersion
+from cli.io.instance import TestIoFimInstance
+from cli.io.layer import TestIoFimLayer
+from cli.io.root import TestIoFimRoot
+from cli.io.help import TestIoFimHelp
+from cli.io.exec import TestIoFimExec
+from cli.io.recipe import TestIoFimRecipe
+from cli.io.desktop import TestIoFimDesktop
 
 # Misc tests
 from misc.fim_dir_data import TestFimDirData
@@ -184,6 +198,7 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeFetch))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeInfo))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeInstall))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeList))
   # Remote tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteCli))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteSet))
@@ -195,7 +210,7 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootInstall))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootInstallOverride))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSystemList))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSystemSet))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSystemUse))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootSystemShow))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootRemoteList))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootReleaseList))
@@ -211,10 +226,23 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareDel))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareClear))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareList))
-  # Version tests
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimVersionDeps))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimVersionFull))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimVersionShort))
+  # IO tests (exact stdout / stderr / exit code)
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimOverlay))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimRemote))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimBoot))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimPerms))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimOptions))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimUnshare))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimEnv))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimBind))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimVersion))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimInstance))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimLayer))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimRoot))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimHelp))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimExec))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimRecipe))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimDesktop))
   # Misc tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDirData))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayers))

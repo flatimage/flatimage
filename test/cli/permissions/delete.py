@@ -29,13 +29,8 @@ class TestFimPermsDel(PermsTestBase):
     self.assertEqual(out, "")
     self.assertEqual(code, 125)
     # Invalid permission mixed with valid permission
-    out, err, code = run_cmd(self.file_image, "fim-perms", "del", "home,hello")
+    out, err, code = run_cmd(self.file_image, "fim-perms", "del", "home", "hello")
     self.assertIn("Invalid permission", err)
-    self.assertEqual(out, "")
-    self.assertEqual(code, 125)
-    # Extra arguments
-    out, err, code = run_cmd(self.file_image, "fim-perms", "del", "home", "world")
-    self.assertIn("Trailing arguments for fim-perms: ['world',]", err)
     self.assertEqual(out, "")
     self.assertEqual(code, 125)
     # Trying to del 'none' permission

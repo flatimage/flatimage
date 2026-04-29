@@ -19,7 +19,7 @@ class TestFimPermsList(PermsTestBase):
   def test_list(self):
     """Test list command"""
     # Set permissions
-    run_cmd(self.file_image, "fim-perms", "add", "audio,wayland,xorg")
+    run_cmd(self.file_image, "fim-perms", "add", "audio", "wayland", "xorg")
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
     lines = out.strip().splitlines()
     # List permissions

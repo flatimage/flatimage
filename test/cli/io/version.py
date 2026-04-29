@@ -1,0 +1,143 @@
+#!/bin/python3
+"""Exact I/O tests for fim-version (stdout / stderr / exit code).
+
+The default form is the dotted short (`version.tag=<tag>`); explicit
+`--format=plain` requests the full tree (tag + commit + timestamp + root +
+dependencies). `commit` and `timestamp` vary build-to-build so they are
+regex-extracted from the live output and substituted into the expected string
+before exact comparison. `dependencies` are read from the build-time
+meta.json and folded into the expected output.
+"""
+
+import json
+import re
+from pathlib import Path
+
+from cli.test_base import TestBase
+from cli.test_runner import run_cmd_raw
+from cli.io.common import assert_parser_error
+
+
+# Hardcoded — changes only when the project is re-tagged.
+TAG = "v2.0.1"
+
+# Path to the build-time dependency metadata. The Python test container shares
+# this via --volumes-from with the dev container.
+PATH_FILE_META = Path("/workspaces/flatimage/flatimage/build/meta.json")
+
+
+def _build_deps_plain():
+  """Construct the expected `version.dependencies.*` plain lines from meta.json.
+
+  Walks the JSON the same way Printer's dotted_emit does: object keys / array
+  indices extend the dotted prefix; string leaves emit `prefix=value`.
+  """
+  meta = json.loads(PATH_FILE_META.read_text())
+  lines = []
+  for tool in sorted(meta.keys()):
+    fields = meta[tool]
+    for field in sorted(fields.keys()):
+      value = fields[field]
+      if isinstance(value, list):
+        for i, item in enumerate(value):
+          for k in sorted(item.keys()):
+            lines.append(f"version.dependencies.{tool}.{field}.{i}.{k}={item[k]}")
+      else:
+        lines.append(f"version.dependencies.{tool}.{field}={value}")
+  return "".join(line + "\n" for line in lines)
+
+
+def _build_deps_dict():
+  """Read meta.json and return as dict (for JSON expected construction)."""
+  return json.loads(PATH_FILE_META.read_text())
+
+
+class TestIoFimVersion(TestBase):
+  """Per-spec exact I/O for fim-version."""
+
+  # ----------------------------------------------------------- default
+
+  def test_default(self):
+    """Default (no --format) emits the dotted short form."""
+    out, err, code = run_cmd_raw(self.file_image, "fim-version")
+    self.assertEqual(out, f"version.tag={TAG}\n")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+
+  # ----------------------------------------------------------- short
+
+  def test_format_short(self):
+    """--format=short is a redundant alias for the default — both emit the
+    dotted short form (`version.tag=<tag>`). The bare-value form was rejected
+    on convention grounds: every read verb in the project emits dotted
+    KEY=VALUE, and fim-version is no exception."""
+    out, err, code = run_cmd_raw(self.file_image, "fim-version", "--format=short")
+    self.assertEqual(out, f"version.tag={TAG}\n")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+
+  def test_default_and_short_match(self):
+    """Default and --format=short produce byte-identical output."""
+    out_default, err_default, code_default = run_cmd_raw(self.file_image, "fim-version")
+    out_short, err_short, code_short = run_cmd_raw(self.file_image, "fim-version", "--format=short")
+    self.assertEqual(out_default, out_short)
+    self.assertEqual(err_default, err_short)
+    self.assertEqual(code_default, code_short)
+
+  # ----------------------------------------------------------- plain
+
+  def test_format_plain(self):
+    """--format=plain emits the full tree (tag + commit + timestamp + root + deps)."""
+    out, err, code = run_cmd_raw(self.file_image, "fim-version", "--format=plain")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    m_commit = re.search(r"^version\.commit=([0-9a-f]{4,40})$", out, re.MULTILINE)
+    m_ts = re.search(r"^version\.timestamp=(\d{14})$", out, re.MULTILINE)
+    self.assertIsNotNone(m_commit, "version.commit line missing or malformed")
+    self.assertIsNotNone(m_ts, "version.timestamp line missing or malformed")
+    expected = (
+      f"version.commit={m_commit.group(1)}\n"
+      f"{_build_deps_plain()}"
+      f"version.root=\n"
+      f"version.tag={TAG}\n"
+      f"version.timestamp={m_ts.group(1)}\n"
+    )
+    self.assertEqual(out, expected)
+
+  # ----------------------------------------------------------- json
+
+  def test_format_json(self):
+    """--format=json emits the full tree as pretty-printed JSON."""
+    out, err, code = run_cmd_raw(self.file_image, "fim-version", "--format=json")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    parsed = json.loads(out)
+    version = parsed["version"]
+    self.assertEqual(version["tag"], TAG)
+    self.assertEqual(version["root"], "")
+    self.assertRegex(version["commit"], r"^[0-9a-f]{4,40}$")
+    self.assertRegex(version["timestamp"], r"^\d{14}$")
+    self.assertEqual(version["dependencies"], _build_deps_dict())
+    # Reconstruct the expected JSON byte-for-byte and compare.
+    expected_obj = {
+      "version": {
+        "commit": version["commit"],
+        "dependencies": _build_deps_dict(),
+        "root": "",
+        "tag": TAG,
+        "timestamp": version["timestamp"],
+      }
+    }
+    expected = json.dumps(expected_obj, indent=2, sort_keys=True) + "\n"
+    self.assertEqual(out, expected)
+
+  # ----------------------------------------------------------- error paths
+
+  def test_invalid_format(self):
+    out, err, code = run_cmd_raw(self.file_image, "fim-version", "--format=garbage")
+    assert_parser_error(self, out, err, code, "Invalid format")
+
+  def test_trailing_args(self):
+    out, err, code = run_cmd_raw(self.file_image, "fim-version", "garbage")
+    assert_parser_error(self, out, err, code,
+      "Trailing arguments for fim-version: ['garbage',]")

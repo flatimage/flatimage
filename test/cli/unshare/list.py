@@ -37,7 +37,7 @@ class TestFimUnshareList(UnshareTestBase):
 
   def test_list_multiple_options(self):
     """Test listing multiple unshare options"""
-    run_cmd(self.file_image, "fim-unshare", "add", "user,ipc,pid")
+    run_cmd(self.file_image, "fim-unshare", "add", "user", "ipc", "pid")
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
     self.assertEqual(err, "")
@@ -66,7 +66,7 @@ class TestFimUnshareList(UnshareTestBase):
 
   def test_list_output_format(self):
     """Test that list output is one option per line"""
-    run_cmd(self.file_image, "fim-unshare", "add", "ipc,pid,uts")
+    run_cmd(self.file_image, "fim-unshare", "add", "ipc", "pid", "uts")
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
     self.assertEqual(err, "")
@@ -79,7 +79,7 @@ class TestFimUnshareList(UnshareTestBase):
 
   def test_list_sorted_output(self):
     """Test that list output is sorted alphabetically"""
-    run_cmd(self.file_image, "fim-unshare", "add", "uts,ipc,pid")
+    run_cmd(self.file_image, "fim-unshare", "add", "uts", "ipc", "pid")
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
     self.assertEqual(err, "")
@@ -107,7 +107,7 @@ class TestFimUnshareList(UnshareTestBase):
     self.assertEqual(out.strip(), "ipc")
 
     # Add more
-    run_cmd(self.file_image, "fim-unshare", "add", "pid,uts")
+    run_cmd(self.file_image, "fim-unshare", "add", "pid", "uts")
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
     lines = out.strip().splitlines()
     self.assertEqual(len(lines), 3)
@@ -115,10 +115,10 @@ class TestFimUnshareList(UnshareTestBase):
   def test_list_after_del(self):
     """Test listing after deleting options"""
     # Add options
-    run_cmd(self.file_image, "fim-unshare", "add", "user,ipc,pid,net")
+    run_cmd(self.file_image, "fim-unshare", "add", "user", "ipc", "pid", "net")
 
     # Delete some
-    run_cmd(self.file_image, "fim-unshare", "del", "ipc,net")
+    run_cmd(self.file_image, "fim-unshare", "del", "ipc", "net")
 
     # List remaining
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
@@ -134,10 +134,10 @@ class TestFimUnshareList(UnshareTestBase):
   def test_list_after_set(self):
     """Test listing after setting options (replacing)"""
     # Add initial options
-    run_cmd(self.file_image, "fim-unshare", "add", "ipc,pid")
+    run_cmd(self.file_image, "fim-unshare", "add", "ipc", "pid")
 
     # Set different options
-    run_cmd(self.file_image, "fim-unshare", "set", "user,uts")
+    run_cmd(self.file_image, "fim-unshare", "set", "user", "uts")
 
     # List should show only the new ones
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
@@ -153,7 +153,7 @@ class TestFimUnshareList(UnshareTestBase):
   def test_list_after_clear(self):
     """Test listing after clearing all options"""
     # Add options
-    run_cmd(self.file_image, "fim-unshare", "add", "ipc,pid,uts")
+    run_cmd(self.file_image, "fim-unshare", "add", "ipc", "pid", "uts")
 
     # Clear
     run_cmd(self.file_image, "fim-unshare", "clear")

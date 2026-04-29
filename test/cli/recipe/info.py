@@ -67,15 +67,15 @@ class TestFimRecipeInfo(RecipeTestBase):
     self.assertIn("Missing 'packages' field", err)
     self.assertEqual(code, 125)
 
-  def test_info_multiple_recipes_comma_separated(self):
-    """Test info on multiple recipes with comma-separated names"""
+  def test_info_multiple_recipes_space_separated(self):
+    """Test info on multiple recipes with space-separated names"""
     # Create two mock recipes
     mock1 = {"description": "First recipe", "packages": ["pkg1"]}
     mock2 = {"description": "Second recipe", "packages": ["pkg2"]}
     self.create_mock_recipe("recipe1", mock1)
     self.create_mock_recipe("recipe2", mock2)
     # Get recipe info
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "recipe1,recipe2")
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "info", "recipe1", "recipe2")
     # Should display info for both recipes
     self.assertIn("Recipe: recipe1", out)
     self.assertIn("pkg1", out)

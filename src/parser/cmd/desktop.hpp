@@ -207,7 +207,7 @@ namespace fs = std::filesystem;
 {
   fs::path xdg_data_home = Pop(ns_env::xdg_data_home());
   fs::path path_bin_mime = Pop(ns_env::search_path("update-mime-database"));
-  logger("I::Updating mime database '{}'", xdg_data_home);
+  logger("D::Updating mime database '{}'", xdg_data_home);
   Pop(ns_subprocess::Subprocess(path_bin_mime)
     .with_args(xdg_data_home / "mime")
     .with_streams(ns_subprocess::stream::null(), std::cout, std::cerr)
@@ -290,7 +290,7 @@ namespace fs = std::filesystem;
   // Check if should update mime database
   if(is_update_mime_database(path_file_binary, path_file_xml) )
   {
-    logger("I::Integrating mime database");
+    logger("D::Integrating mime database");
   }
   else
   {
@@ -503,7 +503,7 @@ namespace fs = std::filesystem;
     if (not fs::exists(path, ec)) return false;
     if (fs::remove(path, ec))
     {
-      logger("I::Removed file '{}'", path);
+      logger("D::Removed file '{}'", path);
       return true;
     }
     if (ec) { logger("E::Could not remove '{}': {}", path, ec.message()); }
@@ -517,7 +517,7 @@ namespace fs = std::filesystem;
     auto str_entry = Pop(ns_reserved::ns_desktop::ns_entry::read(fim.path.bin.self));
     if (not str_entry.empty())
     {
-      logger("I::Writing custom desktop entry from override slot");
+      logger("D::Writing custom desktop entry from override slot");
       Pop(ns_fs::create_directories(path_file_desktop.parent_path()));
       std::ofstream file_desktop(path_file_desktop, std::ios::out | std::ios::trunc);
       Ensure(file_desktop.is_open(), "E::Could not open desktop file {}", path_file_desktop);
@@ -525,7 +525,7 @@ namespace fs = std::filesystem;
     }
     else
     {
-      logger("I::Integrating desktop entry");
+      logger("D::Integrating desktop entry");
       Pop(integrate_desktop_entry(desktop, fim.path.bin.self));
     }
   }
@@ -541,7 +541,7 @@ namespace fs = std::filesystem;
     auto str_mimetype = Pop(ns_reserved::ns_desktop::ns_mimetype::read(fim.path.bin.self));
     if (not str_mimetype.empty())
     {
-      logger("I::Writing custom mime XML from override slot");
+      logger("D::Writing custom mime XML from override slot");
       Pop(ns_fs::create_directories(path_file_mimetype.parent_path()));
       std::ofstream file_mimetype(path_file_mimetype, std::ios::out | std::ios::trunc);
       Ensure(file_mimetype.is_open(), "E::Could not open mimetype file {}", path_file_mimetype);
@@ -552,7 +552,7 @@ namespace fs = std::filesystem;
     }
     else
     {
-      logger("I::Integrating mime database");
+      logger("D::Integrating mime database");
       Pop(integrate_mime_database(desktop, fim.path.bin.self));
     }
   }
@@ -574,7 +574,7 @@ namespace fs = std::filesystem;
     }
     else
     {
-      logger("I::Integrating desktop icons");
+      logger("D::Integrating desktop icons");
       if (auto ret = integrate_icons(fim, desktop); not ret)
       {
         logger("D::Could not integrate icons: '{}'", ret.error());
@@ -644,7 +644,7 @@ namespace fs = std::filesystem;
   // Check if is a local path
   return_if (not is_url, fs::path{icon_str}, "D::Icon is a local file at '{}'", icon_str);
   // Download remote icon
-  logger("I::Icon is an URL: {}", icon_str);
+  logger("D::Icon is an URL: {}", icon_str);
   // Resolve extension from URL (after last dot)
   std::string extension = ({
     auto pos = icon_str.find_last_of('.');
@@ -666,7 +666,7 @@ namespace fs = std::filesystem;
   return_if (int exit_code = child->wait().value_or(-1); exit_code != 0
     , Error("E::wget failed with exit code: {} for URL: {}", exit_code, icon_str);
   );
-  logger("I::Successfully downloaded icon to: {}", path_file_icon_downloaded);
+  logger("D::Successfully downloaded icon to: {}", path_file_icon_downloaded);
   return path_file_icon_downloaded;
 }
 
@@ -729,7 +729,9 @@ namespace fs = std::filesystem;
 [[nodiscard]] inline Value<void> integrations_set(ns_config::FlatImage const& fim, std::set<IntegrationItem> set_integrations)
 {
   auto str_json = Pop(ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self));
-  auto desktop = Pop(ns_db::ns_desktop::deserialize(str_json));
+  auto desktop = str_json.empty()
+    ? ns_db::ns_desktop::Desktop{}
+    : Pop(ns_db::ns_desktop::deserialize(str_json));
   desktop.set_integrations(set_integrations);
   auto str_raw_json = Pop(ns_db::ns_desktop::serialize(desktop));
   Pop(ns_reserved::ns_desktop::ns_manifest::write(fim.path.bin.self, str_raw_json));
@@ -745,6 +747,7 @@ namespace fs = std::filesystem;
 [[nodiscard]] inline Value<std::set<IntegrationItem>> integrations_show(ns_config::FlatImage const& fim)
 {
   auto str_json = Pop(ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self));
+  if (str_json.empty()) { return std::set<IntegrationItem>{}; }
   auto desktop = Pop(ns_db::ns_desktop::deserialize(str_json));
   return desktop.get_integrations();
 }
@@ -758,6 +761,7 @@ namespace fs = std::filesystem;
 [[nodiscard]] inline Value<void> integrations_clear(ns_config::FlatImage const& fim)
 {
   auto str_json = Pop(ns_reserved::ns_desktop::ns_manifest::read(fim.path.bin.self));
+  if (str_json.empty()) { return Value<void>{}; }
   auto desktop = Pop(ns_db::ns_desktop::deserialize(str_json));
   desktop.set_integrations({});
   auto str_raw_json = Pop(ns_db::ns_desktop::serialize(desktop));

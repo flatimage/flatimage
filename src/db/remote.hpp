@@ -47,7 +47,7 @@ namespace fs = std::filesystem;
   ns_db::Db db;
   // Insert URL
   db("url") = url;
-  logger("I::Set remote URL to '{}'", url);
+  logger("D::Set remote URL to '{}'", url);
   // Write to the database
   Pop(ns_reserved::ns_remote::write(path_file_binary, Pop(db.dump())));
   return {};
@@ -65,10 +65,10 @@ namespace fs = std::filesystem;
   ns_db::Db db = ns_db::from_string(
     Pop(ns_reserved::ns_remote::read(path_file_binary))
   ).value_or(ns_db::Db());
-  // Check if URL exists
+  // Empty state (no URL configured) is a valid result, not an error
   if (db.empty() or not db.contains("url"))
   {
-    return Error("E::No remote URL configured");
+    return std::string{};
   }
   // Return URL
   return Pop(db("url").value<std::string>(), "E::Could not read URL");
@@ -86,7 +86,7 @@ namespace fs = std::filesystem;
   ns_db::Db db;
   // Write empty database
   Pop(ns_reserved::ns_remote::write(path_file_binary, Pop(db.dump())));
-  logger("I::Cleared remote URL");
+  logger("D::Cleared remote URL");
   return {};
 }
 

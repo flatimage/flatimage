@@ -109,7 +109,7 @@ namespace ns_recipe
 {
   // Download tarball to temp file
   fs::path path_file_tarball = Try(fs::temp_directory_path()) / "recipes.tar.gz";
-  logger("I::Downloading recipes from '{}'", url_remote);
+  logger("D::Downloading recipes from '{}'", url_remote);
   int code_wget = Pop(ns_subprocess::Subprocess(path_bin_wget)
     .with_args("-q", "-O", path_file_tarball, url_remote)
     .spawn()->wait());
@@ -122,14 +122,14 @@ namespace ns_recipe
   }
   // Extract tarball — strip the top-level directory
   Pop(ns_fs::create_directories(path_dir_recipes));
-  logger("I::Extracting recipes to '{}'", path_dir_recipes.string());
+  logger("D::Extracting recipes to '{}'", path_dir_recipes.string());
   int code_tar = Pop(ns_subprocess::Subprocess(path_bin_tar)
     .with_args("-xzf", path_file_tarball, "-C", path_dir_recipes, "--strip-components=1")
     .spawn()->wait());
   Ensure(code_tar == 0, "E::Failed to extract recipes tarball (tar exited with code {})", code_tar);
   // Clean up tarball
   Try(fs::remove(path_file_tarball));
-  logger("I::Recipes fetched successfully");
+  logger("D::Recipes fetched successfully");
   return {};
 }
 
@@ -220,13 +220,13 @@ namespace ns_recipe
     if(recipe_obj.get_desktop())
     {
       desktop = recipe_obj.get_desktop();
-      logger("I::Found desktop integration in recipe '{}'", recipe);
+      logger("D::Found desktop integration in recipe '{}'", recipe);
     }
   }
   // Install via flatroot
   fs::path path_dir_root = fim.path.dir.host_data_roots / fim.name_root_active;
   std::string arg_from = std::format("{}:{}", dist.name, dist.release);
-  logger("I::Installing {} packages via flatroot (from: {})", packages.size(), arg_from);
+  logger("D::Installing {} packages via flatroot (from: {})", packages.size(), arg_from);
 
   // Set PATH to include FlatImage's extracted binaries
   std::string env_path = std::format("{}:{}", fim.path.dir.app_bin.string(),
@@ -247,7 +247,7 @@ namespace ns_recipe
   // Setup desktop integration if found
   if(desktop)
   {
-    logger("I::Setting up desktop integration from recipe");
+    logger("D::Setting up desktop integration from recipe");
     // Serialize desktop object to JSON and write to temporary file
     std::string desktop_json = Pop(ns_db::ns_desktop::serialize(Pop(desktop)));
     fs::path path_file_desktop_json = Try(fs::temp_directory_path()) / "recipe_desktop.json";
@@ -262,7 +262,7 @@ namespace ns_recipe
     }
     else
     {
-      logger("I::Desktop manifest applied successfully");
+      logger("D::Desktop manifest applied successfully");
     }
     // Clean up temporary file
     Try(fs::remove(path_file_desktop_json));

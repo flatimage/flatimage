@@ -341,8 +341,8 @@ inline std::string perms_usage()
       { "set", "Replace all permissions with the specified set" },
       { "perms...", "One or more permissions" },
     })
-    .with_example("fim-perms add home,network,gpu")
-    .with_example("fim-perms set wayland,audio,network")
+    .with_example("fim-perms add home network gpu")
+    .with_example("fim-perms set wayland audio network")
     .with_note("The 'all' permission sets all available permissions and cannot be combined with other permissions")
     .with_usage("fim-perms <list|clear>")
     .with_args({
@@ -383,19 +383,24 @@ inline std::string recipe_usage()
     })
     .with_note("Downloads archive from the URL set by 'fim-remote set <url>'")
     .with_example(R"(fim-recipe fetch)")
-    .with_usage("fim-recipe <info> <recipes>")
+    .with_usage("fim-recipe <info> <recipes...>")
     .with_args({
       { "info", "Display information about locally cached recipes" },
-      { "recipes", "Name(s) of the recipe(s) to inspect (comma-separated)" },
+      { "recipes...", "Name(s) of the recipe(s) to inspect (space-separated)" },
     })
     .with_example(R"(fim-recipe info gpu)")
-    .with_usage("fim-recipe <install> <recipes>")
+    .with_usage("fim-recipe <install> <recipes...>")
     .with_args({
       { "install", "Install packages from recipes (requires a root system)" },
-      { "recipes", "Name(s) of the recipe(s) to install (comma-separated)" },
+      { "recipes...", "Name(s) of the recipe(s) to install (space-separated)" },
     })
     .with_note("Recipes are auto-fetched if not cached locally")
-    .with_example(R"(fim-recipe install gpu,audio,xorg)")
+    .with_example(R"(fim-recipe install gpu audio xorg)")
+    .with_usage("fim-recipe <list>")
+    .with_args({
+      { "list", "List cached recipes grouped by distribution and release" },
+    })
+    .with_example(R"(fim-recipe list)")
     .get();
 }
 
@@ -416,12 +421,12 @@ inline std::string root_usage()
       { "system", "Manage roots already installed on this image" },
       { "list", "List installed root systems with the active marker" },
     })
-    .with_usage("fim-root system set <name>")
+    .with_usage("fim-root system use <name>")
     .with_args({
-      { "set", "Switch the active root system to <name>" },
+      { "use", "Switch the active root system to <name>" },
       { "name", "Name of an installed root (see system list)" },
     })
-    .with_example(R"(fim-root system set arch-rolling)")
+    .with_example(R"(fim-root system use arch-rolling)")
     .with_usage("fim-root system show")
     .with_args({
       { "show", "Print the active root system name (or '(none)')" },
@@ -441,10 +446,10 @@ inline std::string unshare_usage()
       { "add", "Enable one or more unshare options" },
       { "del", "Remove one or more unshare options" },
       { "set", "Replace all unshare options with the specified set" },
-      { "options...", "One or more unshare options (comma-separated)" },
+      { "options...", "One or more unshare options (space-separated)" },
     })
-    .with_example("fim-unshare add ipc,pid")
-    .with_example("fim-unshare set user,ipc,net")
+    .with_example("fim-unshare add ipc pid")
+    .with_example("fim-unshare set user ipc net")
     .with_note("The 'all' option enables all available unshare options and cannot be combined with others")
     .with_usage("fim-unshare <list|clear>")
     .with_args({
@@ -458,12 +463,16 @@ inline std::string version_usage()
 {
   return HelpEntry{"fim-version"}
     .with_description("Displays version information of FlatImage")
-    .with_usage("fim-version <short|full|deps>")
+    .with_usage("fim-version [--format=<plain|short|json>]")
     .with_args({
-      { "short", "Displays the version as a string" },
-      { "full", "Displays the version and build information in json" },
-      { "deps", "Displays dependencies metadata in json" },
+      { "--format=plain", "Full build metadata + dependency tree, dotted KEY=VALUE" },
+      { "--format=short", "Just 'version.tag=<semver>' (alias for the default)" },
+      { "--format=json",  "Same content as plain, formatted as JSON" },
     })
+    .with_note("With no --format flag, prints only 'version.tag=<semver>'.")
+    .with_example("fim-version")
+    .with_example("fim-version --format=plain")
+    .with_example("fim-version --format=json")
     .get();
 }
 

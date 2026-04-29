@@ -167,6 +167,22 @@ class VecArgs
  * @param tok Token to parse
  * @return Value<CmdBind::Binding> Parsed binding or descriptive error
  */
+[[nodiscard]] inline Value<std::pair<Format, std::vector<std::string>>>
+  parse_format_args(std::vector<std::string> const& args)
+{
+  auto flags = Pop(ns_flags::Flags::parse(args, {
+    { .name = "--format", .type = ns_flags::FlagType::STRING },
+  }));
+  Format format = Format::NONE;
+  if (flags.has("--format"))
+  {
+    format = Pop(Format::from_string(Pop(flags.get_string("--format"))), "C::Invalid format");
+    Ensure(format != Format::NONE, "C::Invalid format value");
+  }
+  return std::make_pair(format, flags.get_positionals());
+}
+
+
 [[nodiscard]] inline Value<CmdBind::Binding> parse_binding(std::string_view tok)
 {
   auto first = tok.find(':');
@@ -267,7 +283,7 @@ class VecArgs
         case CmdRootOp::SYSTEM:
         {
           return_if(args.empty()
-            , Error("C::Missing op for 'fim-root system' (list,set,show)")
+            , Error("C::Missing op for 'fim-root system' (list,use,show)")
           );
           CmdRootSystemOp sys_op = Pop(
               CmdRootSystemOp::from_string(Pop(args.pop_front<"C::Missing system operation">()))
@@ -276,24 +292,28 @@ class VecArgs
           switch(sys_op)
           {
             case CmdRootSystemOp::LIST:
-              return_if(not args.empty()
-                , Error("C::'fim-root system list' takes no arguments")
-              );
-              cmd_root.sub_cmd = CmdRoot::SystemList{};
-              break;
-            case CmdRootSystemOp::SET:
+            {
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-root system list: {}", positionals);
+              args.clear();
+              cmd_root.sub_cmd = CmdRoot::SystemList{.format = format};
+            }
+            break;
+            case CmdRootSystemOp::USE:
               return_if(args.size() != 1
-                , Error("C::'fim-root system set' takes exactly one argument: <name>")
+                , Error("C::'fim-root system use' takes exactly one argument: <name>")
               );
-              cmd_root.sub_cmd = CmdRoot::SystemSet{.name = args.data().front()};
+              cmd_root.sub_cmd = CmdRoot::SystemUse{.name = args.data().front()};
               args.clear();
               break;
             case CmdRootSystemOp::SHOW:
-              return_if(not args.empty()
-                , Error("C::'fim-root system show' takes no arguments")
-              );
-              cmd_root.sub_cmd = CmdRoot::SystemShow{};
-              break;
+            {
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-root system show: {}", positionals);
+              args.clear();
+              cmd_root.sub_cmd = CmdRoot::SystemShow{.format = format};
+            }
+            break;
             case CmdRootSystemOp::NONE:
               return Error("C::Invalid system operation");
           }
@@ -315,11 +335,14 @@ class VecArgs
       );
       auto f_process_permissions = [&] -> Value<std::set<CmdPerms::Permission>>
       {
+        auto const& tokens = args.data();
+        Ensure(not tokens.empty(), "C::No arguments for '{}' command", op.lower());
         std::set<CmdPerms::Permission> permissions;
-        for(auto arg : ns_vector::from_string(Pop(args.pop_front<"C::No arguments for '{}' command">(op)), ','))
+        for(auto const& tok : tokens)
         {
-          permissions.insert(Pop(CmdPerms::Permission::from_string(arg), "C::Invalid permission"));
+          permissions.insert(Pop(CmdPerms::Permission::from_string(tok), "C::Invalid permission"));
         }
+        args.clear();
         return permissions;
       };
       // Process Ops
@@ -343,7 +366,10 @@ class VecArgs
         break;
         case CmdPermsOp::LIST:
         {
-          cmd_perms.sub_cmd = CmdPerms::List{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-perms list: {}", positionals);
+          args.clear();
+          cmd_perms.sub_cmd = CmdPerms::List{.format = format};
         }
         break;
         case CmdPermsOp::CLEAR:
@@ -371,7 +397,7 @@ class VecArgs
       // Gather arguments with key/values if any
       auto f_process_variables = [&] -> Value<std::vector<std::string>>
       {
-        Ensure(not args.empty(),"C::Missing arguments for '{}'", op);
+        Ensure(not args.empty(),"C::Missing arguments for '{}'", op.lower());
         std::vector<std::string> out = args.data();
         args.clear();
         return out;
@@ -397,7 +423,10 @@ class VecArgs
         break;
         case CmdEnvOp::LIST:
         {
-          cmd_env.sub_cmd = CmdEnv::List{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-env list: {}", positionals);
+          args.clear();
+          cmd_env.sub_cmd = CmdEnv::List{.format = format};
         }
         break;
         case CmdEnvOp::CLEAR:
@@ -442,8 +471,13 @@ class VecArgs
               };
               break;
             case CmdDesktopVerb::SHOW:
-              manifest.sub_cmd = CmdDesktop::Manifest::Show{};
-              break;
+            {
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-desktop manifest show: {}", positionals);
+              args.clear();
+              manifest.sub_cmd = CmdDesktop::Manifest::Show{.format = format};
+            }
+            break;
             case CmdDesktopVerb::CLEAR:
               manifest.sub_cmd = CmdDesktop::Manifest::Clear{};
               break;
@@ -476,8 +510,13 @@ class VecArgs
               break;
             }
             case CmdDesktopVerb::SHOW:
-              integrations.sub_cmd = CmdDesktop::Integrations::Show{};
-              break;
+            {
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-desktop integrations show: {}", positionals);
+              args.clear();
+              integrations.sub_cmd = CmdDesktop::Integrations::Show{.format = format};
+            }
+            break;
             case CmdDesktopVerb::CLEAR:
               integrations.sub_cmd = CmdDesktop::Integrations::Clear{};
               break;
@@ -497,8 +536,13 @@ class VecArgs
               };
               break;
             case CmdDesktopVerb::SHOW:
-              entry.sub_cmd = CmdDesktop::Entry::Show{};
-              break;
+            {
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-desktop entry show: {}", positionals);
+              args.clear();
+              entry.sub_cmd = CmdDesktop::Entry::Show{.format = format};
+            }
+            break;
             case CmdDesktopVerb::CLEAR:
               entry.sub_cmd = CmdDesktop::Entry::Clear{};
               break;
@@ -518,8 +562,13 @@ class VecArgs
               };
               break;
             case CmdDesktopVerb::SHOW:
-              mimetype.sub_cmd = CmdDesktop::Mimetype::Show{};
-              break;
+            {
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-desktop mimetype show: {}", positionals);
+              args.clear();
+              mimetype.sub_cmd = CmdDesktop::Mimetype::Show{.format = format};
+            }
+            break;
             case CmdDesktopVerb::CLEAR:
               mimetype.sub_cmd = CmdDesktop::Mimetype::Clear{};
               break;
@@ -539,8 +588,13 @@ class VecArgs
               };
               break;
             case CmdDesktopVerb::SHOW:
-              icon.sub_cmd = CmdDesktop::Icon::Show{};
-              break;
+            {
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-desktop icon show: {}", positionals);
+              args.clear();
+              icon.sub_cmd = CmdDesktop::Icon::Show{.format = format};
+            }
+            break;
             case CmdDesktopVerb::CLEAR:
               icon.sub_cmd = CmdDesktop::Icon::Clear{};
               break;
@@ -620,7 +674,10 @@ class VecArgs
             break;
             case CmdLayerStackOp::LIST:
             {
-              stack.sub_cmd = CmdLayer::Stack::List{};
+              auto [format, positionals] = Pop(parse_format_args(args.data()));
+              Ensure(positionals.empty(), "C::Trailing arguments for fim-layer stack list: {}", positionals);
+              args.clear();
+              stack.sub_cmd = CmdLayer::Stack::List{.format = format};
             }
             break;
             case CmdLayerStackOp::NONE: return Error("C::Invalid fim-layer stack verb");
@@ -681,8 +738,10 @@ class VecArgs
         break;
         case CmdBindOp::LIST:
         {
-          cmd.sub_cmd = CmdBind::List{};
-          Ensure(args.empty(),"C::'list' command takes no arguments");
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-bind list: {}", positionals);
+          args.clear();
+          cmd.sub_cmd = CmdBind::List{.format = format};
         }
         break;
         case CmdBindOp::SET:
@@ -715,7 +774,7 @@ class VecArgs
       auto f_process_options = [&] -> Value<std::set<Option>>
       {
         auto const& tokens = args.data();
-        Ensure(not tokens.empty(), "C::No arguments for '{}' command", op);
+        Ensure(not tokens.empty(), "C::No arguments for '{}' command", op.lower());
         std::set<Option> options;
         for(auto const& tok : tokens)
         {
@@ -747,7 +806,10 @@ class VecArgs
         break;
         case CmdOptionsOp::LIST:
         {
-          cmd_options.sub_cmd = CmdOptions::List{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-options list: {}", positionals);
+          args.clear();
+          cmd_options.sub_cmd = CmdOptions::List{.format = format};
         }
         break;
         case CmdOptionsOp::CLEAR:
@@ -787,7 +849,10 @@ class VecArgs
         break;
         case CmdBootOp::SHOW:
         {
-          cmd_boot.sub_cmd = CmdBoot::Show{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-boot show: {}", positionals);
+          args.clear();
+          cmd_boot.sub_cmd = CmdBoot::Show{.format = format};
         }
         break;
         case CmdBootOp::CLEAR:
@@ -822,7 +887,10 @@ class VecArgs
         break;
         case CmdRemoteOp::SHOW:
         {
-          cmd_remote.sub_cmd = CmdRemote::Show{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-remote show: {}", positionals);
+          args.clear();
+          cmd_remote.sub_cmd = CmdRemote::Show{.format = format};
         }
         break;
         case CmdRemoteOp::CLEAR:
@@ -842,18 +910,10 @@ class VecArgs
     {
       // Check op
       CmdRecipeOp op = Pop(CmdRecipeOp::from_string(
-        Pop(args.pop_front<"C::Missing op for 'fim-recipe' (<fetch|info|install>)">())
+        Pop(args.pop_front<"C::Missing op for 'fim-recipe' (<fetch|info|install|list>)">())
       ), "C::Invalid recipe operation");
       // Build command
       CmdRecipe cmd_recipe;
-      auto f_parse_recipes = [](auto& args) -> Value<std::vector<std::string>>
-      {
-          std::vector<std::string> recipes = Pop(args.template pop_front<"C::Missing recipe for operation">())
-            | std::views::split(',')
-            | std::ranges::to<std::vector<std::string>>();
-          Ensure(not recipes.empty(), "C::Recipe argument is empty");
-          return recipes;
-      };
       switch(op)
       {
         case CmdRecipeOp::FETCH:
@@ -863,12 +923,26 @@ class VecArgs
         break;
         case CmdRecipeOp::INFO:
         {
-          cmd_recipe.sub_cmd = CmdRecipe::Info { .recipes = Pop(f_parse_recipes(args), "C::Invalid recipes") };
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(not positionals.empty(), "C::Missing recipes for 'info'");
+          args.clear();
+          cmd_recipe.sub_cmd = CmdRecipe::Info { .recipes = std::move(positionals), .format = format };
         }
         break;
         case CmdRecipeOp::INSTALL:
         {
-          cmd_recipe.sub_cmd = CmdRecipe::Install { .recipes = Pop(f_parse_recipes(args), "C::Invalid recipes") };
+          std::vector<std::string> recipes = args.data();
+          Ensure(not recipes.empty(), "C::Missing recipes for 'install'");
+          args.clear();
+          cmd_recipe.sub_cmd = CmdRecipe::Install { .recipes = std::move(recipes) };
+        }
+        break;
+        case CmdRecipeOp::LIST:
+        {
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-recipe list: {}", positionals);
+          args.clear();
+          cmd_recipe.sub_cmd = CmdRecipe::List{.format = format};
         }
         break;
         case CmdRecipeOp::NONE: return Error("C::Invalid recipe operation");
@@ -901,7 +975,10 @@ class VecArgs
         break;
         case CmdInstanceOp::LIST:
         {
-          cmd.sub_cmd = CmdInstance::List{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-instance list: {}", positionals);
+          args.clear();
+          cmd.sub_cmd = CmdInstance::List{.format = format};
         }
         break;
         case CmdInstanceOp::NONE: return Error("C::Invalid instance operation");
@@ -937,7 +1014,10 @@ class VecArgs
         break;
         case CmdOverlayOp::SHOW:
         {
-          cmd.sub_cmd = CmdOverlay::Show{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-overlay show: {}", positionals);
+          args.clear();
+          cmd.sub_cmd = CmdOverlay::Show{.format = format};
         }
         break;
         case CmdOverlayOp::NONE:
@@ -958,11 +1038,14 @@ class VecArgs
       );
       auto f_process_unshares = [&] -> Value<std::set<CmdUnshare::Unshare>>
       {
+        auto const& tokens = args.data();
+        Ensure(not tokens.empty(), "C::No arguments for '{}' command", op.lower());
         std::set<CmdUnshare::Unshare> unshares;
-        for(auto arg : ns_vector::from_string(Pop(args.pop_front<"C::No arguments for '{}' command">(op)), ','))
+        for(auto const& tok : tokens)
         {
-          unshares.insert(Pop(CmdUnshare::Unshare::from_string(arg), "C::Invalid unshare option"));
+          unshares.insert(Pop(CmdUnshare::Unshare::from_string(tok), "C::Invalid unshare option"));
         }
+        args.clear();
         return unshares;
       };
       // Process Ops
@@ -986,7 +1069,10 @@ class VecArgs
         break;
         case CmdUnshareOp::LIST:
         {
-          cmd_unshare.sub_cmd = CmdUnshare::List{};
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-unshare list: {}", positionals);
+          args.clear();
+          cmd_unshare.sub_cmd = CmdUnshare::List{.format = format};
         }
         break;
         case CmdUnshareOp::CLEAR:
@@ -1004,23 +1090,12 @@ class VecArgs
       return CmdType{cmd_unshare};
     }
 
-    // Select or show the current overlay filesystem
     case FimCommand::VERSION:
     {
-      constexpr ns_string::static_string msg = "C::Missing op for 'fim-version' (<short|full|deps>)";
-      // Get op
-      CmdVersionOp op = Pop(CmdVersionOp::from_string(Pop(args.pop_front<msg>())), "C::Invalid version operation");
-      // Build command
-      CmdVersion cmd;
-      switch(op)
-      {
-        case CmdVersionOp::SHORT: cmd.sub_cmd = CmdVersion::Short{}; break;
-        case CmdVersionOp::FULL: cmd.sub_cmd = CmdVersion::Full{}; break;
-        case CmdVersionOp::DEPS: cmd.sub_cmd = CmdVersion::Deps{}; break;
-        case CmdVersionOp::NONE: return Error("C::Invalid operation for fim-version");
-      }
-      Ensure(args.empty(),"C::Trailing arguments for fim-version: {}", args.data());
-      return CmdType(cmd);
+      auto [format, positionals] = Pop(parse_format_args(args.data()));
+      Ensure(positionals.empty(), "C::Trailing arguments for fim-version: {}", positionals);
+      args.clear();
+      return CmdType(CmdVersion{.sub_cmd = CmdVersion::Show{.format = format}});
     }
 
     // Use the default startup command
@@ -1029,7 +1104,7 @@ class VecArgs
       if (args.empty())
       {
         std::cerr << ns_cmd::ns_help::help_usage() << '\n';
-        return CmdType(CmdExit{});
+        return Error("C::Missing topic for fim-help");
       }
 
       std::string help_topic = Pop(args.pop_front<"C::Missing argument for 'fim-help'">());
