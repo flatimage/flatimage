@@ -146,11 +146,11 @@ inline void Binds::erase(size_t index)
 {
   if (std::erase_if(m_binds, [&](auto&& bind){ return bind.index == index; }) > 0)
   {
-    logger("I::Erase element with index '{}'", index);
+    logger("D::Erase element with index '{}'", index);
   }
   else
   {
-    logger("I::No element with index '{}' found", index);
+    logger("W::No element with index '{}' found", index);
   }
   for(long i{}; auto& bind : m_binds) { bind.index = i++; }
 }
@@ -199,7 +199,7 @@ inline bool Binds::empty() const noexcept
         .path_dst = Pop(value("dst").template value<std::string>()),
         .type = (type == "ro")? Type::RO
           : (type == "rw")? Type::RW
-          : (type == "rw")? Type::DEV
+          : (type == "dev")? Type::DEV
           : Type::NONE
       });
     }
