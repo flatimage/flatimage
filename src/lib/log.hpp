@@ -249,7 +249,7 @@ inline void Logger::set_sink_file(fs::path const& path_file_sink)
   {
     if(path_file_sink != "/dev/null")
     {
-      std::println("D::Logger file: {}", path_file_sink.string());
+      std::println(std::cerr, "D::Logger file: {}", path_file_sink.string());
     }
   }
   // File output stream
@@ -257,7 +257,7 @@ inline void Logger::set_sink_file(fs::path const& path_file_sink)
   // Check if file was opened successfully
   if(not m_sink.is_open())
   {
-    std::println("E::Could not open file '{}'", path_file_sink.string());
+    std::println(std::cerr, "E::Could not open file '{}'", path_file_sink.string());
   }
 }
 
