@@ -23,7 +23,7 @@ class TestFimEnvAdd(EnvTestBase):
     # No variables
     out,err,code = run_cmd(self.file_image, "fim-env", "add")
     self.assertEqual(out, "")
-    self.assertIn("Missing arguments for 'ADD'", err)
+    self.assertIn("Missing arguments for 'add'", err)
     self.assertEqual(code, 125)
     # Multiple variables
     run_cmd(self.file_image, "fim-env", "add", "HELLO=WORLD", "TEST=ME")
@@ -39,8 +39,7 @@ class TestFimEnvAdd(EnvTestBase):
   def test_runtime_defined_variables(self):
     """Test adding variables with runtime evaluation."""
     out,err,code = run_cmd(self.file_image, "fim-env", "add", '$(echo $META)=WORLD', 'TEST=$(echo $SOMETHING)')
-    self.assertIn("Included variable '$(echo $META)' with value 'WORLD'", out)
-    self.assertIn("Included variable 'TEST' with value '$(echo $SOMETHING)'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     
@@ -49,7 +48,7 @@ class TestFimEnvAdd(EnvTestBase):
     runtime_env["SOMETHING"] = "ELSE"
     out,err,code = run_cmd(self.file_image, "fim-env", "list", env=runtime_env)
     lines = out.splitlines()
-    self.assertEqual(lines[0], "NAME=WORLD")
-    self.assertEqual(lines[1], "TEST=ELSE")
+    self.assertEqual(lines[0], "env.NAME=WORLD")
+    self.assertEqual(lines[1], "env.TEST=ELSE")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

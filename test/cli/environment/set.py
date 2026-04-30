@@ -18,7 +18,7 @@ class TestFimEnvSet(EnvTestBase):
     # No variables
     out,err,code = run_cmd(self.file_image, "fim-env", "set")
     self.assertEqual(out, "")
-    self.assertIn("Missing arguments for 'SET'", err)
+    self.assertIn("Missing arguments for 'set'", err)
     self.assertEqual(code, 125)
     # Multiple variables
     run_cmd(self.file_image, "fim-env", "add", "HELLO=WORLD", "TEST=ME")
@@ -28,5 +28,5 @@ class TestFimEnvSet(EnvTestBase):
     self.assertEqual(code, 0)
     lines = out.splitlines()
     self.assertEqual(len(lines), 2)
-    self.assertEqual(lines[0], "IMADE=THIS")
-    self.assertEqual(lines[1], "NO=IDID")
+    self.assertEqual(lines[0], "env.IMADE=THIS")
+    self.assertEqual(lines[1], "env.NO=IDID")

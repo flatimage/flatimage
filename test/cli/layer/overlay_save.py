@@ -33,16 +33,18 @@ class TestFimLayerOverlaySave(LayerTestBase):
   def save_to_binary(self, content):
     """Saves a layer with a novel script that echoes 'content', appended to binary"""
     self.create_script(content)
-    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save")
-    self.assertIn("Filesystem appended to binary", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", env=env_dbg)
+    self.assertEqual(out, "")
+    self.assertIn("Filesystem appended to binary", err)
     self.assertEqual(code, 0)
     shutil.rmtree(self.dir_image, ignore_errors=True)
     self.script_exec(content, "", 0)
     out, _, code = self.script_exec(content, "", 0)
     os.environ["FIM_DEBUG"] = "1"
-    dbg, _, code = self.script_exec(None, "", 0)
+    _, dbg_err, code = self.script_exec(None, None, 0)
     os.environ["FIM_DEBUG"] = "0"
-    return (out, dbg.splitlines())
+    return (out, dbg_err.splitlines())
 
   def test_save_to_binary_default(self):
     """fim-layer overlay save (no flags) appends the live overlay to the binary"""
@@ -62,8 +64,11 @@ class TestFimLayerOverlaySave(LayerTestBase):
     # Save base root to binary first so we don't trip empty-root validation later
     run_cmd(self.file_image, "fim-layer", "overlay", "save")
     self.create_script("saved to file")
-    out, _, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", f"--to={self.file_layer}")
-    self.assertIn("Layer saved to", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save",
+                              f"--to={self.file_layer}", env=env_dbg)
+    self.assertEqual(out, "")
+    self.assertIn("Layer saved to", err)
     self.assertEqual(code, 0)
     self.assertTrue(self.file_layer.exists())
     self.assertGreater(self.file_layer.stat().st_size, 0)
@@ -71,9 +76,11 @@ class TestFimLayerOverlaySave(LayerTestBase):
     shutil.rmtree(self.get_active_root_dir(), ignore_errors=False)
     self.script_exec(None, None, 127)
     # Now add it to the stack
-    out, _, code = run_cmd(self.file_image, "fim-layer", "stack", "add", str(self.file_layer))
+    out, err, code = run_cmd(self.file_image, "fim-layer", "stack", "add",
+                              str(self.file_layer), env=env_dbg)
     self.assertEqual(code, 0)
-    self.assertIn("Included novel layer from file", out)
+    self.assertEqual(out, "")
+    self.assertIn("Included novel layer from file", err)
     shutil.rmtree(self.get_active_root_dir(), ignore_errors=False)
     self.script_exec("saved to file", None, 0)
 
@@ -81,9 +88,12 @@ class TestFimLayerOverlaySave(LayerTestBase):
     """fim-layer overlay save --to=<managed-dir> writes an auto-numbered layer-NNN.layer"""
     self.create_script("managed layer")
     layers_dir = self.dir_image / "layers"
-    out, _, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", f"--to={layers_dir}")
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", f"--to={layers_dir}",
+                              env=env_dbg)
     self.assertEqual(code, 0)
-    self.assertIn("Layer saved to", out)
+    self.assertEqual(out, "")
+    self.assertIn("Layer saved to", err)
     layer_files = list(layers_dir.glob("layer-*.layer"))
     self.assertEqual(len(layer_files), 1)
     self.assertEqual(layer_files[0].name, "layer-000.layer")
@@ -105,8 +115,11 @@ class TestFimLayerOverlaySave(LayerTestBase):
     """Auto-numbering rejects when the maximum number is reached"""
     self.create_script("managed layer fst")
     layers_dir = self.dir_image / "layers"
-    out, _, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", f"--to={layers_dir}")
-    self.assertIn("Layer saved to", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", f"--to={layers_dir}",
+                              env=env_dbg)
+    self.assertEqual(out, "")
+    self.assertIn("Layer saved to", err)
     self.assertEqual(code, 0)
     (layers_dir / "layer-000.layer").rename(layers_dir / "layer-999.layer")
     self.create_script("managed layer snd")
@@ -118,10 +131,13 @@ class TestFimLayerOverlaySave(LayerTestBase):
     """fim-layer overlay save --from=<dir> --to=<file> compresses the dir, leaves overlay alone"""
     # Pre-populate root directory used as --from source
     self.create_script("explicit source", self.dir_root / "debian-bookworm")
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
     out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save",
-                              f"--from={self.dir_root}", f"--to={self.file_layer}")
+                              f"--from={self.dir_root}", f"--to={self.file_layer}",
+                              env=env_dbg)
     self.assertEqual(code, 0)
-    self.assertIn("Layer saved to", out)
+    self.assertEqual(out, "")
+    self.assertIn("Layer saved to", err)
     self.assertTrue(self.file_layer.exists())
     self.assertGreater(self.file_layer.stat().st_size, 0)
     # Append it to the stack

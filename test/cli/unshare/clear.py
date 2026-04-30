@@ -85,7 +85,7 @@ class TestFimUnshareClear(UnshareTestBase):
 
     # Verify options weren't cleared
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "ipc")
+    self.assertEqual(out.strip(), "unshare.0=ipc")
 
   def test_clear_idempotent(self):
     """Test that clearing multiple times is idempotent"""

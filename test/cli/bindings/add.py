@@ -29,7 +29,7 @@ class TestFimBindAdd(BindTestBase):
     # Add binding and read file contents
     test_file: Path = self.create_tmp("output")
     out, err, code = run_cmd(self.file_image, "fim-bind", "add", f"{test_file}:/host/test_file:ro")
-    self.assertIn("Binding index is '0'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     test_file.write_text("binding to inside the container")
@@ -47,8 +47,7 @@ class TestFimBindAdd(BindTestBase):
     out, err, code = run_cmd(self.file_image, "fim-bind", "add",
       f"{test_file_1}:/host/a:ro",
       f"{test_file_2}:/host/b:ro")
-    self.assertIn("Binding index is '0'", out)
-    self.assertIn("Binding index is '1'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

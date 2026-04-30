@@ -23,7 +23,7 @@ class TestFimUnshareSet(UnshareTestBase):
     self.assertEqual(code, 0)
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "pid")
+    self.assertEqual(out.strip(), "unshare.0=pid")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -103,7 +103,7 @@ class TestFimUnshareSet(UnshareTestBase):
     """Test set command without arguments"""
     out, err, code = run_cmd(self.file_image, "fim-unshare", "set")
     self.assertEqual(out, "")
-    self.assertIn("No arguments for 'SET' command", err)
+    self.assertIn("No arguments for 'set' command", err)
     self.assertEqual(code, 125)
 
   def test_set_invalid_option(self):
@@ -144,6 +144,6 @@ class TestFimUnshareSet(UnshareTestBase):
 
     # Verify only ipc is set
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "ipc")
+    self.assertEqual(out.strip(), "unshare.0=ipc")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

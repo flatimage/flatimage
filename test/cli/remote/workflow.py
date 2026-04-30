@@ -19,7 +19,7 @@ class TestFimRemoteWorkflow(RemoteTestBase):
 
     # Initial state should be an archive tarball URL (set during deploy)
     out,err,code = run_cmd(self.file_image, "fim-remote", "show")
-    self.assertRegex(out, r"https://.*recipes/archive/.*\.tar\.gz$")
+    self.assertRegex(out, r"^remote=https://.*recipes/archive/.*\.tar\.gz$")
     self.assertEqual(code, 0)
 
     # Set a remote URL
@@ -28,7 +28,7 @@ class TestFimRemoteWorkflow(RemoteTestBase):
 
     # Verify it's set
     out,err,code = run_cmd(self.file_image, "fim-remote", "show")
-    self.assertEqual(out, "https://download.flatimage.io/stable")
+    self.assertEqual(out, "remote=https://download.flatimage.io/stable")
     self.assertEqual(code, 0)
 
     # Clear it
@@ -38,4 +38,4 @@ class TestFimRemoteWorkflow(RemoteTestBase):
     # Verify it's cleared
     out,err,code = run_cmd(self.file_image, "fim-remote", "show")
     self.assertEqual(out, "")
-    self.assertEqual(code, 125)
+    self.assertEqual(code, 0)

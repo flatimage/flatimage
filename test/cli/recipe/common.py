@@ -28,9 +28,11 @@ class RecipeTestBase(TestBase):
 
   def get_active_root(self):
     """Get the active root name from the image (e.g., 'debian-bookworm')"""
-    out, _, _ = run_cmd(self.file_image, "fim-version", "full")
-    data = json.loads(out)
-    return data["ROOT_ACTIVE"]
+    out, _, code = run_cmd(self.file_image, "fim-root", "system", "show",
+                            "--format=json")
+    if code != 0 or not out.strip() or out.strip() == "{}":
+      return ""
+    return json.loads(out)["root"]
 
   def get_distro_release(self):
     """Get (distro, release) tuple from the active root name"""

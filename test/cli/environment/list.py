@@ -27,10 +27,10 @@ class TestFimEnvList(EnvTestBase):
     self.assertEqual(code, 0)
     lines = out.splitlines()
     self.assertEqual(len(lines), 2)
-    self.assertEqual(lines[0], "HELLO=WORLD")
-    self.assertEqual(lines[1], "TEST=ME")
+    self.assertEqual(lines[0], "env.HELLO=WORLD")
+    self.assertEqual(lines[1], "env.TEST=ME")
     # Extra argument
     out,err,code = run_cmd(self.file_image, "fim-env", "list", "foo")
     self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-env: ['foo',]", err)
+    self.assertIn("Trailing arguments for fim-env list: ['foo',]", err)
     self.assertEqual(code, 125)

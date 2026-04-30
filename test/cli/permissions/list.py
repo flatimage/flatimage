@@ -32,5 +32,5 @@ class TestFimPermsList(PermsTestBase):
     # Extra arguments
     out, err, code = run_cmd(self.file_image, "fim-perms", "list", "foo")
     self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-perms: ['foo',]", err)
+    self.assertIn("Trailing arguments for fim-perms list: ['foo',]", err)
     self.assertEqual(code, 125)

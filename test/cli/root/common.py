@@ -1,5 +1,6 @@
 #!/bin/python3
 
+import json
 import shutil
 from pathlib import Path
 from cli.test_base import TestBase
@@ -36,6 +37,23 @@ class RootTestBase(TestBase):
   def show_active(self):
     """Show the currently active root system"""
     return run_cmd(self.file_image, "fim-root", "system", "show")
+
+  def get_roots(self):
+    """Return dict {root_name: is_active} parsed from `fim-root system list`."""
+    out, _, code = run_cmd(self.file_image, "fim-root", "system", "list",
+                            "--format=json")
+    if code != 0 or not out.strip() or out.strip() == "{}":
+      return {}
+    data = json.loads(out)
+    return {r["name"]: r["active"] == "true" for r in data.get("root", [])}
+
+  def get_active_root_name(self):
+    """Return the active root name (string) or '' if none configured."""
+    out, _, code = run_cmd(self.file_image, "fim-root", "system", "show",
+                            "--format=json")
+    if code != 0 or not out.strip() or out.strip() == "{}":
+      return ""
+    return json.loads(out)["root"]
 
   def commit_binary(self):
     """Commit current overlay to binary"""

@@ -10,7 +10,7 @@ class TestFimOptionsClear(OptionsTestBase):
     """Test clear command"""
     run_cmd(self.file_image, "fim-options", "add", "casefold", "notify")
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold\nnotify")
+    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
     # Clear
     out, err, code = run_cmd(self.file_image, "fim-options", "clear")
     self.assertEqual(out, "")

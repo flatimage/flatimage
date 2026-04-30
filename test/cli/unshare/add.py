@@ -24,7 +24,7 @@ class TestFimUnshareAdd(UnshareTestBase):
     self.assertEqual(code, 0)
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "ipc")
+    self.assertEqual(out.strip(), "unshare.0=ipc")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -59,7 +59,7 @@ class TestFimUnshareAdd(UnshareTestBase):
     self.assertEqual(code, 0)
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "ipc\npid")
+    self.assertEqual(out.strip(), "unshare.0=ipc\nunshare.1=pid")
 
     # Add more options
     out, err, code = run_cmd(self.file_image, "fim-unshare", "add", "user", "net")
@@ -107,7 +107,7 @@ class TestFimUnshareAdd(UnshareTestBase):
     """Test add command without arguments"""
     out, err, code = run_cmd(self.file_image, "fim-unshare", "add")
     self.assertEqual(out, "")
-    self.assertIn("No arguments for 'ADD' command", err)
+    self.assertIn("No arguments for 'add' command", err)
     self.assertEqual(code, 125)
 
   def test_add_invalid_option(self):
@@ -143,6 +143,6 @@ class TestFimUnshareAdd(UnshareTestBase):
     self.assertEqual(code, 0)
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "ipc")
+    self.assertEqual(out.strip(), "unshare.0=ipc")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

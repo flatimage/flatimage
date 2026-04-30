@@ -19,7 +19,7 @@ class TestFimRootSystemShow(RootTestBase):
     out, err, code = self.show_active()
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
-    self.assertEqual(out, "debian-bookworm")
+    self.assertEqual(out, "root=debian-bookworm")
 
   def test_show_after_system_use(self):
     """Test show reflects the active root after an explicit system use"""
@@ -30,4 +30,4 @@ class TestFimRootSystemShow(RootTestBase):
     out, err, code = self.show_active()
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
-    self.assertEqual(out, "alpine-v3.21")
+    self.assertEqual(out, "root=alpine-v3.21")

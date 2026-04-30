@@ -15,11 +15,9 @@ class TestFimRootSystemUse(RootTestBase):
     self.assertEqual(err, "")
     self.assertEqual(out, "")
     # Verify list shows the new active root
-    out, err, code = self.list_roots()
-    self.assertEqual(code, 0)
-    self.assertEqual(err, "")
-    self.assertIn("alpine-v3.21 (active)", out)
-    self.assertNotIn("debian-bookworm (active)", out)
+    roots = self.get_roots()
+    self.assertTrue(roots["alpine-v3.21"])
+    self.assertFalse(roots["debian-bookworm"])
 
   def test_use_nonexistent_root(self):
     """Test selecting a non-existent root fails"""

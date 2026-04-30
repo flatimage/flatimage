@@ -21,12 +21,12 @@ class TestFimBootShow(BootTestBase):
     # Trailing arguments to show
     out, err, code = run_cmd(self.file_image, "fim-boot", "show", "hello")
     self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-boot: ['hello',]", err)
+    self.assertIn("Trailing arguments for fim-boot show: ['hello',]", err)
     self.assertEqual(code, 125)
     def boot_show():
       # No arguments to show
-      out, err, code = run_cmd(self.file_image, "fim-boot", "show")
-      self.assertEqual(out, """{\n  "args": [],\n  "program": "bash"\n}""")
+      out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
+      self.assertEqual(out, """{\n  "boot": {\n    "program": "bash"\n  }\n}""")
       self.assertEqual(err, "")
       self.assertEqual(code, 0)
     # No arguments to show
@@ -36,10 +36,10 @@ class TestFimBootShow(BootTestBase):
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    out, err, code = run_cmd(self.file_image, "fim-boot", "show")
+    out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)
+    boot = json.loads(out)["boot"]
     self.assertEqual(boot["program"], "bash")
     self.assertEqual(boot["args"], ["-c", """echo "hello" "world\""""])
     # Clear argument
@@ -59,10 +59,10 @@ class TestFimBootShow(BootTestBase):
     self.assertEqual(code, 0)
 
     # Verify that show displays the correct program (echo, not bash)
-    out, err, code = run_cmd(self.file_image, "fim-boot", "show")
+    out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)
+    boot = json.loads(out)["boot"]
     self.assertEqual(boot["program"], "echo")
     self.assertEqual(boot["args"], ["hello", "world"])
 
@@ -73,10 +73,10 @@ class TestFimBootShow(BootTestBase):
     self.assertEqual(code, 0)
 
     # Verify that show displays firefox (not bash or echo)
-    out, err, code = run_cmd(self.file_image, "fim-boot", "show")
+    out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)
+    boot = json.loads(out)["boot"]
     self.assertEqual(boot["program"], "firefox")
     self.assertEqual(boot["args"], ["--no-remote", "--private-window"])
 
@@ -87,9 +87,9 @@ class TestFimBootShow(BootTestBase):
     self.assertEqual(code, 0)
 
     # After clearing, show should display default bash
-    out, err, code = run_cmd(self.file_image, "fim-boot", "show")
+    out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)
+    boot = json.loads(out)["boot"]
     self.assertEqual(boot["program"], "bash")
-    self.assertEqual(boot["args"], [])
+    self.assertEqual(boot.get("args", []), [])

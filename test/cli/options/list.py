@@ -16,11 +16,11 @@ class TestFimOptionsList(OptionsTestBase):
     # Populated
     run_cmd(self.file_image, "fim-options", "add", "casefold", "notify")
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold\nnotify")
+    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Trailing arguments
     out, err, code = run_cmd(self.file_image, "fim-options", "list", "foo")
     self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-options: ['foo',]", err)
+    self.assertIn("Trailing arguments for fim-options list: ['foo',]", err)
     self.assertEqual(code, 125)

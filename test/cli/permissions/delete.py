@@ -20,7 +20,7 @@ class TestFimPermsDel(PermsTestBase):
     """Test del command with various inputs"""
     # Missing permission
     out, err, code = run_cmd(self.file_image, "fim-perms", "del")
-    self.assertIn("No arguments for 'DEL' command", err)
+    self.assertIn("No arguments for 'del' command", err)
     self.assertEqual(out, "")
     self.assertEqual(code, 125)
     # Invalid permission

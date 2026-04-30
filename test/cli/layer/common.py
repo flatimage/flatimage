@@ -1,5 +1,6 @@
 #!/bin/python3
 
+import json
 import os
 import subprocess
 import unittest
@@ -7,6 +8,7 @@ import shutil
 from pathlib import Path
 from cli.test_base import TestBase
 from cli.test_helpers import init_debian
+from cli.test_runner import run_cmd
 
 class LayerTestBase(TestBase):
   """
@@ -40,3 +42,17 @@ class LayerTestBase(TestBase):
     with open(hello_script, "w+") as f:
       f.write('echo "{}"\n'.format(content))
     os.chmod(hello_script, 0o755)
+
+  def get_stack(self):
+    """Return the layer stack as a list of dicts {index, offset, size, path}.
+
+    Parses the JSON form of `fim-layer stack list`. Returns [] when the stack
+    is empty (the empty-tree spec emits `{}` from the JSON formatter).
+    """
+    out, _, code = run_cmd(self.file_image, "fim-layer", "stack", "list",
+                            "--format=json")
+    assert code == 0, f"fim-layer stack list failed: code={code}"
+    if not out.strip() or out.strip() == "{}":
+      return []
+    data = json.loads(out)
+    return data.get("layer", {}).get("stack", [])

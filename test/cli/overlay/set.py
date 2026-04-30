@@ -22,26 +22,26 @@ class TestFimOverlaySet(OverlayTestBase):
       self.assertEqual(code, 0)
     def check_overlay(name):
       out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
-      self.assertEqual(out, name)
+      self.assertEqual(out, f"overlay={name}")
       self.assertEqual(err, "")
       self.assertEqual(code, 0)
     def check_debug(name):
       os.environ["FIM_DEBUG"] = "1"
-      out,_,code = run_cmd(self.file_image, "fim-exec", "echo")
-      self.assertIn(f"Overlay type: {name}", out)
+      _,err,code = run_cmd(self.file_image, "fim-exec", "echo")
+      self.assertIn(f"Overlay type: {name}", err)
       self.assertEqual(code, 0)
       os.environ["FIM_DEBUG"] = "0"
     out,err,code = run_cmd(self.file_image, "fim-overlay", "set", "unionfs")
     success(out,err,code)
-    check_overlay("UNIONFS")
+    check_overlay("unionfs")
     check_debug("UNIONFS_FUSE")
     out,err,code = run_cmd(self.file_image, "fim-overlay", "set", "overlayfs")
     success(out,err,code)
-    check_overlay("OVERLAYFS")
+    check_overlay("overlayfs")
     check_debug("FUSE_OVERLAYFS")
     out,err,code = run_cmd(self.file_image, "fim-overlay", "set", "builtin")
     success(out,err,code)
-    check_overlay("BUILTIN")
+    check_overlay("builtin")
     check_debug("BUILTIN")
 
   def test_set_cli(self):
@@ -66,29 +66,29 @@ class TestFimOverlaySet(OverlayTestBase):
     """Test setting overlay type via environment variable"""
     def check_overlay(name):
       out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
-      self.assertEqual(out, name)
+      self.assertEqual(out, f"overlay={name}")
       self.assertEqual(err, "")
       self.assertEqual(code, 0)
     def check_debug(name):
       os.environ["FIM_DEBUG"] = "1"
-      out,_,code = run_cmd(self.file_image, "fim-exec", "echo")
-      self.assertIn(f"Overlay type: {name}", out)
+      _,err,code = run_cmd(self.file_image, "fim-exec", "echo")
+      self.assertIn(f"Overlay type: {name}", err)
       self.assertEqual(code, 0)
       os.environ["FIM_DEBUG"] = "0"
     os.environ["FIM_OVERLAY"] = "unionfs"
-    check_overlay("UNIONFS")
+    check_overlay("unionfs")
     check_debug("UNIONFS_FUSE")
     os.environ["FIM_OVERLAY"] = "overlayfs"
-    check_overlay("OVERLAYFS")
+    check_overlay("overlayfs")
     check_debug("FUSE_OVERLAYFS")
     os.environ["FIM_OVERLAY"] = "builtin"
-    check_overlay("BUILTIN")
+    check_overlay("builtin")
     check_debug("BUILTIN")
     # Invalid value
     os.environ["FIM_OVERLAY"] = "hello"
-    check_overlay("BUILTIN")
+    check_overlay("builtin")
     check_debug("BUILTIN")
     # Empty variable
     os.environ["FIM_OVERLAY"] = ""
-    check_overlay("BUILTIN")
+    check_overlay("builtin")
     check_debug("BUILTIN")

@@ -25,8 +25,7 @@ class TestFimEnvIdentity(EnvTestBase):
     """Test custom UID and GID configuration"""
     # Set custom UID and GID
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "UID=5000", "GID=5000")
-    self.assertIn("Included variable 'UID' with value '5000'", out)
-    self.assertIn("Included variable 'GID' with value '5000'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify UID in container
@@ -50,7 +49,7 @@ class TestFimEnvIdentity(EnvTestBase):
     """Test custom USER configuration"""
     # Set custom username
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "USER=appuser")
-    self.assertIn("Included variable 'USER' with value 'appuser'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify username with whoami
@@ -68,7 +67,7 @@ class TestFimEnvIdentity(EnvTestBase):
     """Test custom HOME directory configuration"""
     # Set custom home directory
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "HOME=/opt/app/home")
-    self.assertIn("Included variable 'HOME' with value '/opt/app/home'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify HOME environment variable
@@ -86,7 +85,7 @@ class TestFimEnvIdentity(EnvTestBase):
     """Test custom SHELL configuration"""
     # Set custom shell
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "SHELL=/bin/sh")
-    self.assertIn("Included variable 'SHELL' with value '/bin/sh'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify passwd file contains custom shell
@@ -100,7 +99,7 @@ class TestFimEnvIdentity(EnvTestBase):
     # Set custom prompt
     custom_prompt = "[myapp] \\W > "
     out,err,code = run_cmd(self.file_image, "fim-env", "add", f"PS1={custom_prompt}")
-    self.assertIn(f"Included variable 'PS1' with value '{custom_prompt}'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify PS1 in bashrc
@@ -118,11 +117,7 @@ class TestFimEnvIdentity(EnvTestBase):
       "USER=webapp",
       "HOME=/app",
       "SHELL=/bin/sh")
-    self.assertIn("Included variable 'UID' with value '5000'", out)
-    self.assertIn("Included variable 'GID' with value '5000'", out)
-    self.assertIn("Included variable 'USER' with value 'webapp'", out)
-    self.assertIn("Included variable 'HOME' with value '/app'", out)
-    self.assertIn("Included variable 'SHELL' with value '/bin/sh'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify UID
@@ -169,8 +164,7 @@ class TestFimEnvIdentity(EnvTestBase):
     """Test that UID=0 automatically configures root identity"""
     # Set UID to 0 (should auto-configure as root)
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "UID=0", "GID=0")
-    self.assertIn("Included variable 'UID' with value '0'", out)
-    self.assertIn("Included variable 'GID' with value '0'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify UID is 0
@@ -217,7 +211,7 @@ class TestFimEnvIdentity(EnvTestBase):
     """Test that invalid UID values fall back to host defaults"""
     # Set invalid UID (non-numeric)
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "UID=notanumber")
-    self.assertIn("Included variable 'UID' with value 'notanumber'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Should fall back to host UID (not 0 or error)
@@ -229,7 +223,7 @@ class TestFimEnvIdentity(EnvTestBase):
     """Test that invalid GID values fall back to host defaults"""
     # Set invalid GID (non-numeric)
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "GID=notanumber")
-    self.assertIn("Included variable 'GID' with value 'notanumber'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Should fall back to host GID (not 0 or error)
@@ -251,12 +245,13 @@ class TestFimEnvIdentity(EnvTestBase):
     out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
     self.assertEqual(out, "5000")
     # Reset by deleting all identity variables
-    out,err,code = run_cmd(self.file_image, "fim-env", "del", "UID", "GID", "USER", "HOME")
-    self.assertIn("Erase key 'UID'", out)
-    self.assertIn("Erase key 'GID'", out)
-    self.assertIn("Erase key 'USER'", out)
-    self.assertIn("Erase key 'HOME'", out)
-    self.assertEqual(err, "")
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out,err,code = run_cmd(self.file_image, "fim-env", "del", "UID", "GID", "USER", "HOME", env=env_dbg)
+    self.assertEqual(out, "")
+    self.assertIn("Erase key 'UID'", err)
+    self.assertIn("Erase key 'GID'", err)
+    self.assertIn("Erase key 'USER'", err)
+    self.assertIn("Erase key 'HOME'", err)
     self.assertEqual(code, 0)
     # Verify returns to host defaults (UID should not be 5000)
     out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
@@ -339,8 +334,7 @@ class TestFimEnvIdentity(EnvTestBase):
     out,err,code = run_cmd(self.file_image, "fim-env", "add",
       "USER=myapp",
       "PS1=[\\u] \\W > ")
-    self.assertIn("Included variable 'USER' with value 'myapp'", out)
-    self.assertIn("Included variable 'PS1'", out)
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Verify username

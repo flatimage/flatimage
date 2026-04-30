@@ -22,18 +22,22 @@ class TestFimLayerStackAdd(LayerTestBase):
   def _produce_layer(self, content):
     """Create a layer file via overlay save --from=<dir> --to=<file>"""
     self.create_script(content, self.dir_root / "debian-bookworm")
-    out, _, code = run_cmd(self.file_image, "fim-layer", "overlay", "save",
-                            f"--from={self.dir_root}", f"--to={self.file_layer}")
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save",
+                              f"--from={self.dir_root}", f"--to={self.file_layer}",
+                              env=env_dbg)
     self.assertEqual(code, 0)
-    self.assertIn("Layer saved to", out)
+    self.assertEqual(out, "")
+    self.assertIn("Layer saved to", err)
     shutil.rmtree(self.dir_root, ignore_errors=True)
 
   def test_add_appends_to_stack(self):
     """fim-layer stack add appends an existing layer file to the stack"""
     self._produce_layer("hello from stack add")
-    out, err, code = run_cmd(self.file_image, "fim-layer", "stack", "add", str(self.file_layer))
-    self.assertIn("Included novel layer from file", out)
-    self.assertEqual(err, "")
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-layer", "stack", "add", str(self.file_layer), env=env_dbg)
+    self.assertEqual(out, "")
+    self.assertIn("Included novel layer from file", err)
     self.assertEqual(code, 0)
     # Verify the layer is at the top of the stack
     out, _, _ = run_cmd(self.file_image, "fim-exec", "sh", "-c", "hello-world.sh")

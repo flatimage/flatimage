@@ -1,7 +1,7 @@
 #!/bin/python3
 
 import os
-import re
+import json
 import time
 from .common import InstanceTestBase
 from cli.test_runner import run_cmd, spawn_cmd
@@ -23,24 +23,27 @@ class TestFimInstanceList(InstanceTestBase):
     # Extra argument
     out,err,code = run_cmd(self.file_image, "fim-instance", "list", "foo")
     self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-instance: ['foo',]", err)
+    self.assertIn("Trailing arguments for fim-instance list: ['foo',]", err)
     self.assertEqual(code, 125)
     # Check for the instance value
     out,err,code = run_cmd(self.file_image, "fim-instance", "list")
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    self.assertEqual(out.count('\n'), 0)
     # Spawn two instances as regular user
     procs.append(spawn_cmd(self.file_image, "fim-exec", "sleep", "10"))
     time.sleep(1)
     procs.append(spawn_cmd(self.file_image, "fim-exec", "sleep", "10"))
     time.sleep(1)
     # Check for multiple instances
-    out,err,code = run_cmd(self.file_image, "fim-instance", "list")
+    out,err,code = run_cmd(self.file_image, "fim-instance", "list", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    self.assertEqual(out.count('\n'), 1)
-    self.assertEqual(len(re.compile(r"""(?m)^(\d+):(\d+)$""").findall(out)), 2)
+    instances = json.loads(out)["instance"]
+    self.assertEqual(len(instances), 2)
+    for inst in instances:
+      self.assertIn("id", inst)
+      self.assertIn("name", inst)
     [proc.kill() for proc in procs]
     time.sleep(1)
     del os.environ["FIM_OVERLAY"]

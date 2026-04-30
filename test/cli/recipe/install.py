@@ -1,5 +1,6 @@
 #!/bin/python3
 
+import os
 import shutil
 from .common import RecipeTestBase
 from cli.test_runner import run_cmd
@@ -24,10 +25,11 @@ class TestFimRecipeInstall(RecipeTestBase):
     if recipes_dir.exists():
       shutil.rmtree(recipes_dir)
     # Install should auto-fetch and then install
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "xorg")
-    self.assertIn("Downloading recipes from", out)
-    self.assertIn("Recipes fetched successfully", out)
-    self.assertIn("Installing", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "xorg", env=env_dbg)
+    self.assertIn("Downloading recipes from", err)
+    self.assertIn("Recipes fetched successfully", err)
+    self.assertIn("Installing", err)
     self.assertEqual(code, 0)
     # Verify xorg packages were installed (libx11 is a core xorg package)
     out, _, code = run_cmd(self.file_image, "fim-exec", "sh", "-c", "find /usr/lib -name 'libX11.so*'")
@@ -39,9 +41,10 @@ class TestFimRecipeInstall(RecipeTestBase):
     # First fetch to populate cache
     run_cmd(self.file_image, "fim-recipe", "fetch")
     # Install should not fetch again
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "xorg")
-    self.assertNotIn("Downloading recipes from", out)
-    self.assertIn("Installing", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "xorg", env=env_dbg)
+    self.assertNotIn("Downloading recipes from", err)
+    self.assertIn("Installing", err)
     self.assertEqual(code, 0)
     # Verify xorg packages were installed (libx11 is a core xorg package)
     out, _, code = run_cmd(self.file_image, "fim-exec", "sh", "-c", "find /usr/lib -name 'libX11.so*'")
@@ -52,8 +55,9 @@ class TestFimRecipeInstall(RecipeTestBase):
     """Test install with a locally cached mock recipe"""
     mock_content = {"description": "mock", "packages": ["htop"]}
     self.create_mock_recipe("htop", mock_content)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "htop")
-    self.assertIn("Installing", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "htop", env=env_dbg)
+    self.assertIn("Installing", err)
     self.assertNotIn("E::", err)
     self.assertEqual(code, 0)
     # Verify package was actually installed
@@ -66,8 +70,9 @@ class TestFimRecipeInstall(RecipeTestBase):
     mock2 = {"description": "bmon", "packages": ["bmon"]}
     self.create_mock_recipe("htop", mock1)
     self.create_mock_recipe("bmon", mock2)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "htop", "bmon")
-    self.assertIn("Installing", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "htop", "bmon", env=env_dbg)
+    self.assertIn("Installing", err)
     self.assertNotIn("E::", err)
     self.assertEqual(code, 0)
     # Verify both packages were actually installed
@@ -101,8 +106,9 @@ class TestFimRecipeInstall(RecipeTestBase):
     }
     self.create_mock_recipe("dep-recipe", dep_recipe)
     self.create_mock_recipe("main-with-dep", main_recipe)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "main-with-dep")
-    self.assertIn("Installing", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "main-with-dep", env=env_dbg)
+    self.assertIn("Installing", err)
     self.assertEqual(code, 0)
     # Verify both packages were actually installed
     out, _, code = run_cmd(self.file_image, "fim-exec", "which", "firefox-esr")
@@ -135,8 +141,9 @@ class TestFimRecipeInstall(RecipeTestBase):
     # Fetch all recipes first
     run_cmd(self.file_image, "fim-recipe", "fetch")
     # Install a recipe with known dependencies
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "supertuxkart")
-    self.assertIn("Installing", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "supertuxkart", env=env_dbg)
+    self.assertIn("Installing", err)
     self.assertEqual(code, 0)
     # Verify supertuxkart was installed (/usr/games is not in default PATH)
     _, _, code = run_cmd(self.file_image, "fim-exec", "test", "-x", "/usr/games/supertuxkart")
@@ -158,10 +165,11 @@ class TestFimRecipeInstall(RecipeTestBase):
       }
     }
     self.create_mock_recipe("test-desktop", recipe)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "test-desktop")
-    self.assertIn("Found desktop integration in recipe 'test-desktop'", out)
-    self.assertIn("Setting up desktop integration from recipe", out)
-    self.assertIn("Desktop manifest applied successfully", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "test-desktop", env=env_dbg)
+    self.assertIn("Found desktop integration in recipe 'test-desktop'", err)
+    self.assertIn("Setting up desktop integration from recipe", err)
+    self.assertIn("Desktop manifest applied successfully", err)
     self.assertNotIn("E::", err)
     self.assertEqual(code, 0)
     # Verify package was installed
@@ -175,9 +183,10 @@ class TestFimRecipeInstall(RecipeTestBase):
       "packages": ["htop"]
     }
     self.create_mock_recipe("test-no-desktop", recipe)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "test-no-desktop")
-    self.assertNotIn("Found desktop integration", out)
-    self.assertNotIn("Setting up desktop integration", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "test-no-desktop", env=env_dbg)
+    self.assertNotIn("Found desktop integration", err)
+    self.assertNotIn("Setting up desktop integration", err)
     self.assertNotIn("E::", err)
     self.assertEqual(code, 0)
     # Verify package was installed
@@ -206,10 +215,12 @@ class TestFimRecipeInstall(RecipeTestBase):
     }
     self.create_mock_recipe("first-app", recipe1)
     self.create_mock_recipe("second-app", recipe2)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "first-app", "second-app")
-    self.assertIn("Found desktop integration in recipe 'first-app'", out)
-    self.assertIn("Found desktop integration in recipe 'second-app'", out)
-    self.assertIn("Setting up desktop integration from recipe", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "first-app", "second-app",
+                              env=env_dbg)
+    self.assertIn("Found desktop integration in recipe 'first-app'", err)
+    self.assertIn("Found desktop integration in recipe 'second-app'", err)
+    self.assertIn("Setting up desktop integration from recipe", err)
     self.assertNotIn("E::", err)
     self.assertEqual(code, 0)
     # Verify package was installed
@@ -228,9 +239,10 @@ class TestFimRecipeInstall(RecipeTestBase):
       }
     }
     self.create_mock_recipe("url-icon-svg", recipe)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "url-icon-svg")
-    self.assertIn("Found desktop integration in recipe 'url-icon-svg'", out)
-    self.assertIn("Setting up desktop integration from recipe", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "url-icon-svg", env=env_dbg)
+    self.assertIn("Found desktop integration in recipe 'url-icon-svg'", err)
+    self.assertIn("Setting up desktop integration from recipe", err)
     self.assertEqual(code, 0)
     # Verify package was installed
     _, _, code = run_cmd(self.file_image, "fim-exec", "which", "htop")
@@ -248,10 +260,11 @@ class TestFimRecipeInstall(RecipeTestBase):
       }
     }
     self.create_mock_recipe("url-icon-png", recipe)
-    out, _, code = run_cmd(self.file_image, "fim-recipe", "install", "url-icon-png")
-    self.assertIn("Found desktop integration in recipe 'url-icon-png'", out)
-    self.assertIn("Setting up desktop integration from recipe", out)
-    self.assertIn("Desktop manifest applied successfully", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "url-icon-png", env=env_dbg)
+    self.assertIn("Found desktop integration in recipe 'url-icon-png'", err)
+    self.assertIn("Setting up desktop integration from recipe", err)
+    self.assertIn("Desktop manifest applied successfully", err)
     self.assertEqual(code, 0)
     # Verify package was installed
     _, _, code = run_cmd(self.file_image, "fim-exec", "which", "htop")
@@ -270,10 +283,11 @@ class TestFimRecipeInstall(RecipeTestBase):
       }
     }
     self.create_mock_recipe("integrations", recipe)
-    out, _, code = run_cmd(self.file_image, "fim-recipe", "install", "integrations")
-    self.assertIn("Found desktop integration in recipe 'integrations'", out)
-    self.assertIn("Setting up desktop integration from recipe", out)
-    self.assertIn("Desktop manifest applied successfully", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "integrations", env=env_dbg)
+    self.assertIn("Found desktop integration in recipe 'integrations'", err)
+    self.assertIn("Setting up desktop integration from recipe", err)
+    self.assertIn("Desktop manifest applied successfully", err)
     self.assertEqual(code, 0)
     # Verify package was installed
     _, _, code = run_cmd(self.file_image, "fim-exec", "which", "htop")
@@ -297,9 +311,10 @@ class TestFimRecipeInstall(RecipeTestBase):
     }
     self.create_mock_recipe("dep-recipe", dep_recipe)
     self.create_mock_recipe("main-with-desktop", main_recipe)
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "main-with-desktop")
-    self.assertIn("Found desktop integration in recipe 'main-with-desktop'", out)
-    self.assertIn("Setting up desktop integration from recipe", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "main-with-desktop", env=env_dbg)
+    self.assertIn("Found desktop integration in recipe 'main-with-desktop'", err)
+    self.assertIn("Setting up desktop integration from recipe", err)
     self.assertEqual(code, 0)
     # Verify package was installed
     _, _, code = run_cmd(self.file_image, "fim-exec", "which", "htop")
@@ -309,9 +324,10 @@ class TestFimRecipeInstall(RecipeTestBase):
     """Test installing real Firefox recipe which includes desktop integration"""
     # Fetch all recipes
     run_cmd(self.file_image, "fim-recipe", "fetch")
-    out, _, code = run_cmd(self.file_image, "fim-recipe", "install", "firefox")
-    self.assertIn("Found desktop integration in recipe 'firefox'", out)
-    self.assertIn("Setting up desktop integration from recipe", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "install", "firefox", env=env_dbg)
+    self.assertIn("Found desktop integration in recipe 'firefox'", err)
+    self.assertIn("Setting up desktop integration from recipe", err)
     self.assertEqual(code, 0)
     # Verify firefox was installed
     _, _, code = run_cmd(self.file_image, "fim-exec", "which", "firefox-esr")

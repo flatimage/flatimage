@@ -23,7 +23,7 @@ class TestFimOptionsAdd(OptionsTestBase):
     # Missing option
     out, err, code = run_cmd(self.file_image, "fim-options", "add")
     self.assertEqual(out, "")
-    self.assertIn("No arguments for 'ADD' command", err)
+    self.assertIn("No arguments for 'add' command", err)
     self.assertEqual(code, 125)
     # Invalid option
     out, err, code = run_cmd(self.file_image, "fim-options", "add", "hello")
@@ -46,12 +46,12 @@ class TestFimOptionsAdd(OptionsTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold")
+    self.assertEqual(out, "options.0=casefold")
     # Add another
     out, err, code = run_cmd(self.file_image, "fim-options", "add", "notify")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold\nnotify")
+    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
     # Add all + others rejected
     out, err, code = run_cmd(self.file_image, "fim-options", "add", "all", "casefold")
     self.assertEqual(out, "")
@@ -65,12 +65,12 @@ class TestFimOptionsAdd(OptionsTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold\nnotify")
+    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
 
   def test_add_multiple(self):
     """Test adding multiple options at once"""
     run_cmd(self.file_image, "fim-options", "add", "casefold", "notify")
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold\nnotify")
+    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

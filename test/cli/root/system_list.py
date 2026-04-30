@@ -17,20 +17,18 @@ class TestFimRootSystemList(RootTestBase):
   def test_list_single_uncommitted(self):
     """Test list with one uncommitted root"""
     self.init_root("debian:bookworm", "bash")
-    out, err, code = self.list_roots()
-    self.assertEqual(code, 0)
-    self.assertEqual(err, "")
-    self.assertIn("debian-bookworm (active)", out)
+    roots = self.get_roots()
+    self.assertEqual(roots, {"debian-bookworm": True})
 
   def test_list_multiple_uncommitted(self):
     """Test list with multiple uncommitted roots"""
     self.init_root("debian:bookworm", "bash")
     self.init_root("alpine:v3.21", "busybox", "alpine-release")
-    out, err, code = self.list_roots()
-    self.assertEqual(code, 0)
-    self.assertEqual(err, "")
-    self.assertIn("debian-bookworm (active)", out)
-    self.assertIn("alpine-v3.21", out)
+    roots = self.get_roots()
+    self.assertIn("debian-bookworm", roots)
+    self.assertIn("alpine-v3.21", roots)
+    self.assertTrue(roots["debian-bookworm"])
+    self.assertFalse(roots["alpine-v3.21"])
 
   def test_list_after_commit_binary(self):
     """Test list finds roots from committed binary layer"""

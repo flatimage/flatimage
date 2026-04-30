@@ -40,14 +40,14 @@ class TestFimRootCli(RootTestBase):
     out, err, code = run_cmd(self.file_image, "fim-root", "system", "list", "extra")
     self.assertNotEqual(code, 0)
     self.assertEqual(out, "")
-    self.assertIn("'fim-root system list' takes no arguments", err)
+    self.assertIn("Trailing arguments for fim-root system list:", err)
 
   def test_system_show_rejects_extra_args(self):
     """'system show' takes no arguments"""
     out, err, code = run_cmd(self.file_image, "fim-root", "system", "show", "extra")
     self.assertNotEqual(code, 0)
     self.assertEqual(out, "")
-    self.assertIn("'fim-root system show' takes no arguments", err)
+    self.assertIn("Trailing arguments for fim-root system show:", err)
 
   def test_system_use_requires_one_argument(self):
     """'system use' takes exactly one argument"""

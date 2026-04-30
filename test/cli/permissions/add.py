@@ -85,7 +85,7 @@ class TestFimPermsAdd(PermsTestBase):
     self.assertIn("network", out)
     self.assertGreaterEqual(len(lines), 2)
     run_cmd(self.file_image, "fim-perms", "del", "home", "network")
-    self.assertEqual(out, "home\nnetwork")
+    self.assertEqual(out, "perms.0=home\nperms.1=network")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -98,7 +98,7 @@ class TestFimPermsAdd(PermsTestBase):
     # Missing permission
     out, err, code = run_cmd(self.file_image, "fim-perms", "add")
     self.assertEqual(out, "")
-    self.assertIn("No arguments for 'ADD' command", err)
+    self.assertIn("No arguments for 'add' command", err)
     self.assertEqual(code, 125)
     # Invalid permission
     out, err, code = run_cmd(self.file_image, "fim-perms", "add", "hello")
@@ -121,14 +121,14 @@ class TestFimPermsAdd(PermsTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
-    self.assertEqual("home\nnetwork\nwayland\nxorg", out)
+    self.assertEqual("perms.0=home\nperms.1=network\nperms.2=wayland\nperms.3=xorg", out)
     # Add more permissions
     out, err, code = run_cmd(self.file_image, "fim-perms", "add", "dbus_system", "dbus_user")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
-    self.assertEqual("dbus_system\ndbus_user\nhome\nnetwork\nwayland\nxorg", out)
+    self.assertEqual("perms.0=dbus_system\nperms.1=dbus_user\nperms.2=home\nperms.3=network\nperms.4=wayland\nperms.5=xorg", out)
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Add all + others
@@ -143,8 +143,9 @@ class TestFimPermsAdd(PermsTestBase):
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
     self.assertEqual(
-      "audio\ndbus_system\ndbus_user\ndev\ngpu\nhome\n"
-      "input\nmedia\nnetwork\noptical\nshm\nudev\nusb\nwayland\nxorg"
+      "perms.0=audio\nperms.1=dbus_system\nperms.2=dbus_user\nperms.3=dev\n"
+      "perms.4=gpu\nperms.5=home\nperms.6=input\nperms.7=media\nperms.8=network\n"
+      "perms.9=optical\nperms.10=shm\nperms.11=udev\nperms.12=usb\nperms.13=wayland\nperms.14=xorg"
       , out
     )
     self.assertEqual(err, "")

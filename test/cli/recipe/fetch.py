@@ -1,6 +1,7 @@
 #!/bin/python3
 
 import json
+import os
 import shutil
 from pathlib import Path
 from .common import RecipeTestBase
@@ -16,9 +17,10 @@ class TestFimRecipeFetch(RecipeTestBase):
 
   def test_fetch_downloads_tarball(self):
     """Test fetching recipes downloads and extracts tarball"""
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "fetch")
-    self.assertIn("Downloading recipes from", out)
-    self.assertIn("Recipes fetched successfully", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "fetch", env=env_dbg)
+    self.assertIn("Downloading recipes from", err)
+    self.assertIn("Recipes fetched successfully", err)
     self.assertEqual(code, 0)
     # Verify recipes directory is populated
     distro, release = self.get_distro_release()
@@ -38,8 +40,9 @@ class TestFimRecipeFetch(RecipeTestBase):
     cache_path = self.create_mock_recipe("mock-old", mock_content)
     self.assertTrue(cache_path.exists())
     # Fetch should replace the entire recipes directory
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "fetch")
-    self.assertIn("Recipes fetched successfully", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "fetch", env=env_dbg)
+    self.assertIn("Recipes fetched successfully", err)
     self.assertEqual(code, 0)
     # Mock recipe should be gone (replaced by real recipes)
     self.assertFalse(cache_path.exists(), "Mock recipe should have been replaced")
@@ -51,8 +54,9 @@ class TestFimRecipeFetch(RecipeTestBase):
     if recipes_dir.exists():
       shutil.rmtree(recipes_dir)
     # Fetch should create it
-    out, err, code = run_cmd(self.file_image, "fim-recipe", "fetch")
-    self.assertIn("Recipes fetched successfully", out)
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-recipe", "fetch", env=env_dbg)
+    self.assertIn("Recipes fetched successfully", err)
     self.assertEqual(code, 0)
     self.assertTrue(recipes_dir.exists())
 

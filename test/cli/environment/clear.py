@@ -22,8 +22,8 @@ class TestFimEnvClear(EnvTestBase):
     self.assertEqual(code, 0)
     lines = out.splitlines()
     self.assertEqual(len(lines), 2)
-    self.assertEqual(lines[0], "HELLO=WORLD")
-    self.assertEqual(lines[1], "TEST=ME")
+    self.assertEqual(lines[0], "env.HELLO=WORLD")
+    self.assertEqual(lines[1], "env.TEST=ME")
     # Clear
     out,err,code = run_cmd(self.file_image, "fim-env", "clear")
     self.assertEqual(out, "")

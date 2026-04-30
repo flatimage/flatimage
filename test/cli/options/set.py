@@ -11,19 +11,19 @@ class TestFimOptionsSet(OptionsTestBase):
     # Initial set
     run_cmd(self.file_image, "fim-options", "set", "casefold", "notify")
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold\nnotify")
+    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
     # Replace
     out, err, code = run_cmd(self.file_image, "fim-options", "set", "casefold")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold")
+    self.assertEqual(out, "options.0=casefold")
     # Set all
     out, err, code = run_cmd(self.file_image, "fim-options", "set", "all")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "casefold\nnotify")
+    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
     # Invalid option
     out, err, code = run_cmd(self.file_image, "fim-options", "set", "hello")
     self.assertEqual(out, "")

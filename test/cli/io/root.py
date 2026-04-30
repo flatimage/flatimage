@@ -34,7 +34,7 @@ class TestIoFimRoot(TestBase):
 
   def test_system_show_empty_default(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-root", "system", "show")
-    self.assertEqual(out, "root=\n")
+    self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -42,7 +42,7 @@ class TestIoFimRoot(TestBase):
     out, err, code = run_cmd_raw(
       self.file_image, "fim-root", "system", "show", "--format=json"
     )
-    self.assertEqual(out, '{\n  "root": ""\n}\n')
+    self.assertEqual(out, '{}\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

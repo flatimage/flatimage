@@ -17,14 +17,14 @@ class TestFimOverlayClear(OverlayTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "UNIONFS")
+    self.assertEqual(out, "overlay=unionfs")
     # Clear
     out, err, code = run_cmd(self.file_image, "fim-overlay", "clear")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Show
     out, err, code = run_cmd(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "BUILTIN")
+    self.assertEqual(out, "overlay=builtin")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -34,7 +34,7 @@ class TestFimOverlayClear(OverlayTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "BUILTIN")
+    self.assertEqual(out, "overlay=builtin")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

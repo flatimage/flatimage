@@ -33,7 +33,11 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "show")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    self.assertEqual(sorted(out.strip().splitlines()), ["ENTRY", "ICON", "MIMETYPE"])
+    self.assertEqual(sorted(out.strip().splitlines()), [
+      "desktop.integrations.0=entry",
+      "desktop.integrations.1=mimetype",
+      "desktop.integrations.2=icon",
+    ])
 
   def test_integrations_set_replaces(self):
     """integrations set replaces the active set with exactly the provided items"""
@@ -51,13 +55,17 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "show")
-    self.assertEqual(sorted(out.strip().splitlines()), ["ENTRY", "ICON", "MIMETYPE"])
+    self.assertEqual(sorted(out.strip().splitlines()), [
+      "desktop.integrations.0=entry",
+      "desktop.integrations.1=mimetype",
+      "desktop.integrations.2=icon",
+    ])
     self.assertEqual(code, 0)
     # Replace with just one
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "set", "entry")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "show")
-    self.assertEqual(out.strip().splitlines(), ["ENTRY"])
+    self.assertEqual(out.strip().splitlines(), ["desktop.integrations.0=entry"])
     self.assertEqual(code, 0)
 
   def test_integrations_clear(self):
@@ -129,11 +137,11 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     os.environ["FIM_DEBUG"] = "1"
     # First run integrates mime database
     out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
-    self.assertIn("Updating mime database", out)
+    self.assertIn("Updating mime database", err)
     self.assertEqual(code, 0)
     # Second run detects it is already integrated
     out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
-    self.assertIn("Skipping mime database update", out)
+    self.assertIn("Skipping mime database update", err)
     self.assertEqual(code, 0)
     self.check_entry(self.file_image, name, path_dir_xdg, self.assertTrue)
     # Copy binary to another path
@@ -142,11 +150,11 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     os.chmod(file_image, 0o755)
     init_debian(str(file_image))
     out, err, code = run_cmd(str(file_image), "fim-exec", "echo")
-    self.assertIn("Updating mime database", out)
+    self.assertIn("Updating mime database", err)
     self.assertEqual(code, 0)
     self.check_entry(file_image, name, path_dir_xdg, self.assertTrue)
     out, err, code = run_cmd(str(file_image), "fim-exec", "echo")
-    self.assertIn("Skipping mime database update", out)
+    self.assertIn("Skipping mime database update", err)
     self.assertEqual(code, 0)
     os.environ["FIM_DEBUG"] = "0"
 

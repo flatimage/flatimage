@@ -10,7 +10,7 @@ class TestFimOverlayShow(OverlayTestBase):
   def test_default(self):
     """Test default overlay type"""
     out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "BUILTIN")
+    self.assertEqual(out, "overlay=builtin")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -18,5 +18,5 @@ class TestFimOverlayShow(OverlayTestBase):
     """Test error handling for trailing arguments"""
     out,err,code = run_cmd(self.file_image, "fim-overlay", "show", "foo")
     self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-overlay: ['foo',]", err)
+    self.assertIn("Trailing arguments for fim-overlay show: ['foo',]", err)
     self.assertEqual(code, 125)
