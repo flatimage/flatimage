@@ -45,6 +45,7 @@ ENUM(FimCommand,
   LAYER,
   BIND,
   OPTIONS,
+  CAPSULE,
   BOOT,
   REMOTE,
   RECIPE,
@@ -827,6 +828,70 @@ class VecArgs
       return CmdType{cmd_options};
     }
 
+    // Configure userspace capsules brought into the sandbox (e.g. host GPU stack)
+    case FimCommand::CAPSULE:
+    {
+      using Capsule = ns_reserved::ns_capsules::Capsule;
+      // Get op
+      CmdCapsuleOp op = Pop(
+        CmdCapsuleOp::from_string(Pop(args.pop_front<"C::Missing op for fim-capsule (add,del,list,set,clear)">())), "C::Invalid capsule operation"
+      );
+      auto f_process_capsules = [&] -> Value<std::set<Capsule>>
+      {
+        auto const& tokens = args.data();
+        Ensure(not tokens.empty(), "C::No arguments for '{}' command", op.lower());
+        std::set<Capsule> capsules;
+        for(auto const& tok : tokens)
+        {
+          auto capsule = Pop(Capsule::from_string(tok), "C::Invalid capsule");
+          Ensure(capsule != Capsule::NONE, "C::Invalid capsule: 'none' is not a valid item");
+          capsules.insert(capsule);
+        }
+        args.clear();
+        return capsules;
+      };
+      // Process Ops
+      CmdCapsule cmd_capsule;
+      switch(op)
+      {
+        case CmdCapsuleOp::SET:
+        {
+          cmd_capsule.sub_cmd = CmdCapsule::Set { .capsules = Pop(f_process_capsules(), "C::Failed to process capsules") };
+        }
+        break;
+        case CmdCapsuleOp::ADD:
+        {
+          cmd_capsule.sub_cmd = CmdCapsule::Add { .capsules = Pop(f_process_capsules(), "C::Failed to process capsules") };
+        }
+        break;
+        case CmdCapsuleOp::DEL:
+        {
+          cmd_capsule.sub_cmd = CmdCapsule::Del { .capsules = Pop(f_process_capsules(), "C::Failed to process capsules") };
+        }
+        break;
+        case CmdCapsuleOp::LIST:
+        {
+          auto [format, positionals] = Pop(parse_format_args(args.data()));
+          Ensure(positionals.empty(), "C::Trailing arguments for fim-capsule list: {}", positionals);
+          args.clear();
+          cmd_capsule.sub_cmd = CmdCapsule::List{.format = format};
+        }
+        break;
+        case CmdCapsuleOp::CLEAR:
+        {
+          cmd_capsule.sub_cmd = CmdCapsule::Clear{};
+        }
+        break;
+        case CmdCapsuleOp::NONE:
+        {
+          return Error("C::Invalid operation for capsule");
+        }
+      }
+      // Check for trailing arguments
+      Ensure(args.empty(),"C::Trailing arguments for fim-capsule: {}", args.data());
+      return CmdType{cmd_capsule};
+    }
+
     // Set the default startup command
     case FimCommand::BOOT:
     {
@@ -1112,6 +1177,7 @@ class VecArgs
 
       if      (help_topic == "bind")     { message = ns_cmd::ns_help::bind_usage(); }
       else if (help_topic == "boot")     { message = ns_cmd::ns_help::boot_usage(); }
+      else if (help_topic == "capsule")  { message = ns_cmd::ns_help::capsule_usage(); }
       else if (help_topic == "desktop")  { message = ns_cmd::ns_help::desktop_usage(); }
       else if (help_topic == "env")      { message = ns_cmd::ns_help::env_usage(); }
       else if (help_topic == "exec")     { message = ns_cmd::ns_help::exec_usage(); }

@@ -86,13 +86,16 @@ struct Reserved
   // desktop mimetype content (MIME XML)
   constexpr static uint64_t const fim_reserved_offset_desktop_mimetype_begin = fim_reserved_offset_desktop_entry_end;
   constexpr static uint64_t const fim_reserved_offset_desktop_mimetype_end = fim_reserved_offset_desktop_mimetype_begin + 4_kib;
+  // capsules (boolean bitfield: gpu, ...)
+  constexpr static uint64_t const fim_reserved_offset_capsules_begin = fim_reserved_offset_desktop_mimetype_end;
+  constexpr static uint64_t const fim_reserved_offset_capsules_end = fim_reserved_offset_capsules_begin + 8;
 
   /**
    * @brief Validates reserved space layout at compile-time
    */
   constexpr Reserved()
   {
-    static_assert(fim_reserved_offset_desktop_mimetype_end < FIM_RESERVED_SIZE, "Insufficient reserved space");
+    static_assert(fim_reserved_offset_capsules_end < FIM_RESERVED_SIZE, "Insufficient reserved space");
   }
 };
 
@@ -138,6 +141,9 @@ uint64_t const FIM_RESERVED_OFFSET_DESKTOP_ENTRY_END = FIM_RESERVED_OFFSET + res
 // Desktop mimetype content
 uint64_t const FIM_RESERVED_OFFSET_DESKTOP_MIMETYPE_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_mimetype_begin;
 uint64_t const FIM_RESERVED_OFFSET_DESKTOP_MIMETYPE_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_desktop_mimetype_end;
+// Capsules (boolean bitfield)
+uint64_t const FIM_RESERVED_OFFSET_CAPSULES_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_capsules_begin;
+uint64_t const FIM_RESERVED_OFFSET_CAPSULES_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_capsules_end;
 
 
 

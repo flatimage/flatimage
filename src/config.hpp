@@ -156,6 +156,9 @@ class Path
     fs::path const host_data_layers; ///< Layers directory in data directory
     fs::path const host_data_roots;  ///< Root systems directory in data directory
     fs::path const host_data_flatroot_cache; ///< Flatroot download cache directory
+    fs::path const host_data_flatcapsule; ///< Flatcapsule resolved-libs cache directory
+    fs::path const guest_flatcapsule_libs; ///< Sandbox-namespace mount point for captured GPU libs (per-arch tuple is joined at use)
+    fs::path const guest_vulkan_icd; ///< Sandbox-namespace mount point for the rewritten Vulkan ICD dir
 
     static Value<Dir> create()
     {
@@ -178,6 +181,9 @@ class Path
       fs::path host_data_layers = host_data / "layers";
       fs::path host_data_roots = host_data / "roots";
       fs::path host_data_flatroot_cache = host_data / "flatroot" / "cache";
+      fs::path host_data_flatcapsule = host_data / "flatcapsule";
+      fs::path guest_flatcapsule_libs = "/usr/lib/flatcapsule";
+      fs::path guest_vulkan_icd = "/etc/vulkan/icd.d";
       // Side effect: create directories
       Pop(ns_fs::create_directories(host_data_tmp));
       Pop(ns_fs::create_directories(host_data_layers));
@@ -198,7 +204,10 @@ class Path
         .host_data_tmp = std::move(host_data_tmp),
         .host_data_layers = std::move(host_data_layers),
         .host_data_roots = std::move(host_data_roots),
-        .host_data_flatroot_cache = std::move(host_data_flatroot_cache)
+        .host_data_flatroot_cache = std::move(host_data_flatroot_cache),
+        .host_data_flatcapsule = std::move(host_data_flatcapsule),
+        .guest_flatcapsule_libs = std::move(guest_flatcapsule_libs),
+        .guest_vulkan_icd = std::move(guest_vulkan_icd)
       };
     }
   } dir;
@@ -228,6 +237,7 @@ class Path
     fs::path const self;               ///< Path to the FlatImage binary itself
     fs::path const bash;               ///< Embedded bash shell
     fs::path const dwarfsck;           ///< DwarFS filesystem checker
+    fs::path const flatcapsule;        ///< Flatcapsule binary for host GPU userspace resolution
     fs::path const flatroot;           ///< Flatroot binary for root system management
     fs::path const janitor;            ///< Janitor cleanup process
     fs::path const portal_daemon;      ///< Portal daemon for host-container IPC
@@ -240,6 +250,7 @@ class Path
         .self = Pop(ns_env::get_expected("FIM_BIN_SELF")),
         .bash = path_dir_app_bin / "bash",
         .dwarfsck = path_dir_app_bin / "dwarfsck",
+        .flatcapsule = path_dir_app_bin / "flatcapsule",
         .flatroot = path_dir_app_bin / "flatroot",
         .janitor = path_dir_app_bin / "fim_janitor",
         .portal_daemon = path_dir_app_bin / "fim_portal_daemon",

@@ -25,6 +25,7 @@
 #include "../db/remote.hpp"
 #include "../db/boot.hpp"
 #include "../macro.hpp"
+#include "../reserved/capsules.hpp"
 #include "../reserved/options.hpp"
 #include "../reserved/boot.hpp"
 #include "../reserved/root.hpp"
@@ -514,6 +515,40 @@ using namespace ns_parser::ns_interface;
     else
     {
       return Error("C::Invalid options sub-command");
+    }
+  } // else if
+  // Configure userspace capsules brought into the sandbox (e.g. host GPU stack)
+  else if ( auto cmd = std::get_if<ns_parser::CmdCapsule>(&variant_cmd) )
+  {
+    using Capsules = ns_reserved::ns_capsules::Capsules;
+    Capsules capsules(fim.path.bin.self);
+    if ( auto cmd_set = std::get_if<CmdCapsule::Set>(&(cmd->sub_cmd)) )
+    {
+      Pop(capsules.set(cmd_set->capsules), "E::Failed to set capsules");
+    }
+    else if ( auto cmd_add = std::get_if<CmdCapsule::Add>(&(cmd->sub_cmd)) )
+    {
+      Pop(capsules.add(cmd_add->capsules), "E::Failed to add capsules");
+    }
+    else if ( auto cmd_del = std::get_if<CmdCapsule::Del>(&(cmd->sub_cmd)) )
+    {
+      Pop(capsules.del(cmd_del->capsules), "E::Failed to delete capsules");
+    }
+    else if (auto cmd_list = std::get_if<CmdCapsule::List>(&(cmd->sub_cmd)))
+    {
+      auto strings = Pop(capsules.to_strings(), "E::Failed to list capsules");
+      std::vector<std::string> values(strings.begin(), strings.end());
+      ns_printer::Printer printer;
+      printer.with_ns("capsule") = values;
+      Pop(printer.print(cmd_list->format));
+    }
+    else if ( std::get_if<CmdCapsule::Clear>(&(cmd->sub_cmd)) )
+    {
+      Pop(capsules.set_all(false), "E::Failed to clear capsules");
+    }
+    else
+    {
+      return Error("C::Invalid capsule sub-command");
     }
   } // else if
   // Update default command on database

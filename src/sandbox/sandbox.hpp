@@ -31,11 +31,13 @@
 #include "../lib/log.hpp"
 #include "../macro.hpp"
 #include "../portal/portal.hpp"
+#include "../reserved/capsules.hpp"
 #include "../reserved/permissions.hpp"
 #include "../reserved/unshare.hpp"
 #include "../std/expected.hpp"
 #include "../parser/cmd/bind.hpp"
 #include "../parser/cmd/desktop.hpp"
+#include "capsule.hpp"
 
 /**
  * @namespace ns_sandbox
@@ -113,6 +115,10 @@ class Sandbox
     virtual void bind_optical();
     virtual void bind_dev();
     virtual void bind_gpu(fs::path const& path_dir_root_guest, fs::path const& path_dir_root_host);
+    [[nodiscard]] virtual Value<void> bind_capsule_gpu(ns_db::ns_capsule::Manifest const& manifest
+      , fs::path const& path_dir_out);
+    [[nodiscard]] virtual Value<void> bind_capsule_audio(ns_db::ns_capsule::Manifest const& manifest
+      , fs::path const& path_dir_out);
     /** @} */
 
     /**
@@ -179,6 +185,16 @@ class Sandbox
      * @param path_dir_root Resolved container root path (needed for GPU symlinks)
      */
     void apply_permissions(ns_reserved::ns_permissions::Permissions const& permissions
+      , fs::path const& path_dir_root);
+
+    /**
+     * @brief Dispatches enabled capsules to the corresponding bind_capsule_* methods
+     *
+     * @param capsules Capsule bitfield from the binary's reserved space
+     * @param path_dir_root Resolved container root path (passed as flatcapsule's ROOTFS positional)
+     * @return Value<void> Nothing on success, or the respective error
+     */
+    [[nodiscard]] Value<void> apply_capsules(ns_reserved::ns_capsules::Capsules const& capsules
       , fs::path const& path_dir_root);
 
     /**
@@ -463,6 +479,140 @@ inline void Sandbox::bind_gpu(fs::path const& path_dir_root_guest, fs::path cons
 }
 
 /**
+ * @brief Applies the GPU-specific portion of a parsed flatcapsule manifest
+ *
+ * Binds the rewritten Vulkan ICD directory into the sandbox when one was
+ * emitted. The shared per-arch captured-libs binds, ld-linux override, and
+ * LD_LIBRARY_PATH composition are handled once by [`apply_capsules`] before
+ * this method runs, because they are required by every capsule (audio's
+ * bridge plugins live under the same per-arch lib tree as GPU's libs) and
+ * doing them once avoids double-binding.
+ *
+ * @param manifest Parsed flatcapsule manifest, already produced by `apply_capsules`
+ * @param path_dir_out Output dir where flatcapsule wrote its tree (e.g.
+ *   `host_data_flatcapsule/<active_root>/`); manifest paths are relative to
+ *   it.
+ * @return Value<void> Nothing on success, or the respective error
+ */
+inline Value<void> Sandbox::bind_capsule_gpu(ns_db::ns_capsule::Manifest const& manifest, fs::path const& path_dir_out)
+{
+  logger("D::CAPSULE(GPU)");
+  // Cross-arch: rewritten Vulkan ICD dir. Empty string means no host ICDs
+  // could be captured — leave the rootfs's own /etc/vulkan/icd.d in place.
+  if(not manifest.path_dir_vulkan_icd.empty())
+  {
+    bind_path_ro(path_dir_out / manifest.path_dir_vulkan_icd, m_config.fim.path.dir.guest_vulkan_icd);
+  }
+  return {};
+}
+
+/**
+ * @brief Applies the audio-specific portion of a parsed flatcapsule manifest
+ *
+ * Binds the host's audio configuration tree into the sandbox. The shared
+ * per-arch captured-libs binds and the LD_LIBRARY_PATH composition are done
+ * once by this method only adds audio-specific binds on top.
+ *
+ * @param manifest Parsed flatcapsule manifest, already produced by `apply_capsules`
+ * @param path_dir_out Output dir where flatcapsule wrote its tree
+ * @return Value<void> Nothing on success, or the respective error
+ */
+inline Value<void> Sandbox::bind_capsule_audio(ns_db::ns_capsule::Manifest const& manifest, fs::path const& path_dir_out)
+{
+  logger("D::CAPSULE(AUDIO)");
+  if(manifest.audio_server.has_value())
+  {
+    logger("D::CAPSULE(AUDIO): host server = {}", *manifest.audio_server);
+  }
+  // PipeWire SPA support plugins — libpipewire-0.3.so.0 dlopens
+  // `<SPA_PLUGIN_DIR>/support/libspa-support.so` (and friends) at
+  // process startup to obtain `support.system` / `support.cpu` /
+  // `support.log` / `support.loop`. The host's libpipewire was
+  // compiled with a LIBDIR-derived `SPA_PLUGIN_DIR` that varies per
+  // distro (Debian/Ubuntu: `/usr/lib/<tuple>/spa-0.2`; Arch/Alpine:
+  // `/usr/lib/spa-0.2`; Fedora/RHEL: `/usr/lib64/spa-0.2`); 32-bit
+  // Wine running through libpipewire(i386) needs `/usr/lib32/spa-0.2`.
+  // We bind the captured per-arch spa-0.2 tree at every alias the
+  // arch's manifest entry lists, so libpipewire finds the plugins via
+  // its own compile-time default regardless of which distro built it
+  // and which arch is running. SPA_PLUGIN_DIR is *not* set — the
+  // env-var approach is single-valued and breaks multilib (a 32-bit
+  // pipewire process would inherit the 64-bit-pointed env and try to
+  // load wrong-class ELFs).
+  if(manifest.path_dir_spa_plugin.has_value())
+  {
+    for(auto const& arch : manifest.archs)
+    {
+      fs::path path_dir_spa_src = path_dir_out / arch.path_dir_lib / *manifest.path_dir_spa_plugin;
+      if(not Try(fs::exists(path_dir_spa_src)))
+      {
+        continue;
+      }
+      for(auto const& path_dir_spa_dst : arch.paths_dir_spa_plugin_aliases)
+      {
+        bind_path_ro(path_dir_spa_src, path_dir_spa_dst);
+      }
+    }
+  }
+  // ALSA bridge plugins — bind the captured `<arch.path_dir_lib>/alsa-lib`
+  // tree at every per-arch alias from the manifest. libasound on different
+  // host distros uses different LIBDIR-derived `ALSA_PLUGIN_DIR` defaults
+  // (Debian/Ubuntu: `/usr/lib/<tuple>/alsa-lib`; Arch/Alpine:
+  // `/usr/lib/alsa-lib`; Fedora/RHEL: `/usr/lib64/alsa-lib`); 32-bit Wine
+  // winealsa.drv running through libasound(i386) needs `/usr/lib32/alsa-lib`.
+  // Binding at every alias makes the bridge plugins findable regardless of
+  // which distro built libasound and which arch is running. Same shape as
+  // the SPA bind above; same reason the env-var approach was rejected
+  // (single-valued, breaks multilib).
+  if(manifest.path_dir_alsa_plugin.has_value())
+  {
+    for(auto const& arch : manifest.archs)
+    {
+      fs::path path_dir_plugin_src = path_dir_out / arch.path_dir_lib / *manifest.path_dir_alsa_plugin;
+      if(not Try(fs::exists(path_dir_plugin_src)))
+      {
+        continue;
+      }
+      for(auto const& path_dir_plugin_dst : arch.paths_dir_alsa_plugin_aliases)
+      {
+        bind_path_ro(path_dir_plugin_src, path_dir_plugin_dst);
+      }
+    }
+  }
+  // alsa.conf.d redirect — points pcm.!default at the bridge plugin.
+  // Bound as a single file (not the whole conf.d dir) so any other
+  // redirects the rootfs ships in /etc/alsa/conf.d (custom dmix, JACK
+  // overrides, distro defaults) survive — a dir-bind would mask them all.
+  if(manifest.path_file_alsa_config.has_value())
+  {
+    fs::path path_file_conf_src = path_dir_out / *manifest.path_file_alsa_config;
+    fs::path path_file_conf_dst = fs::path("/") / *manifest.path_file_alsa_config;
+    bind_path_ro(path_file_conf_src, path_file_conf_dst);
+  }
+  // ALSA UCM/cards/data tree — host's per-card configs.
+  if(manifest.path_dir_alsa_data.has_value())
+  {
+    bind_path_ro(path_dir_out / *manifest.path_dir_alsa_data, "/usr/share/alsa");
+  }
+  // PipeWire client config tree — `client.conf` (and friends) that
+  // libpipewire-0.3.so.0 reads at process startup. Without this, every
+  // libpipewire-using process logs `pw.conf: can't load config
+  // client.conf` and fails to initialise. The host's `/usr/share/pipewire/`
+  // is captured per-file as a symlink mirror so the configs are
+  // version-locked to the captured libpipewire.
+  if(manifest.path_dir_pipewire_data.has_value())
+  {
+    bind_path_ro(path_dir_out / *manifest.path_dir_pipewire_data, "/usr/share/pipewire");
+  }
+  // SOF DSP firmware topology — Intel laptops with on-die DSPs.
+  if(manifest.path_dir_alsa_topology.has_value())
+  {
+    bind_path_ro(path_dir_out / *manifest.path_dir_alsa_topology, "/usr/lib/firmware/intel/sof-tplg");
+  }
+  return {};
+}
+
+/**
  * @brief Symlinks NVIDIA drivers from host filesystem into the guest root
  *
  * Searches standard library and binary paths for NVIDIA/CUDA files and creates
@@ -638,6 +788,10 @@ inline void Sandbox::unshare_cgroup() { logger("W::Unshare CGROUP not supported 
   ns_reserved::ns_permissions::Permissions permissions(fim.path.bin.self);
   apply_permissions(permissions, path_dir_root);
 
+  // Apply capsules (host userspace stacks layered on top of permissions)
+  ns_reserved::ns_capsules::Capsules capsules(fim.path.bin.self);
+  Pop(apply_capsules(capsules, path_dir_root));
+
   // Apply custom bindings
   Pop(apply_bindings());
 
@@ -709,6 +863,85 @@ inline void Sandbox::apply_permissions(ns_reserved::ns_permissions::Permissions 
   if(permissions.contains(P::OPTICAL))     { bind_optical(); }
   if(permissions.contains(P::DEV))         { bind_dev(); }
   if(permissions.contains(P::GPU))         { bind_gpu(path_dir_root, m_config.fim.path.dir.runtime_host); }
+}
+
+/**
+ * @brief Resolves the flatcapsule manifest once and dispatches enabled
+ *        capsules to the corresponding bind_capsule_* methods
+ *
+ * Every sandbox launch reruns flatcapsule (no on-disk caching), then this
+ * method does the shared per-arch captured-libs binds and LD_LIBRARY_PATH
+ * composition once, and finally dispatches to each enabled capsule's
+ * specific binder. Sharing the per-arch lib bind across capsules avoids
+ * double-binding when both GPU and audio are active (audio's bridge plugins
+ * live inside the same per-arch lib tree as GPU's libs).
+ *
+ * @param capsules Capsule bitfield from the binary's reserved space
+ * @param path_dir_root Resolved container root path (passed as flatcapsule's ROOTFS positional)
+ * @return Value<void> Nothing on success, or the respective error
+ */
+inline Value<void> Sandbox::apply_capsules(ns_reserved::ns_capsules::Capsules const& capsules, fs::path const& path_dir_root)
+{
+  using C = ns_reserved::ns_capsules::Capsule;
+  bool const enable_gpu = capsules.contains(C::GPU);
+  bool const enable_audio = capsules.contains(C::AUDIO);
+  if(not enable_gpu and not enable_audio)
+  {
+    return {};
+  }
+
+  auto& fim = m_config.fim;
+  fs::path path_dir_out = fim.path.dir.host_data_flatcapsule / fim.name_root_active;
+  auto const& manifest = Pop(ns_capsule::resolve_manifest(fim.path.bin.flatcapsule
+    , path_dir_out
+    , path_dir_root
+    , fim.path.dir.runtime_host
+    , fim.logs.sandbox.path_file_capsule)
+    , "E::CAPSULE failed to resolve manifest");
+
+  // Shared per-arch binds: captured-libs dir + optional ld-linux override.
+  // Required by every capsule because every captured library — GPU lib,
+  // audio client lib, ALSA bridge plugin — lives under <out>/<arch.path_dir_lib>/.
+  // Doing this once here avoids binding the same source twice when both
+  // capsules are active.
+  std::vector<std::string> ld_library_path_parts;
+  for(auto const& arch : manifest.archs)
+  {
+    fs::path path_dir_lib_src = path_dir_out / arch.path_dir_lib;
+    fs::path path_dir_lib_dst = fim.path.dir.guest_flatcapsule_libs / arch.tuple;
+    bind_path_ro(path_dir_lib_src, path_dir_lib_dst);
+    ld_library_path_parts.push_back(path_dir_lib_dst.string());
+    if(arch.path_file_ld_linux_override.has_value() and arch.path_file_pt_interp_canonical.has_value())
+    {
+      bind_path_ro(*arch.path_file_ld_linux_override, *arch.path_file_pt_interp_canonical);
+    }
+  }
+  // Compose LD_LIBRARY_PATH: capsule paths (colon-joined per arch),
+  // followed by the user's value from `fim-env add LD_LIBRARY_PATH=...` if
+  // any. Capsule wins for shared sonames; the user's path serves as
+  // fallback. Emitted as a single `--setenv` so it overrides whatever
+  // `apply_environment` may have emitted earlier in m_args.
+  if(not ld_library_path_parts.empty())
+  {
+    std::string ld_library_path = ld_library_path_parts.front();
+    for(auto const& part : ld_library_path_parts | std::views::drop(1))
+    {
+      ld_library_path += ":";
+      ld_library_path += part;
+    }
+    auto user_env = ns_db::ns_env::map(ns_db::ns_env::get(fim.path.bin.self).or_default());
+    if(auto it = user_env.find("LD_LIBRARY_PATH"); it != user_env.end() and not it->second.empty())
+    {
+      ld_library_path += ":";
+      ld_library_path += it->second;
+    }
+    set_env("LD_LIBRARY_PATH", ld_library_path);
+  }
+
+  // Per-capsule extras
+  if(enable_gpu)   { Pop(bind_capsule_gpu(manifest, path_dir_out)); }
+  if(enable_audio) { Pop(bind_capsule_audio(manifest, path_dir_out)); }
+  return {};
 }
 
 /**

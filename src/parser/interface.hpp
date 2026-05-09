@@ -16,6 +16,7 @@
 
 #include "../lib/env.hpp"
 #include "../lib/printer.hpp"
+#include "../reserved/capsules.hpp"
 #include "../reserved/options.hpp"
 #include "../reserved/permissions.hpp"
 #include "../reserved/unshare.hpp"
@@ -306,6 +307,32 @@ struct CmdOptions
   std::variant<Add,Clear,Del,List,Set> sub_cmd;
 };
 
+ENUM(CmdCapsuleOp,ADD,CLEAR,DEL,LIST,SET);
+struct CmdCapsule
+{
+  using Capsule = ns_reserved::ns_capsules::Capsule;
+  struct Add
+  {
+    std::set<Capsule> capsules;
+  };
+  struct Clear
+  {
+  };
+  struct Del
+  {
+    std::set<Capsule> capsules;
+  };
+  struct List
+  {
+    Format format = Format::PLAIN;
+  };
+  struct Set
+  {
+    std::set<Capsule> capsules;
+  };
+  std::variant<Add,Clear,Del,List,Set> sub_cmd;
+};
+
 ENUM(CmdInstanceOp,EXEC,LIST);
 struct CmdInstance
 {
@@ -389,6 +416,7 @@ using CmdType = std::variant<CmdRoot
   , CmdLayer
   , CmdBind
   , CmdOptions
+  , CmdCapsule
   , CmdBoot
   , CmdRemote
   , CmdRecipe

@@ -84,7 +84,7 @@ inline std::string help_usage()
     .with_args({
       { "cmd", "Name of the command to display help details" },
     })
-    .with_note("Available commands: fim-{bind,boot,desktop,env,exec,instance,layer,options,overlay,perms,recipe,remote,root,unshare,version}")
+    .with_note("Available commands: fim-{bind,boot,capsule,desktop,env,exec,instance,layer,options,overlay,perms,recipe,remote,root,unshare,version}")
     .with_example(R"(fim-help bind)")
     .get();
 }
@@ -158,6 +158,31 @@ inline std::string options_usage()
     .with_args({
       { "list", "Lists the currently enabled options" },
       { "clear", "Disable all options" },
+    })
+    .get();
+}
+
+inline std::string capsule_usage()
+{
+  return HelpEntry{"fim-capsule"}
+    .with_description("Toggle host userspace capsules brought into the sandbox")
+    .with_note("Capsules: audio, gpu, all")
+    .with_note("Capsules layer on top of the matching permission")
+    .with_usage("fim-capsule <add|del|set> <capsules...>")
+    .with_args({
+      { "add", "Enable one or more capsules" },
+      { "del", "Disable one or more capsules" },
+      { "set", "Replace all enabled capsules with the specified set" },
+      { "capsules...", "One or more capsules" },
+    })
+    .with_example("fim-capsule add gpu")
+    .with_example("fim-capsule add audio")
+    .with_example("fim-capsule set audio gpu")
+    .with_note("The 'all' capsule enables every capsule and cannot be combined with others")
+    .with_usage("fim-capsule <list|clear>")
+    .with_args({
+      { "list", "Lists the currently enabled capsules" },
+      { "clear", "Disable all capsules" },
     })
     .get();
 }

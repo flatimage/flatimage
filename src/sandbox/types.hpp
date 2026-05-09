@@ -65,7 +65,10 @@ struct Overlay
 struct Logs
 {
   fs::path const path_file_apparmor;
-  Logs(fs::path const& path_dir_log) : path_file_apparmor(path_dir_log / "apparmor.log")
+  fs::path const path_file_capsule;
+  Logs(fs::path const& path_dir_log)
+    : path_file_apparmor(path_dir_log / "apparmor.log")
+    , path_file_capsule(path_dir_log / "capsule.log")
   {
     fs::create_directories(path_file_apparmor.parent_path());
   }

@@ -22,6 +22,13 @@ from cli.boot.show import TestFimBootShow
 from cli.boot.clear import TestFimBootClear
 from cli.boot.cli import TestFimBootCLI
 
+# Capsule tests
+from cli.capsule.add import TestFimCapsuleAdd
+from cli.capsule.delete import TestFimCapsuleDel
+from cli.capsule.set import TestFimCapsuleSet
+from cli.capsule.list import TestFimCapsuleList
+from cli.capsule.clear import TestFimCapsuleClear
+
 # Options tests
 from cli.options.add import TestFimOptionsAdd
 from cli.options.delete import TestFimOptionsDel
@@ -148,6 +155,12 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootShow))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootClear))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimBootCLI))
+  # Capsule tests
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCapsuleAdd))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCapsuleDel))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCapsuleSet))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCapsuleList))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimCapsuleClear))
   # Options tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsAdd))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOptionsDel))
