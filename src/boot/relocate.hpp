@@ -247,7 +247,8 @@ constexpr std::array<const char*,403> const arr_busybox_applet
 {
   // Get path to self
   fs::path path_file_self = Try(fs::read_symlink("/proc/self/exe"));
-  // If it is outside /tmp, move the binary
+  // If appended tool/layer data is still present (file size exceeds the ELF size),
+  // extract the embedded tools and re-exec fim_boot from the runtime bin dir
   if (Try(fs::file_size(path_file_self)) != Pop(ns_elf::skip_elf_header(path_file_self)))
   {
     Pop(relocate_impl(argv, offset, path_file_self), "E::Could not relocate binary");

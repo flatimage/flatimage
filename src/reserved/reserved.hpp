@@ -65,11 +65,8 @@ struct Reserved
   // bindings
   constexpr static uint64_t const fim_reserved_offset_bindings_begin = fim_reserved_offset_environment_end;
   constexpr static uint64_t const fim_reserved_offset_bindings_end = fim_reserved_offset_bindings_begin + 1_mib;
-  // remote
-  constexpr static uint64_t const fim_reserved_offset_remote_begin = fim_reserved_offset_bindings_end;
-  constexpr static uint64_t const fim_reserved_offset_remote_end = fim_reserved_offset_remote_begin + 4_kib;
   // unshare
-  constexpr static uint64_t const fim_reserved_offset_unshare_begin = fim_reserved_offset_remote_end;
+  constexpr static uint64_t const fim_reserved_offset_unshare_begin = fim_reserved_offset_bindings_end;
   constexpr static uint64_t const fim_reserved_offset_unshare_end = fim_reserved_offset_unshare_begin + 2;
   // root selection (active root name string, e.g., "debian-bookworm")
   constexpr static uint64_t const fim_reserved_offset_root_begin = fim_reserved_offset_unshare_end;
@@ -120,9 +117,6 @@ uint64_t const FIM_RESERVED_OFFSET_ENVIRONMENT_END = FIM_RESERVED_OFFSET + reser
 // Bindings
 uint64_t const FIM_RESERVED_OFFSET_BINDINGS_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_bindings_begin;
 uint64_t const FIM_RESERVED_OFFSET_BINDINGS_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_bindings_end;
-// Remote
-uint64_t const FIM_RESERVED_OFFSET_REMOTE_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_remote_begin;
-uint64_t const FIM_RESERVED_OFFSET_REMOTE_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_remote_end;
 // Unshare
 uint64_t const FIM_RESERVED_OFFSET_UNSHARE_BEGIN = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_unshare_begin;
 uint64_t const FIM_RESERVED_OFFSET_UNSHARE_END = FIM_RESERVED_OFFSET + reserved.fim_reserved_offset_unshare_end;

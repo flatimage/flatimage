@@ -26,12 +26,6 @@ if not REMOTE_TOOLS:
     print("  e.g.: REMOTE_TOOLS=https://github.com/flatimage/tools/releases/download/v3-202604011430", file=sys.stderr)
     sys.exit(1)
 
-REMOTE_RECIPES = os.environ.get("REMOTE_RECIPES")
-if not REMOTE_RECIPES:
-    print("ERROR: REMOTE_RECIPES is required (archive tarball URL)", file=sys.stderr)
-    print("  e.g.: REMOTE_RECIPES=https://github.com/flatimage/recipes/archive/refs/heads/v3.tar.gz", file=sys.stderr)
-    sys.exit(1)
-
 # Reserved space: 4 MiB
 RESERVED_SIZE = 4 * 1024 * 1024
 
@@ -43,6 +37,7 @@ TOOLS = {
     "fim_portal_daemon": None,  # Built locally
     "fim_bwrap_apparmor": None, # Built locally
     "fim_janitor":       None,  # Built locally
+    "flatcapsule":       "flatcapsule",
     "flatroot":          "flatroot",
     "bash":              "bash",
     "busybox":           "busybox",
@@ -275,10 +270,6 @@ def main():
     print("==> Assembling ELF")
     output = dist_dir / f"core-{args.arch}.flatimage"
     create_elf(build_dir, output)
-
-    # Set default recipe remote
-    print("==> Setting recipe remote")
-    run(f"{output} fim-remote set {REMOTE_RECIPES}")
 
     # Checksum
     result = subprocess.check_output(["sha256sum", str(output)], text=True)

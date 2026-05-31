@@ -82,20 +82,6 @@ from cli.permissions.set import TestFimPermsSet
 from cli.portal.portal import TestFimPortal
 from cli.portal.portal_guest import TestFimPortalGuest
 
-# Recipe tests
-from cli.recipe.cli import TestFimRecipeCLI, TestFimRecipeCLINoRoot
-from cli.recipe.fetch import TestFimRecipeFetch
-from cli.recipe.info import TestFimRecipeInfo
-from cli.recipe.install import TestFimRecipeInstall
-from cli.recipe.list import TestFimRecipeList
-
-# Remote tests
-from cli.remote.cli import TestFimRemoteCli
-from cli.remote.set import TestFimRemoteSet
-from cli.remote.show import TestFimRemoteShow
-from cli.remote.clear import TestFimRemoteClear
-from cli.remote.workflow import TestFimRemoteWorkflow
-
 # Root tests (multi-root)
 from cli.root.cli import TestFimRootCli
 from cli.root.install import TestFimRootInstall
@@ -121,7 +107,6 @@ from cli.unshare.list import TestFimUnshareList
 
 # IO tests (exact stdout / stderr / exit code per OUTPUT_DESIGN_PROPOSAL.md)
 from cli.io.overlay import TestIoFimOverlay
-from cli.io.remote import TestIoFimRemote
 from cli.io.boot import TestIoFimBoot
 from cli.io.perms import TestIoFimPerms
 from cli.io.options import TestIoFimOptions
@@ -134,7 +119,6 @@ from cli.io.layer import TestIoFimLayer
 from cli.io.root import TestIoFimRoot
 from cli.io.help import TestIoFimHelp
 from cli.io.exec import TestIoFimExec
-from cli.io.recipe import TestIoFimRecipe
 from cli.io.desktop import TestIoFimDesktop
 
 # Misc tests
@@ -205,19 +189,6 @@ def suite():
   # Portal tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimPortal))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimPortalGuest))
-  # Recipe tests
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeCLINoRoot))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeCLI))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeFetch))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeInfo))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeInstall))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRecipeList))
-  # Remote tests
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteCli))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteSet))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteShow))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteClear))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRemoteWorkflow))
   # Root tests (multi-root)
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootCli))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootInstall))
@@ -241,7 +212,6 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareList))
   # IO tests (exact stdout / stderr / exit code)
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimOverlay))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimRemote))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimBoot))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimPerms))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimOptions))
@@ -254,7 +224,6 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimRoot))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimHelp))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimExec))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimRecipe))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimDesktop))
   # Misc tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDirData))

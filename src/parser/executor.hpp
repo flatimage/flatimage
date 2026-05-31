@@ -22,7 +22,6 @@
 
 #include "../filesystems/roots.hpp"
 #include "../db/env.hpp"
-#include "../db/remote.hpp"
 #include "../db/boot.hpp"
 #include "../macro.hpp"
 #include "../reserved/capsules.hpp"
@@ -39,7 +38,6 @@
 #include "cmd/layers.hpp"
 #include "cmd/desktop.hpp"
 #include "cmd/bind.hpp"
-#include "cmd/recipe.hpp"
 #include "cmd/root.hpp"
 #include "cmd/unshare.hpp"
 
@@ -585,112 +583,6 @@ using namespace ns_parser::ns_interface;
     else
     {
       return Error("C::Invalid boot sub-command");
-    }
-  }
-  // Configure remote URL
-  else if ( auto cmd = std::get_if<ns_parser::CmdRemote>(&variant_cmd) )
-  {
-    if(std::get_if<CmdRemote::Clear>(&(cmd->sub_cmd)))
-    {
-      Pop(ns_db::ns_remote::clear(fim.path.bin.self), "E::Failed to clear remote URL");
-    }
-    else if(auto cmd_set = std::get_if<CmdRemote::Set>(&(cmd->sub_cmd)))
-    {
-      Pop(ns_db::ns_remote::set(fim.path.bin.self, cmd_set->url), "E::Failed to set remote URL");
-    }
-    else if(auto cmd_show = std::get_if<CmdRemote::Show>(&(cmd->sub_cmd)))
-    {
-      std::string url = Pop(ns_db::ns_remote::get(fim.path.bin.self), "E::Failed to read remote URL");
-      ns_printer::Printer printer;
-      printer.with_ns("remote") = url;
-      Pop(printer.print(cmd_show->format));
-    }
-    else
-    {
-      return Error("C::Invalid remote sub-command");
-    }
-  }
-  // Fetch and install recipes
-  else if ( auto cmd = std::get_if<ns_parser::CmdRecipe>(&variant_cmd) )
-  {
-    if(std::get_if<CmdRecipe::Fetch>(&(cmd->sub_cmd)))
-    {
-      std::string url = Pop(ns_db::ns_remote::get(fim.path.bin.self));
-      Ensure(not url.empty(), "C::No remote URL configured. Use 'fim-remote set <url>'");
-      Pop(ns_recipe::fetch(url
-        , fim.path.dir.app_sbin / "wget"
-        , fim.path.dir.app_sbin / "tar"
-        , fim.path.dir.host_data
-      ), "E::Failed to fetch recipes");
-    }
-    else if(auto cmd_info = std::get_if<CmdRecipe::Info>(&(cmd->sub_cmd)))
-    {
-      Ensure(not fim.name_root_active.empty(), "C::No root system configured. Use 'fim-root init' first.");
-      auto dist = Pop(ns_filesystems::ns_roots::distribution_parse(fim.name_root_active));
-      for(auto const& recipe : cmd_info->recipes)
-      {
-        Pop(ns_recipe::info(dist, fim.path.dir.host_data, recipe), "E::Failed to get recipe info");
-      }
-    }
-    else if(auto cmd_install = std::get_if<CmdRecipe::Install>(&(cmd->sub_cmd)))
-    {
-      Ensure(not fim.name_root_active.empty(), "C::No root system configured for recipe install");
-      auto dist = Pop(ns_filesystems::ns_roots::distribution_parse(fim.name_root_active));
-      // Auto-fetch if recipes not cached
-      fs::path path_dir_recipes = fim.path.dir.host_data / "recipes";
-      if(not Try(fs::exists(path_dir_recipes / dist.name / dist.release)))
-      {
-        std::string url = Pop(ns_db::ns_remote::get(fim.path.bin.self));
-        Ensure(not url.empty(), "C::No remote URL configured. Use 'fim-remote set <url>'");
-        Pop(ns_recipe::fetch(url
-          , fim.path.dir.app_sbin / "wget"
-          , fim.path.dir.app_sbin / "tar"
-          , fim.path.dir.host_data
-        ), "E::Failed to auto-fetch recipes");
-      }
-      // Install packages from recipes via flatroot
-      return ns_recipe::install(fim, dist, fim.path.dir.host_data, cmd_install->recipes);
-    }
-    else if(auto cmd_list = std::get_if<CmdRecipe::List>(&(cmd->sub_cmd)))
-    {
-      fs::path path_dir_recipes = fim.path.dir.host_data / "recipes";
-      ns_printer::Printer printer;
-      if(Try(fs::exists(path_dir_recipes)))
-      {
-        // Group recipes by (distro, release) into sorted maps so the rendered
-        // output is deterministic regardless of directory_iterator order.
-        std::map<std::string, std::map<std::string, std::vector<std::string>>> tree;
-        for(auto const& entry_distro : fs::directory_iterator(path_dir_recipes))
-        {
-          if(not entry_distro.is_directory()) { continue; }
-          std::string name_distro = entry_distro.path().filename().string();
-          for(auto const& entry_release : fs::directory_iterator(entry_distro.path()))
-          {
-            if(not entry_release.is_directory()) { continue; }
-            std::string name_release = entry_release.path().filename().string();
-            for(auto const& entry_recipe : fs::directory_iterator(entry_release.path()))
-            {
-              if(entry_recipe.path().extension() == ".json")
-              {
-                tree[name_distro][name_release].push_back(entry_recipe.path().stem().string());
-              }
-            }
-          }
-        }
-        for(auto& [name_distro, releases] : tree)
-        {
-          for(auto& [name_release, recipes] : releases)
-          {
-            std::ranges::sort(recipes);
-            printer.with_ns("recipe").with_ns(name_distro).with_ns(name_release) = recipes;
-          }
-        }
-      }
-      Pop(printer.print(cmd_list->format));
-    }
-    else
-    {
-      return Error("C::Invalid recipe sub-command");
     }
   }
   else if ( auto cmd = std::get_if<ns_parser::CmdInstance>(&variant_cmd) )

@@ -18,7 +18,7 @@
  *
  * Contains implementations for all FlatImage commands (fim-bind, fim-help, fim-desktop, etc.).
  * Each command is organized in its own nested namespace providing specific functionality for
- * bind mounts, help text, desktop integration, filesystem layers, and package recipes.
+ * bind mounts, help text, desktop integration, and filesystem layers.
  */
 
 /**
@@ -84,7 +84,7 @@ inline std::string help_usage()
     .with_args({
       { "cmd", "Name of the command to display help details" },
     })
-    .with_note("Available commands: fim-{bind,boot,capsule,desktop,env,exec,instance,layer,options,overlay,perms,recipe,remote,root,unshare,version}")
+    .with_note("Available commands: fim-{bind,boot,capsule,desktop,env,exec,instance,layer,options,overlay,perms,root,unshare,version}")
     .with_example(R"(fim-help bind)")
     .get();
 }
@@ -327,7 +327,7 @@ inline std::string layer_usage()
     .with_args({
       { "stack", "Operates on the committed layer stack" },
       { "add", "Append an existing layer file to the stack" },
-      { "list", "Print embedded and external layers (index:offset:size:path)" },
+      { "list", "Print embedded and external layers (fields: index, offset, size, path)" },
     })
     .get();
 }
@@ -377,58 +377,6 @@ inline std::string perms_usage()
     .get();
 }
 
-inline std::string remote_usage()
-{
-  return HelpEntry{"fim-remote"}
-    .with_description("Configure the remote URL for recipes")
-    .with_usage("fim-remote <set> <url>")
-    .with_args({
-      { "set", "Set the remote URL" },
-      { "url", "The remote URL to configure" },
-    })
-    .with_example("fim-remote set https://updates.example.com/repo")
-    .with_usage("fim-remote <show>")
-    .with_args({
-      { "show", "Display the current remote URL" },
-    })
-    .with_usage("fim-remote <clear>")
-    .with_args({
-      { "clear", "Clear the configured remote URL" },
-    })
-    .get();
-}
-
-inline std::string recipe_usage()
-{
-  return HelpEntry{"fim-recipe"}
-    .with_description("Fetch, inspect, and install recipes")
-    .with_usage("fim-recipe <fetch>")
-    .with_args({
-      { "fetch", "Download all recipes from the configured remote as a tarball" },
-    })
-    .with_note("Downloads archive from the URL set by 'fim-remote set <url>'")
-    .with_example(R"(fim-recipe fetch)")
-    .with_usage("fim-recipe <info> <recipes...>")
-    .with_args({
-      { "info", "Display information about locally cached recipes" },
-      { "recipes...", "Name(s) of the recipe(s) to inspect (space-separated)" },
-    })
-    .with_example(R"(fim-recipe info gpu)")
-    .with_usage("fim-recipe <install> <recipes...>")
-    .with_args({
-      { "install", "Install packages from recipes (requires a root system)" },
-      { "recipes...", "Name(s) of the recipe(s) to install (space-separated)" },
-    })
-    .with_note("Recipes are auto-fetched if not cached locally")
-    .with_example(R"(fim-recipe install gpu audio xorg)")
-    .with_usage("fim-recipe <list>")
-    .with_args({
-      { "list", "List cached recipes grouped by distribution and release" },
-    })
-    .with_example(R"(fim-recipe list)")
-    .get();
-}
-
 inline std::string root_usage()
 {
   return HelpEntry{"fim-root"}
@@ -454,7 +402,7 @@ inline std::string root_usage()
     .with_example(R"(fim-root system use arch-rolling)")
     .with_usage("fim-root system show")
     .with_args({
-      { "show", "Print the active root system name (or '(none)')" },
+      { "show", "Print the active root system name (or empty stdout when none is configured)" },
     })
     .with_note("Pass --help to fim-root builder for the package resolver's full grammar.")
     .get();

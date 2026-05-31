@@ -71,7 +71,7 @@ namespace ns_stack
 }
 
 /**
- * @brief Prints the current layer stack as index:offset:size:path, one line per layer
+ * @brief Prints the current layer stack (fields index, offset, size, path) via the Printer
  */
 inline void list(ns_filesystems::ns_layers::Layers const& layers)
 {

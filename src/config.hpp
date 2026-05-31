@@ -129,8 +129,7 @@ namespace fs = std::filesystem;
  *     ├── tmp/                                (host_data_tmp)
  *     ├── work/<PID>/                         (fuse work)
  *     ├── root/
- *     ├── casefold/
- *     └── recipes/
+ *     └── casefold/
  * @endcode
  */
 class Path

@@ -184,43 +184,6 @@ struct CmdBoot
   std::variant<Clear,Set,Show> sub_cmd;
 };
 
-ENUM(CmdRemoteOp,SET,SHOW,CLEAR);
-struct CmdRemote
-{
-  struct Clear
-  {
-  };
-  struct Set
-  {
-    std::string url;
-  };
-  struct Show
-  {
-    Format format = Format::PLAIN;
-  };
-  std::variant<Clear,Set,Show> sub_cmd;
-};
-
-ENUM(CmdRecipeOp,FETCH,INFO,INSTALL,LIST);
-struct CmdRecipe
-{
-  struct Fetch {};
-  struct Info
-  {
-    std::vector<std::string> recipes;
-    Format format = Format::PLAIN;
-  };
-  struct Install
-  {
-    std::vector<std::string> recipes;
-  };
-  struct List
-  {
-    Format format = Format::PLAIN;
-  };
-  std::variant<Fetch,Info,Install,List> sub_cmd;
-};
-
 ENUM(CmdLayerOp,OVERLAY,STACK);
 ENUM(CmdLayerOverlayOp,SAVE);
 ENUM(CmdLayerStackOp,ADD,LIST);
@@ -418,8 +381,6 @@ using CmdType = std::variant<CmdRoot
   , CmdOptions
   , CmdCapsule
   , CmdBoot
-  , CmdRemote
-  , CmdRecipe
   , CmdInstance
   , CmdOverlay
   , CmdUnshare

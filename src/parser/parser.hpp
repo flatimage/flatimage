@@ -27,7 +27,7 @@
  *
  * Parses and executes FlatImage commands (fim-exec, fim-perms, fim-env, fim-desktop, etc.).
  * Handles argument parsing, command dispatch, and orchestrates the execution flow for all
- * user-facing FlatImage operations including boot, permissions, bindings, layers, recipes,
+ * user-facing FlatImage operations including boot, permissions, bindings, layers,
  * and desktop integration.
  */
 namespace ns_parser
@@ -47,8 +47,6 @@ ENUM(FimCommand,
   OPTIONS,
   CAPSULE,
   BOOT,
-  REMOTE,
-  RECIPE,
   INSTANCE,
   OVERLAY,
   UNSHARE,
@@ -932,91 +930,6 @@ class VecArgs
       return cmd_boot;
     }
 
-    // Set, show, or clear the remote URL
-    case FimCommand::REMOTE:
-    {
-      // Check op
-      CmdRemoteOp op = Pop(CmdRemoteOp::from_string(
-        Pop(args.pop_front<"C::Missing op for 'fim-remote' (<set|show|clear>)">())
-      ), "C::Invalid remote operation");
-      // Build command
-      CmdRemote cmd_remote;
-      switch(op)
-      {
-        case CmdRemoteOp::SET:
-        {
-          cmd_remote.sub_cmd = CmdRemote::Set {
-            .url = Pop(args.pop_front<"C::Missing URL for 'set' operation">())
-          };
-        }
-        break;
-        case CmdRemoteOp::SHOW:
-        {
-          auto [format, positionals] = Pop(parse_format_args(args.data()));
-          Ensure(positionals.empty(), "C::Trailing arguments for fim-remote show: {}", positionals);
-          args.clear();
-          cmd_remote.sub_cmd = CmdRemote::Show{.format = format};
-        }
-        break;
-        case CmdRemoteOp::CLEAR:
-        {
-          cmd_remote.sub_cmd = CmdRemote::Clear{};
-        }
-        break;
-        case CmdRemoteOp::NONE: return Error("C::Invalid remote operation");
-      }
-      // Check for trailing arguments
-      Ensure(args.empty(),"C::Trailing arguments for fim-remote: {}", args.data());
-      return cmd_remote;
-    }
-
-    // Fetch and install recipes
-    case FimCommand::RECIPE:
-    {
-      // Check op
-      CmdRecipeOp op = Pop(CmdRecipeOp::from_string(
-        Pop(args.pop_front<"C::Missing op for 'fim-recipe' (<fetch|info|install|list>)">())
-      ), "C::Invalid recipe operation");
-      // Build command
-      CmdRecipe cmd_recipe;
-      switch(op)
-      {
-        case CmdRecipeOp::FETCH:
-        {
-          cmd_recipe.sub_cmd = CmdRecipe::Fetch{};
-        }
-        break;
-        case CmdRecipeOp::INFO:
-        {
-          auto [format, positionals] = Pop(parse_format_args(args.data()));
-          Ensure(not positionals.empty(), "C::Missing recipes for 'info'");
-          args.clear();
-          cmd_recipe.sub_cmd = CmdRecipe::Info { .recipes = std::move(positionals), .format = format };
-        }
-        break;
-        case CmdRecipeOp::INSTALL:
-        {
-          std::vector<std::string> recipes = args.data();
-          Ensure(not recipes.empty(), "C::Missing recipes for 'install'");
-          args.clear();
-          cmd_recipe.sub_cmd = CmdRecipe::Install { .recipes = std::move(recipes) };
-        }
-        break;
-        case CmdRecipeOp::LIST:
-        {
-          auto [format, positionals] = Pop(parse_format_args(args.data()));
-          Ensure(positionals.empty(), "C::Trailing arguments for fim-recipe list: {}", positionals);
-          args.clear();
-          cmd_recipe.sub_cmd = CmdRecipe::List{.format = format};
-        }
-        break;
-        case CmdRecipeOp::NONE: return Error("C::Invalid recipe operation");
-      }
-      // Check for trailing arguments
-      Ensure(args.empty(),"C::Trailing arguments for fim-recipe: {}", args.data());
-      return cmd_recipe;
-    }
-
     // Run a command in an existing instance
     case FimCommand::INSTANCE:
     {
@@ -1186,8 +1099,6 @@ class VecArgs
       else if (help_topic == "options")  { message = ns_cmd::ns_help::options_usage(); }
       else if (help_topic == "overlay")  { message = ns_cmd::ns_help::overlay_usage(); }
       else if (help_topic == "perms")    { message = ns_cmd::ns_help::perms_usage(); }
-      else if (help_topic == "recipe")   { message = ns_cmd::ns_help::recipe_usage(); }
-      else if (help_topic == "remote")   { message = ns_cmd::ns_help::remote_usage(); }
       else if (help_topic == "root")     { message = ns_cmd::ns_help::root_usage(); }
       else if (help_topic == "unshare")  { message = ns_cmd::ns_help::unshare_usage(); }
       else if (help_topic == "version")  { message = ns_cmd::ns_help::version_usage(); }
