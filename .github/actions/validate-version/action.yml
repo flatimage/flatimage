@@ -1,0 +1,47 @@
+name: 'Validate release version'
+description: 'Cross-check the release tag against the CHANGELOG, git-describe, and the branch head'
+inputs:
+  tag:
+    description: 'The release tag, e.g. v3.0.0'
+    required: true
+  branch:
+    description: 'Branch the tag must sit at the head of'
+    required: false
+    default: 'master'
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate tag
+      shell: bash
+      run: |
+        set -euo pipefail
+        TAG='${{ inputs.tag }}'
+        BRANCH='${{ inputs.branch }}'
+
+        # The git tag is the single source of truth; the build bakes it into
+        # FIM_VERSION via `git describe`. These checks fail the release before
+        # the build if the tag disagrees with any of its three references.
+
+        # 1) Tag must match the top-most CHANGELOG heading (## vX.Y.Z)
+        CHANGELOG_VERSION="$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | sed 's/^## //')"
+        if [[ "${TAG}" != "${CHANGELOG_VERSION}" ]]; then
+          echo "ERROR: Tag '${TAG}' does not match top CHANGELOG.md version '${CHANGELOG_VERSION}'" >&2
+          exit 1
+        fi
+
+        # 2) Tag must sit at HEAD of <branch>
+        TAGGED_SHA="$(git rev-list -n 1 "${TAG}")"
+        BRANCH_SHA="$(git rev-parse "origin/${BRANCH}")"
+        if [[ "${TAGGED_SHA}" != "${BRANCH_SHA}" ]]; then
+          echo "ERROR: Tag '${TAG}' (${TAGGED_SHA}) is not at HEAD of ${BRANCH} (${BRANCH_SHA})" >&2
+          exit 1
+        fi
+
+        # 3) Tag must be the version git-describe bakes into FIM_VERSION
+        DESCRIBED="$(git -c safe.directory="${PWD}" describe --tags --abbrev=0 "${TAGGED_SHA}")"
+        if [[ "${TAG}" != "${DESCRIBED}" ]]; then
+          echo "ERROR: git describe at ${TAGGED_SHA} yields '${DESCRIBED}', not '${TAG}'; baked FIM_VERSION would be wrong" >&2
+          exit 1
+        fi
+
+        echo "Validated ${TAG}: matches CHANGELOG, at ${BRANCH} HEAD, and is the git-describe version"
