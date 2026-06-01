@@ -11,6 +11,7 @@
 #include <system_error>
 #include <filesystem>
 #include <print>
+#include <unistd.h>
 
 #include "../macro.hpp"
 #include "../lib/env.hpp"
@@ -197,10 +198,23 @@ constexpr std::array<const char*,403> const arr_busybox_applet
   file_binary.close();
   auto f_symlink = [](auto&& points_to, auto&& saved_at)
   {
-    if(fs::exists(saved_at)) { fs::remove(saved_at); }
-    fs::create_symlink(points_to, saved_at);
+    // already the intended link -> leave it (is_symlink is false on a missing path
+    // without throwing, so read_symlink only runs when there's actually a link)
+    if ( fs::is_symlink(saved_at) and fs::read_symlink(saved_at) == points_to )
+    {
+      return;
+    }
+    // install atomically: create under a unique per-process name, then rename into
+    // place. rename replaces whatever is there in one step -> concurrent launches
+    // can't collide on "File exists", and a stale/wrong link gets overwritten
+    fs::path tmp = saved_at;
+    tmp += '.';
+    tmp += std::to_string(getpid());
+    fs::remove(tmp);
+    fs::create_symlink(points_to, tmp);
+    fs::rename(tmp, saved_at);
   };
-  // Create symlinks (with error_code - doesn't throw)
+  // Create symlinks
   fs::path path_file_dwarfs_aio = dir.app_bin / "dwarfs_aio";
   Try(f_symlink(path_file_dwarfs_aio, dir.app_bin / "dwarfs"));
   Try(f_symlink(path_file_dwarfs_aio, dir.app_bin / "mkdwarfs"));
