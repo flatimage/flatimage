@@ -1,3 +1,9 @@
+---
+tags:
+  - architecture
+  - boot
+---
+
 # Boot Sequence
 
 ## Overview
@@ -12,12 +18,12 @@ flowchart LR
 
     subgraph Initialization["Binary Relocation"]
         direction TB
-        I1{Binary<br/>in /tmp?}
-        I2[Copy to /tmp<br/>and re-execute]
+        I1{Appended tool/<br/>layer data present?}
+        I2[Extract embedded tools<br/>to /tmp, exec fim_boot]
         I3[Initialize System]
 
-        I1 -->|No| I2
-        I1 -->|Yes| I3
+        I1 -->|Yes| I2
+        I1 -->|No, already fim_boot| I3
         I2 --> I3
     end
 
@@ -26,8 +32,8 @@ flowchart LR
     subgraph SystemSetup["System Setup"]
         direction TB
         S1[Load Configuration<br/>from Binary]
-        S2[Mount Filesystems<br/>DwarFS layers]
-        S3[Start Portal<br/>Daemon]
+        S2[Extract Embedded<br/>Binaries]
+        S3[Set Environment<br/>Variables]
         S4[Parse Command<br/>Arguments]
 
         S1 --> S2
@@ -77,66 +83,75 @@ flowchart LR
 
 ## Phase 1: Binary Relocation
 
-**Purpose**: Ensure the binary runs from `/tmp` where FUSE filesystems can be properly mounted.
+**Purpose**: Extract the embedded toolchain into the runtime directory and hand off
+to the lightweight `fim_boot` binary, freeing the main program from the appended data.
 
 ```mermaid
 flowchart LR
-    A[Binary executed<br/>from any location] --> B{Already<br/>in /tmp?}
+    A[Binary executed<br/>from any location] --> B{Appended tool/layer<br/>data still present?}
 
-    B -->|Yes| C[Continue to<br/>next phase]
-    B -->|No| D[Copy binary<br/>to /tmp]
+    B -->|No, this is fim_boot| C[Continue to<br/>next phase]
+    B -->|Yes| D[Extract embedded fim_boot<br/>+ ~14 tools to /tmp bin/]
 
-    D --> E[Re-execute from<br/>new location]
-    E --> F[Original process<br/>exits]
+    D --> E[execve the extracted<br/>fim_boot]
+    E --> F[Original process<br/>replaced]
 
     style A fill:#E3F2FD
     style C fill:#90EE90
     style F fill:#FFB6C6
 ```
 
+**How the decision is made:**
+
+Relocation is **not** gated on the binary's location. It compares the file size
+against the ELF size (`fs::file_size(self) != skip_elf_header(self)`): a full
+FlatImage still carries its appended tool/layer data, so the sizes differ and
+relocation fires. The extracted `fim_boot` carries no appended data, so when it
+runs the sizes match and it proceeds straight to initialization.
+
 **Why this is necessary:**
 
-- FUSE filesystems require specific mount point permissions
-- Simplifies permission handling for mounts
-- Ensures consistent behavior regardless of where binary is stored
+- Separates the heavy single-file binary from the small boot executable
+- Makes the bundled tools (bash, bwrap, dwarfs, portal, janitor, …) available as
+  real on-disk executables under `/tmp/fim/app/.../bin/`
+- Lets FUSE filesystems mount against a stable runtime directory
 
 **What happens:**
 
-1. Binary checks its own path
-2. If not in `/tmp`, copies itself there
-3. Executes the copy with the same arguments
-4. Original process terminates
-5. New process continues from `/tmp`
+1. The binary reads its own path via `/proc/self/exe`
+2. If appended data is still present, it extracts the embedded `fim_boot` plus the
+   ~14 bundled tools into `/tmp/fim/app/{COMMIT}_{TIMESTAMP}/bin/`
+3. It `execve`s the extracted `fim_boot` with the same arguments
+4. The original process image is replaced
+5. `fim_boot` (no appended data) continues to the next phase
 
 ## Phase 2: System Initialization
 
-**Purpose**: Set up the runtime environment and verify system requirements.
+**Purpose**: Set up the runtime environment (logging, build metadata, offsets).
 
 ```mermaid
 flowchart TD
     Init[System Initialization] --> Logger[Setup Logging<br/>System]
 
     Logger --> Metadata[Set Metadata<br/>Environment Variables]
-    Metadata --> MetaDetails["FIM_VERSION<br/>FIM_COMMIT<br/>FIM_DIST<br/>FIM_TIMESTAMP"]
+    Metadata --> MetaDetails["FIM_VERSION<br/>FIM_COMMIT<br/>FIM_TIMESTAMP"]
 
-    MetaDetails --> CheckFUSE{FUSE Module<br/>Available?}
-
-    CheckFUSE -->|No| Error([Error: FUSE<br/>not available])
-    CheckFUSE -->|Yes| CalcOffset[Calculate Filesystem<br/>Offsets in Binary]
+    MetaDetails --> CalcOffset[Calculate Filesystem<br/>Offsets in Binary]
 
     CalcOffset --> Ready[System Ready]
 
     style Init fill:#E3F2FD
     style Ready fill:#90EE90
-    style Error fill:#FFB6C6
 ```
 
 **Key concepts:**
 
 - **Logging**: Debug output controlled by `FIM_DEBUG` environment variable
-- **Metadata**: Build-time information embedded in binary (version, commit hash, distribution type, timestamp)
-- **FUSE verification**: Ensures kernel module is loaded for filesystem operations
+- **Metadata**: Build-time information embedded in binary (version, commit hash, timestamp)
 - **Offset calculation**: Determines where DwarFS filesystems begin in the binary
+
+(FUSE availability is not checked here; a missing FUSE surfaces later as a mount
+failure during [Phase 4](#phase-4-filesystem-setup).)
 
 ## Phase 3: Configuration Loading
 
@@ -199,7 +214,7 @@ flowchart LR
 1. **Reserved space** (3-4 MB embedded in binary)
    - Permissions, boot command, environment, binds, desktop integration
 2. **Environment variables** (can override reserved space)
-   - `FIM_OVERLAY`, `FIM_CASEFOLD`, `FIM_LAYERS`, etc.
+   - `FIM_OVERLAY`, `FIM_OPTIONS`, `FIM_LAYERS`, etc.
 3. **Compiled defaults** (fallback values)
 
 **Directory structure created:**
@@ -266,10 +281,10 @@ flowchart LR
 
 **Filesystem layers (bottom to top):**
 
-1. **Base layer**: Core filesystem (Alpine/Arch/Blueprint)
+1. **Base layer**: Root filesystem (initialized via `fim-root builder install`)
 2. **Committed layers**: Previously saved changes
 3. **External layers**: Mounted from host filesystem
-4. **Writable overlay**: Temporary changes (UnionFS/OverlayFS/BWRAP native)
+4. **Writable overlay**: Temporary changes (UnionFS/OverlayFS/BUILTIN)
 5. **Case-insensitive layer** (optional): CIOPFS for Wine/Proton compatibility
 
 **Janitor daemon:**
@@ -282,40 +297,40 @@ flowchart LR
 
 **Purpose**: Enable inter-process communication between host and container.
 
+Portal daemons are started inside `Sandbox::start()` (not during early boot). The host daemon is spawned directly; the guest daemon is spawned inside bwrap during container launch.
+
 ```mermaid
 flowchart TD
-    Start([Portal Daemon<br/>Startup]) --> FIFOSetup
+    Start([Portal Startup<br/>inside Sandbox::start]) --> HeartbeatSetup
 
-    subgraph FIFOSetup["FIFO Creation"]
+    subgraph HeartbeatSetup["Heartbeat Setup"]
         direction TB
-        F1[Create FIFO<br/>Communication Channels]
-        F2[daemon.host.fifo]
-        F3[daemon.guest.fifo]
+        H1[Create heartbeat FIFOs<br/>host.heartbeat.fifo<br/>guest.heartbeat.fifo]
+        H2[Start heartbeat writers<br/>1 byte / 100ms each]
 
-        F1 --> F2
-        F1 --> F3
+        H1 --> H2
     end
 
-    FIFOSetup --> DaemonSpawn
+    HeartbeatSetup --> DaemonSpawn
 
     subgraph DaemonSpawn["Daemon Processes"]
         direction TB
-        D1[Spawn Host Daemon<br/>Outside Container]
-        D2[Spawn Guest Daemon<br/>Inside Container]
+        D1[Spawn Host Daemon<br/>via ns_portal::spawn<br/>double-fork, detached]
+        D2[Guest Daemon spawned later<br/>inside bwrap via<br/>nohup & disown]
     end
 
     DaemonSpawn --> PollingLoop
 
     subgraph PollingLoop["Request Handling"]
         direction TB
-        P1[Host: Poll for Requests<br/>from Container]
-        P2[Guest: Poll for Requests<br/>from Host]
+        P1[Host: Poll host.fifo<br/>Monitor host.heartbeat.fifo]
+        P2[Guest: Poll guest.fifo<br/>Monitor guest.heartbeat.fifo]
     end
 
     PollingLoop --> Ready([Portal System<br/>Ready])
 
-    style FIFOSetup fill:#E3F2FD
-    style DaemonSpawn fill:#FFF3E0
+    style HeartbeatSetup fill:#FFF3E0
+    style DaemonSpawn fill:#E3F2FD
     style PollingLoop fill:#E8F5E9
     style Start fill:#E3F2FD
     style Ready fill:#90EE90
@@ -323,10 +338,11 @@ flowchart TD
 
 **Portal capabilities:**
 
-- Container can execute commands on host
-- Host can execute commands in container (via `fim-instance`)
-- Full stdin/stdout/stderr redirection
-- Signal forwarding (Ctrl+C, etc.)
+- Container can execute commands on host (`fim_portal`)
+- Host can execute commands in container (`fim-instance exec`)
+- Full stdin/stdout/stderr redirection via 7 per-command FIFOs
+- Signal forwarding via signal FIFO (works across PID namespaces)
+- Daemon liveness via heartbeat FIFOs (works across PID namespaces)
 
 ## Phase 6: Command Parsing
 
@@ -348,8 +364,8 @@ flowchart TD
 
     Examples1 --> ModifyConfig[Modify Reserved<br/>Space]
 
-    ExecCmd -->|Yes| Examples2["fim-exec<br/>fim-root<br/>default boot"]
-    ExecCmd -->|No| OtherCmd["fim-layer commit<br/>fim-version<br/>fim-help"]
+    ExecCmd -->|Yes| Examples2["fim-exec<br/>default boot"]
+    ExecCmd -->|No| OtherCmd["fim-root builder/system<br/>fim-layer overlay save<br/>fim-version<br/>fim-help"]
 
     Examples2 --> SetupContainer[Setup Container]
     OtherCmd --> SpecialAction[Special Action]
@@ -362,16 +378,18 @@ flowchart TD
 **Command categories:**
 
 1. **Configuration commands**: Modify binary without starting container
-   - `fim-perms add network,gpu`
+   - `fim-perms add network gpu`
    - `fim-env set VAR=value`
    - `fim-boot set firefox`
 2. **Execution commands**: Start container and run command
    - `fim-exec firefox` (run as user)
-   - `fim-root apk add vim` (run as root)
    - Default boot (no arguments)
-3. **Layer commands**: Manage filesystem layers
-   - `fim-layer commit binary` (compress overlay to new layer)
-4. **Utility commands**: Information and help
+3. **Root management commands**: Manage root systems (runs outside container)
+   - `fim-root builder --from debian:bookworm install bash`
+   - `fim-root system list`, `fim-root system use <name>`
+4. **Layer commands**: Manage filesystem layers
+   - `fim-layer overlay save` (compress overlay to new layer)
+5. **Utility commands**: Information and help
    - `fim-version`, `fim-help`
 
 ## Phase 7: Container Setup (for Execution Commands)
@@ -597,21 +615,18 @@ gantt
     Filesystem Setup :200, 700
 
     section Phase 5
-    Portal Startup :700, 750
+    Command Parsing :700, 705
 
     section Phase 6
-    Command Parsing :750, 755
+    Container Setup + Portal Startup :705, 1005
 
     section Phase 7
-    Container Setup :755, 1055
-
-    section Phase 8
-    Container Execution :milestone, 1055, 0
+    Container Execution :milestone, 1005, 0
 ```
 
 **Performance factors:**
 
 - Number of DwarFS layers (more = slower)
-- Overlay type (BWRAP fastest, UnionFS slowest)
+- Overlay type (BUILTIN fastest, UnionFS slowest)
 - Casefold enabled (adds CIOPFS overhead)
 - External layers (network/disk latency)

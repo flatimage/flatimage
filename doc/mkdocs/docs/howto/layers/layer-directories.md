@@ -1,3 +1,9 @@
+---
+tags:
+  - howto
+  - layers
+---
+
 # External Layer Directories
 
 Load multiple layer files automatically by pointing to directories instead of individual files.
@@ -17,7 +23,7 @@ Layer directories provide a convenient way to load multiple external layers by s
 FlatImage automatically maintains a **managed layers directory** at `.{BINARY}.data/layers/` (available via `FIM_DIR_LAYERS`). All layers in this directory are **automatically mounted** on every run without needing to specify them in `FIM_LAYERS`.
 
 **Created by:**
-- `fim-layer commit layer` - Saves layers here with auto-increment naming (layer-000.layer, layer-001.layer, etc.)
+- `fim-layer overlay save --to="$FIM_DIR_LAYERS"` - Saves layers here with auto-increment naming (layer-000.layer, layer-001.layer, etc.)
 
 **Benefits:**
 - Always available without manual configuration
@@ -72,15 +78,15 @@ FIM_LAYERS="/opt/shared-layers:/home/user/custom-layers" ./app.flatimage
 ### Step 1: Download and Setup
 
 ```bash
-# Download Alpine Linux FlatImage
-wget -O app.flatimage https://github.com/flatimage/flatimage/releases/latest/download/alpine-x86_64.flatimage
+# Download core FlatImage
+wget -O app.flatimage {{ FLATIMAGE_RELEASE_URL }}/core-x86_64.flatimage
 chmod +x app.flatimage
 
-# Configure permissions
-./app.flatimage fim-perms add network,xorg,wayland,audio,gpu
+# Initialize Alpine root
+./app.flatimage fim-root builder --from alpine:v3.21 install busybox
 
-# Set a recipe remote
-./app.flatimage fim-remote set https://raw.githubusercontent.com/flatimage/recipes/master
+# Configure permissions
+./app.flatimage fim-perms add network xorg wayland audio gpu
 
 # Create organized directory structure
 mkdir -p layers/base
@@ -92,26 +98,27 @@ mkdir -p layers/desktop
 Build foundational layers with numbered prefixes for ordering:
 
 ```bash
-# Create audio layer
-./app.flatimage fim-recipe install wayland,xorg
-./app.flatimage fim-layer commit file ./layers/base/00-display.layer
+# Create display layer
+./app.flatimage fim-root builder --from alpine:v3.21 install mesa-dri-gallium
+./app.flatimage fim-layer overlay save --to=./layers/base/00-display.layer
 
 # Create audio layer
-./app.flatimage fim-recipe install audio
-./app.flatimage fim-layer commit file ./layers/base/01-audio.layer
+./app.flatimage fim-root builder --from alpine:v3.21 install alsa-lib
+./app.flatimage fim-layer overlay save --to=./layers/base/01-audio.layer
 
 # Create GPU layer
-./app.flatimage fim-recipe install gpu
-./app.flatimage fim-layer commit file ./layers/base/02-gpu.layer
+./app.flatimage fim-root builder --from alpine:v3.21 install mesa-vulkan-ati
+./app.flatimage fim-layer overlay save --to=./layers/base/02-gpu.layer
 
 # Create fonts layer
-./app.flatimage fim-recipe install fonts
-./app.flatimage fim-layer commit file ./layers/base/03-fonts.layer
+./app.flatimage fim-root builder --from alpine:v3.21 install font-dejavu
+./app.flatimage fim-layer overlay save --to=./layers/base/03-fonts.layer
 ```
 
 **Directory structure now:**
 ```
 layers/base/
+├── 00-display.layer
 ├── 01-audio.layer
 ├── 02-gpu.layer
 └── 03-fonts.layer
@@ -119,23 +126,20 @@ layers/base/
 
 ### Step 3: Create Desktop Application Layers
 
-Build application layers on top of base:
+Build the application layers (each is built independently; they are combined with the base at run time):
 
 ```bash
-# Load all base layers automatically
-export FIM_LAYERS="$PWD/layers/base"
-
 # Create Firefox layer
-./app.flatimage fim-root apk add --no-cache firefox
-./app.flatimage fim-layer commit file ./layers/desktop/firefox.layer
+./app.flatimage fim-root builder --from alpine:v3.21 install firefox
+./app.flatimage fim-layer overlay save --to=./layers/desktop/firefox.layer
 
 # Create GIMP layer
-./app.flatimage fim-root apk add --no-cache gimp
-./app.flatimage fim-layer commit file ./layers/desktop/gimp.layer
+./app.flatimage fim-root builder --from alpine:v3.21 install gimp
+./app.flatimage fim-layer overlay save --to=./layers/desktop/gimp.layer
 
 # Create LibreOffice layer
-./app.flatimage fim-root apk add --no-cache libreoffice
-./app.flatimage fim-layer commit file ./layers/desktop/libreoffice.layer
+./app.flatimage fim-root builder --from alpine:v3.21 install libreoffice
+./app.flatimage fim-layer overlay save --to=./layers/desktop/libreoffice.layer
 ```
 
 **Directory structure now:**
@@ -222,12 +226,15 @@ FIM_LAYERS="$PWD/layers/base:$PWD/overrides/custom-config.layer" \
 
 **Layer loading order:**
 
-1. Base layer (embedded in binary)
-2. Committed layers (embedded in binary)
-3. **FIM_LAYERS** (directories and files, processed left-to-right)
+1. Embedded chain (base layer + committed layers, in binary order)
+2. **FIM_LAYERS** (directories and files, processed left-to-right)
+3. Managed `host_data/layers/` directory (the auto-mounted `<data>/layers/`)
 4. Overlay layer (writable)
 
-This allows precise control: use directories for common layers, then files for specific overrides.
+This allows precise control: use directories for common layers, then files for
+specific overrides. Note the managed `host_data/layers/` directory (documented
+earlier on this page) is mounted **after** `FIM_LAYERS`, just below the writable
+overlay.
 
 ## Creating Launcher Scripts
 
@@ -284,7 +291,7 @@ chmod +x firefox.sh gimp.sh libreoffice.sh
 ## Learn More
 
 - [External Layer Files](layer-files.md) - Using specific files in FIM_LAYERS
-- [fim-layer](../../cmd/layer.md) - Complete layer management documentation
+- [fim-layer](../../reference/cmd/layer.md) - Complete layer management documentation
 - [Commit Changes](../getting-started/commit-changes.md) - Different commit modes explained
 - [Architecture: Layers](../../architecture/layers.md) - Technical details of layered filesystem
 - [Architecture: Filesystem](../../architecture/filesystem.md) - Filesystem architecture overview

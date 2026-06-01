@@ -1,38 +1,61 @@
+---
+tags:
+  - howto
+  - getting-started
+  - multi-root
+---
+
 # Download and Run
 
-Get started with FlatImage in 30 seconds.
+Get started with FlatImage in under a minute.
 
 ## Quick Start
 
 ```bash
-# Download a FlatImage distribution
-wget -O alpine.flatimage https://github.com/flatimage/flatimage/releases/latest/download/alpine-x86_64.flatimage
+# Download the core FlatImage
+wget -O app.flatimage {{ FLATIMAGE_RELEASE_URL }}/core-x86_64.flatimage
 
 # Make it executable
-chmod +x alpine.flatimage
+chmod +x app.flatimage
+
+# Initialize a root system (e.g., Debian)
+./app.flatimage fim-root builder --from debian:bookworm install bash
 
 # Run it
-./alpine.flatimage
+./app.flatimage
 ```
 
-You're now inside an isolated Alpine Linux environment!
+You're now inside an isolated Debian environment!
 
 ## Available Distributions
 
-**Alpine Linux** - MUSL-based with apk package manager:
+FlatImage ships as a single **core** binary. Root systems are initialized at runtime using `fim-root builder`:
+
+**Debian:**
 ```bash
-wget -O alpine.flatimage https://github.com/flatimage/flatimage/releases/latest/download/alpine-x86_64.flatimage
+./app.flatimage fim-root builder --from debian:bookworm install bash
 ```
 
-**Arch Linux** - GNU-based with pacman package manager:
+**Alpine Linux:**
 ```bash
-wget -O arch.flatimage https://github.com/flatimage/flatimage/releases/latest/download/arch-x86_64.flatimage
+./app.flatimage fim-root builder --from alpine:v3.21 install busybox
 ```
 
-**Blueprint** - Empty template for custom builds:
+**Fedora:**
 ```bash
-wget -O blueprint.flatimage https://github.com/flatimage/flatimage/releases/latest/download/blueprint-x86_64.flatimage
+./app.flatimage fim-root builder --from fedora:42 install bash
 ```
+
+To list all supported distributions, run:
+
+```bash
+./app.flatimage fim-root builder remote list
+```
+
+
+You can initialize multiple root systems in the same FlatImage and switch between them with `fim-root system use`.
+
+See [fim-root](../../reference/cmd/root.md) for details.
 
 ## Exit the Container
 

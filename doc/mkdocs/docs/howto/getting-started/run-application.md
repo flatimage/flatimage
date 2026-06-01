@@ -1,3 +1,11 @@
+---
+tags:
+  - howto
+  - getting-started
+  - boot
+  - exec
+---
+
 # Run Applications
 
 Execute applications inside your FlatImage container.
@@ -48,12 +56,10 @@ Configure what runs when you execute the FlatImage without arguments.
 ./app.flatimage fim-boot show
 ```
 
-Output:
-```json
-{
-  "args": ["--private-window"],
-  "program": "firefox"
-}
+Output (default `plain` format — dotted `KEY=VALUE` under the `boot` namespace):
+```
+boot.args.0=--private-window
+boot.program=firefox
 ```
 
 ### Clear Boot Command
@@ -69,24 +75,21 @@ Revert to default bash shell:
 Create a portable application launcher:
 
 ```bash
-# Download and setup
-wget -O alpine.flatimage https://github.com/flatimage/flatimage/releases/latest/download/alpine-x86_64.flatimage
-chmod +x alpine.flatimage
+# Download the core image
+wget -O firefox.flatimage {{ FLATIMAGE_RELEASE_URL }}/core-x86_64.flatimage
+chmod +x firefox.flatimage
+
+# Initialize a Debian root with Firefox (Debian ships firefox-esr, not firefox)
+./firefox.flatimage fim-root builder --from debian:bookworm install bash firefox-esr fonts-noto
 
 # Configure permissions
-./alpine.flatimage fim-perms add network,xorg,wayland,audio
-
-# Install Firefox
-./alpine.flatimage fim-root apk add firefox font-noto
+./firefox.flatimage fim-perms add network xorg wayland audio gpu
 
 # Set as boot command
-./alpine.flatimage fim-boot set firefox
+./firefox.flatimage fim-boot set firefox
 
 # Commit everything
-./alpine.flatimage fim-layer commit binary
-
-# Rename for clarity
-mv alpine.flatimage firefox.flatimage
+./firefox.flatimage fim-layer overlay save
 
 # Now it works like a native executable
 ./firefox.flatimage
@@ -95,7 +98,7 @@ mv alpine.flatimage firefox.flatimage
 
 ## Learn More
 
-- [fim-perms](../../cmd/perms.md) for all available permissions.
-- [fim-exec](../../cmd/exec.md) - Execute commands as regular user
-- [fim-root](../../cmd/root.md) - Execute commands as root
-- [fim-boot](../../cmd/boot.md) - Configure default boot command
+- [fim-perms](../../reference/cmd/perms.md) for all available permissions.
+- [fim-exec](../../reference/cmd/exec.md) - Execute commands in the container (use `--uid 0 --gid 0` for root)
+- [fim-root](../../reference/cmd/root.md) - Manage root systems
+- [fim-boot](../../reference/cmd/boot.md) - Configure default boot command

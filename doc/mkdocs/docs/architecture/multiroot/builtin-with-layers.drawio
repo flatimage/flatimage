@@ -1,0 +1,52 @@
+<mxfile host="65bd71144e">
+    <diagram id="builtin-layers" name="BUILTIN: Root in committed layers">
+        <mxGraphModel dx="593" dy="879" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1100" pageHeight="600" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b&gt;BUILTIN overlay: root exists in committed layers&lt;/b&gt;&lt;/font&gt;&lt;br&gt;&lt;i&gt;Bwrap::setup() + Bwrap::run() — bwrap.hpp&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontSize=11;" parent="1" vertex="1">
+                    <mxGeometry x="160" y="-10" width="450" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="resolve" value="&lt;b&gt;resolve_root()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;returns roots/alpine-v3.21&lt;br&gt;(always upper for BUILTIN)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="20" y="50" width="180" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="scan" value="&lt;b&gt;setup(): scan layers&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;for each mounted layer:&lt;br&gt;check layers/N/alpine-v3.21 exists&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="240" y="50" width="200" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" style="html=1;" parent="1" source="resolve" target="scan" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="found" value="&lt;font style=&quot;font-size:9px;&quot;&gt;&lt;b&gt;Found in layers/0/ and layers/1/&lt;/b&gt;&lt;br&gt;root_layers = [layers/0/alpine-v3.21,&lt;br&gt;layers/1/alpine-v3.21]&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="480" y="40" width="220" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" value="found" style="html=1;fontSize=9;" parent="1" source="scan" target="found" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="overlay" value="&lt;b&gt;m_overlay = Overlay{...}&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;vec_path_dir_layer = root_layers&lt;br&gt;path_dir_upper = roots/alpine-v3.21&lt;br&gt;path_dir_work = work/{PID}/&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="480" y="120" width="220" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" style="html=1;" parent="1" source="found" target="overlay" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="run_check" value="&lt;b&gt;run(): m_overlay?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="510" y="210" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" style="html=1;" parent="1" source="overlay" target="run_check" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="args" value="&lt;b&gt;overlay_args()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;--overlay-src layers/0/alpine-v3.21&lt;br&gt;--overlay-src layers/1/alpine-v3.21&lt;br&gt;--overlay roots/alpine-v3.21 work/{PID}/ /&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="450" y="310" width="280" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" value="yes" style="html=1;fontSize=9;" parent="1" source="run_check" target="args" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="container" value="&lt;b&gt;Container /&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;= layers + upper merged by bwrap&lt;br&gt;path_dir_root is ignored&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="480" y="400" width="220" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" style="html=1;" parent="1" source="args" target="container" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

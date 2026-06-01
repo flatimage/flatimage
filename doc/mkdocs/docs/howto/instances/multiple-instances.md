@@ -1,3 +1,9 @@
+---
+tags:
+  - howto
+  - instances
+---
+
 # Multiple Instances with Separate Data
 
 ## Overview
@@ -20,15 +26,15 @@ Each FlatImage binary stores its persistent data in `{BINARY_DIR}/.{BINARY_NAME}
 ## Example of Distinct Data Directories
 
 ```bash
-# Download Firefox image
-wget -O firefox.flatimage https://github.com/flatimage/flatimage/releases/latest/download/alpine-x86_64.flatimage
+# Download core image
+wget -O firefox.flatimage {{ FLATIMAGE_RELEASE_URL }}/core-x86_64.flatimage
 chmod +x ./firefox.flatimage
 
-# Configure Firefox
-./firefox.flatimage fim-perms set wayland,xorg,audio,gpu,network
-./firefox.flatimage fim-recipe install firefox
+# Initialize root and install Firefox
+./firefox.flatimage fim-root builder --from debian:bookworm install bash firefox-esr
+./firefox.flatimage fim-perms set wayland xorg audio gpu network
 ./firefox.flatimage fim-boot set firefox
-./firefox.flatimage fim-layer commit binary
+./firefox.flatimage fim-layer overlay save
 
 # Run work instance
 FIM_DIR_DATA=./firefox-configs/work ./firefox.flatimage &
@@ -73,6 +79,6 @@ chmod +x firefox-work.sh firefox-personal.sh
 
 ## Learn More
 
-- [fim-instance](../../cmd/instance.md) - Manage and interact with running instances
-- [fim-perms](../../cmd/perms.md) - Configure permissions for instances
+- [fim-instance](../../reference/cmd/instance.md) - Manage and interact with running instances
+- [fim-perms](../../reference/cmd/perms.md) - Configure permissions for instances
 - [Architecture: Directories](../../architecture/directories.md) - Directory structure and data storage

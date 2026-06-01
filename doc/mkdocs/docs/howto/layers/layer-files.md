@@ -1,3 +1,9 @@
+---
+tags:
+  - howto
+  - layers
+---
+
 # External Layer Files
 
 Create reusable, shareable layer files that can be loaded on demand without embedding them in the binary.
@@ -19,15 +25,15 @@ This example creates a base layer with common packages, then separate layers for
 ### Step 1: Download and Setup
 
 ```bash
-# Download Alpine Linux FlatImage
-wget -O app.flatimage https://github.com/flatimage/flatimage/releases/latest/download/alpine-x86_64.flatimage
+# Download core FlatImage
+wget -O app.flatimage {{ FLATIMAGE_RELEASE_URL }}/core-x86_64.flatimage
 chmod +x app.flatimage
 
-# Configure permissions
-./app.flatimage fim-perms add network,xorg,wayland,audio,gpu
+# Initialize Alpine root
+./app.flatimage fim-root builder --from alpine:v3.21 install busybox
 
-# Set a recipe remote (Optional, if you want to use fim-root apk add... then skip)
-./app.flatimage fim-remote set https://raw.githubusercontent.com/flatimage/recipes/master
+# Configure permissions
+./app.flatimage fim-perms add network xorg wayland audio gpu
 
 # Create layers directory
 mkdir -p layers
@@ -39,47 +45,39 @@ Install common dependencies that both applications need:
 
 ```bash
 # Install base packages
-./app.flatimage fim-recipe install wayland,xorg,audio,fonts
+./app.flatimage fim-root builder --from alpine:v3.21 install mesa-dri-gallium font-dejavu
 
 # Commit to external file
-./app.flatimage fim-layer commit file ./layers/base.layer
+./app.flatimage fim-layer overlay save --to=./layers/base.layer
 ```
 
 The base layer is now saved as `./layers/base.layer`.
 
 ### Step 3: Create Firefox Layer
 
-Load the base layer first, then install Firefox:
+Install Firefox into its own layer:
 
 ```bash
-# Set the base to always be mounted as a layer
-# This avoids re-installing all packages
-export FIM_LAYERS="$PWD/layers/base.layer"
-
-# Install Firefox (base layer provides common dependencies)
-./app.flatimage fim-root apk add --no-cache firefox
+# Install Firefox
+./app.flatimage fim-root builder --from alpine:v3.21 install firefox
 
 # Commit to external file
-./app.flatimage fim-layer commit file ./layers/firefox.layer
+./app.flatimage fim-layer overlay save --to=./layers/firefox.layer
 ```
 
-This way, Firefox doesn't need to reinstall the common dependencies already in the base layer.
+The Firefox layer is built independently of the base layer; the two are combined at run time (Step 5).
 
 ### Step 4: Create GIMP Layer
 
-Load the base layer first, then install GIMP:
+Install GIMP into its own layer:
 
 ```bash
-export FIM_LAYERS="$PWD/layers/base.layer"
-
-# Install GIMP (base layer provides common dependencies)
-./app.flatimage fim-root apk add --no-cache gimp
+# Install GIMP
+./app.flatimage fim-root builder --from alpine:v3.21 install gimp
 
 # Commit to external file
-./app.flatimage fim-layer commit file ./layers/gimp.layer
+./app.flatimage fim-layer overlay save --to=./layers/gimp.layer
 ```
-
-GIMP also benefits from the common dependencies in the base layer.
 
 ### Step 5: Run with Base + Firefox
 
@@ -180,7 +178,7 @@ chmod +x firefox.sh gimp.sh
 
 ## Learn More
 
-- [fim-layer](../../cmd/layer.md) - Complete layer management documentation
+- [fim-layer](../../reference/cmd/layer.md) - Complete layer management documentation
 - [Commit Changes](../getting-started/commit-changes.md) - Different commit modes explained
 - [Architecture: Layers](../../architecture/layers.md) - Technical details of layered filesystem
 - [Architecture: Filesystem](../../architecture/filesystem.md) - Filesystem architecture overview

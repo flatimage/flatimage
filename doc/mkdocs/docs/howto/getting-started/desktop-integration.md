@@ -1,3 +1,10 @@
+---
+tags:
+  - howto
+  - getting-started
+  - desktop
+---
+
 # Desktop Integration
 
 Make your FlatImage applications appear in desktop menus with icons.
@@ -12,32 +19,34 @@ Create `desktop.json`:
 {
   "name": "MyApp",
   "icon": "./icon.png",
-  "categories": ["Network", "WebBrowser"],
+  "categories": ["Network", "WebBrowser"]
 }
 ```
 
-The field `integrations` is optional, it does the same as the 'enable' command, e.g., `"integrations": ["ENTRY", "MIMETYPE", "ICON"]`.
+The `integrations` field is optional and lists which on-disk integrations are active, e.g., `"integrations": ["ENTRY", "MIMETYPE", "ICON"]`. You can also adjust this set later with `fim-desktop integrations set`.
 
 **Fields:**
 
 - `name` - Application name shown in menus
 - `icon` - Path or URL to icon file (JPG, PNG, or SVG)
 - `categories` - Desktop menu categories
-- `integrations` - Which integrations to enable
+- `integrations` - Which integrations are active on disk
 
 ### 2. Apply Configuration
 
 ```bash
-./app.flatimage fim-desktop setup ./desktop.json
+./app.flatimage fim-desktop manifest set ./desktop.json
 ```
 
-### 3. Enable Integration
+This stores the JSON in the manifest slot and the icon bytes in the icon slot.
+
+### 3. Activate Integrations
 
 ```bash
-./app.flatimage fim-desktop enable entry,mimetype,icon
+./app.flatimage fim-desktop integrations set entry mimetype icon
 ```
 
-Done! Your application now appears in desktop menus.
+Done! On the next launch the artifacts appear in `$XDG_DATA_HOME` and your application shows up in desktop menus.
 
 ## Common Categories
 
@@ -77,18 +86,20 @@ See [valid categories](https://specifications.freedesktop.org/menu-spec/latest/c
 
 ## Integration Options
 
-Enable specific features:
+Replace the active set:
 
 ```bash
-# Enable only menu entry and icon
-./app.flatimage fim-desktop enable entry,icon
+# Activate only menu entry and icon
+./app.flatimage fim-desktop integrations set entry icon
 
-# Enable all features
-./app.flatimage fim-desktop enable entry,mimetype,icon
+# Activate all three
+./app.flatimage fim-desktop integrations set entry mimetype icon
 
-# Disable all integrations
-./app.flatimage fim-desktop enable none
+# Deactivate all
+./app.flatimage fim-desktop integrations clear
 ```
+
+Boot-time reconciliation handles the on-disk side: items in the active set get their artifacts written, items removed from the set get their artifacts removed. There is no explicit `clean` command.
 
 ## Complete Example
 
@@ -96,15 +107,12 @@ Create a Firefox launcher with desktop integration:
 
 ```bash
 # Download and setup
-wget -O alpine.flatimage https://github.com/flatimage/flatimage/releases/latest/download/alpine-x86_64.flatimage
+wget -O alpine.flatimage {{ FLATIMAGE_RELEASE_URL }}/core-x86_64.flatimage
 chmod +x alpine.flatimage
 
-# Configure permissions
-./alpine.flatimage fim-perms set wayland,xorg,audio,network
-
-# Install Firefox
-./alpine.flatimage fim-remote set https://raw.githubusercontent.com/flatimage/recipes/master
-./alpine.flatimage fim-recipe install firefox
+# Initialize root and install Firefox
+./alpine.flatimage fim-root builder --from alpine:v3.21 install firefox
+./alpine.flatimage fim-perms set wayland xorg audio network gpu
 
 # Set boot command
 ./alpine.flatimage fim-boot set firefox
@@ -119,11 +127,11 @@ cat > desktop.json << 'EOF'
 EOF
 
 # Apply desktop integration
-./alpine.flatimage fim-desktop setup ./desktop.json
-./alpine.flatimage fim-desktop enable entry,icon,mimetype
+./alpine.flatimage fim-desktop manifest set ./desktop.json
+./alpine.flatimage fim-desktop integrations set entry mimetype icon
 
 # Commit changes
-./alpine.flatimage fim-layer commit binary
+./alpine.flatimage fim-layer overlay save
 
 # Rename
 mv alpine.flatimage firefox.flatimage
@@ -133,31 +141,54 @@ Now Firefox appears in your application menu!
 
 ## Verify Integration
 
-Check the generated integration files:
+Inspect the stored data:
 
 ```bash
-# Desktop entry
-./firefox.flatimage fim-desktop dump entry
-# Mimetype
-./firefox.flatimage fim-desktop dump mimetype
+# Stored manifest JSON
+./firefox.flatimage fim-desktop manifest show
+
+# Active integrations
+./firefox.flatimage fim-desktop integrations show
+
+# Stored entry override (empty by default — generated at boot from manifest.name)
+./firefox.flatimage fim-desktop entry show
+
+# Stored mimetype XML override (empty by default)
+./firefox.flatimage fim-desktop mimetype show
+
+# Export the stored icon (binary stream → file)
+./firefox.flatimage fim-desktop icon show > exported-icon.png
 ```
 
-View installed icon:
+## Custom Overrides
+
+Replace any auto-generated artifact with your own bytes:
 
 ```bash
-./firefox.flatimage fim-desktop dump icon ./exported-icon
+# Custom .desktop file
+./firefox.flatimage fim-desktop entry set ./my-custom.desktop
+
+# Custom MIME XML
+./firefox.flatimage fim-desktop mimetype set ./my-custom.xml
+
+# Replace the icon
+./firefox.flatimage fim-desktop icon set ./new-icon.png
+```
+
+The override slot is read at every boot; while non-empty, its content is written verbatim to disk. To revert to the auto-generated default, clear the slot:
+
+```bash
+./firefox.flatimage fim-desktop entry clear
+./firefox.flatimage fim-desktop mimetype clear
 ```
 
 ## Remove Integration
 
-Clean up desktop files:
+Empty the active set — boot-time reconciliation removes the on-disk files:
 
 ```bash
-# Remove all integration files
-./firefox.flatimage fim-desktop clean
-
-# Disable to prevent recreation
-./firefox.flatimage fim-desktop enable none
+./firefox.flatimage fim-desktop integrations clear
+./firefox.flatimage fim-exec true   # triggers reconcile
 ```
 
 ## Where Files Are Created
@@ -171,8 +202,8 @@ Desktop integration creates files in `~/.local/share/`:
 
 ## Learn More
 
-See [fim-desktop](../../cmd/desktop.md) for complete documentation including:
+See [fim-desktop](../../reference/cmd/desktop.md) for complete documentation including:
 
-- MIME type associations
-- Auto-updating paths
-- Technical details
+- All five sub-nouns and their `set/show/clear` verbs
+- The override-vs-generated content model for entry / mimetype
+- Boot-time reconciliation rules

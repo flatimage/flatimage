@@ -1,3 +1,10 @@
+---
+tags:
+  - architecture
+  - filesystem
+  - layers
+---
+
 # Filesystem Lifecycle
 
 ## Overview
@@ -132,13 +139,13 @@ flowchart LR
         O1{overlay_type?}
         O2["OVERLAYFS:<br/>fuse-overlayfs<br/>lowerdir, upperdir, workdir"]
         O3["UNIONFS:<br/>unionfs-fuse<br/>cow /upper=RW:/0=RO"]
-        O4["BWRAP:<br/>Skip - bwrap handles natively"]
+        O4["BUILTIN:<br/>Skip - bwrap handles natively"]
         O5["⏳ Wait for FUSE mount"]
         O6["✓ Overlay mounted<br/>Store in m_filesystems vector"]
 
         O1 -->|OVERLAYFS| O2
         O1 -->|UNIONFS| O3
-        O1 -->|BWRAP| O4
+        O1 -->|BUILTIN| O4
         O2 --> O5
         O3 --> O5
         O5 --> O6
@@ -149,7 +156,7 @@ flowchart LR
 
     subgraph CasefoldCheck["🔵 STEP 4: Case-Insensitive Layer"]
         direction TB
-        C1{casefold enabled<br/>AND not BWRAP?}
+        C1{casefold enabled<br/>AND not BUILTIN?}
         C2["Spawn: ciopfs /overlay /casefold"]
         C3["⏳ Wait for FUSE mount"]
         C4["✓ CIOPFS mounted<br/>Store in m_filesystems vector"]
@@ -266,8 +273,8 @@ flowchart LR
 
     subgraph DirCleanup["🟣 STEP 4: Cleanup Directories"]
         direction TB
-        D1["Remove overlays/upperdir"]
-        D2["Remove overlays/workdir/pid"]
+        D1["Upper dir (roots/) persists<br/>holds the installed roots"]
+        D2["Remove per-PID work dir<br/>work/{PID}"]
         D3["/tmp/fim/ directory persists<br/>for debugging janitor logs"]
 
         D1 --> D2
@@ -300,21 +307,21 @@ export FIM_DEBUG=1
 
 ```bash
 # Janitor logs
-cat /tmp/fim/app/*/instance/*/logs/janitor/janitor.log
-cat /tmp/fim/app/*/instance/*/logs/janitor/janitor.parent.reader.stdout.log
-cat /tmp/fim/app/*/instance/*/logs/janitor/janitor.parent.reader.stderr.log
+cat /tmp/fim/app/*/instance/*/logs/fuse/janitor.log
 
 # Boot logs
-cat /tmp/fim/app/*/instance/*/logs/boot/boot.log
+cat /tmp/fim/app/*/instance/*/logs/boot.log
 
-# Bwrap logs
-cat /tmp/fim/app/*/instance/*/logs/bwrap/bwrap.log
-cat /tmp/fim/app/*/instance/*/logs/bwrap/bwrap-apparmor.log
+# Sandbox logs
+cat /tmp/fim/app/*/instance/*/logs/sandbox/apparmor.log
 
-# Portal logs
-cat /tmp/fim/app/*/instance/*/logs/portal/daemon.host.log
-cat /tmp/fim/app/*/instance/*/logs/portal/daemon.guest.log
-cat /tmp/fim/app/*/instance/*/logs/portal/cli.log
+# Portal daemon logs
+cat /tmp/fim/app/*/instance/*/logs/daemon/host/daemon.log
+cat /tmp/fim/app/*/instance/*/logs/daemon/guest/daemon.log
+
+# Portal dispatcher logs
+cat /tmp/fim/app/*/instance/*/logs/dispatcher/host/*.log
+cat /tmp/fim/app/*/instance/*/logs/dispatcher/guest/*.log
 ```
 
 ### Verify Mounts

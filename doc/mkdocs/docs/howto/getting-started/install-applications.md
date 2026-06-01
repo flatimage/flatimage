@@ -1,57 +1,35 @@
+---
+tags:
+  - howto
+  - getting-started
+  - multi-root
+---
+
 # Install Applications
 
-Install software inside your FlatImage using package managers or recipes.
+Install software inside your FlatImage with flatroot.
 
 ## Prerequisites
 
-Grant network permission for package downloads:
+Initialize a root system and grant network permission:
 
 ```bash
-./app.flatimage fim-perms add wayland,xorg,network,audio
+# Initialize a Debian root
+./app.flatimage fim-root builder --from debian:bookworm install bash
+
+# Grant permissions
+./app.flatimage fim-perms add wayland xorg network audio
 ```
 
-## Using Recipes
+## Installing Packages
 
-Recipes install curated package sets with dependencies resolved automatically.
-
-### Setup Remote Repository
+Install packages directly via `fim-root builder`. Dependencies are resolved
+automatically.
 
 ```bash
-./app.flatimage fim-remote set https://raw.githubusercontent.com/flatimage/recipes/master
+# Add more packages to an existing Debian root
+./app.flatimage fim-root builder --from debian:bookworm install firefox-esr fonts-noto
 ```
-
-### Install a Recipe
-
-```bash
-# Enable permissions
-./app.flatimage fim-perms set wayland,xorg,audio,network
-
-# Install firefox
-./app.flatimage fim-recipe install firefox
-```
-
-## Using Package Managers
-
-### Alpine Linux (apk)
-
-```bash
-# Update package index
-./alpine.flatimage fim-root apk update
-
-# Install packages
-./alpine.flatimage fim-root apk add firefox font-noto
-```
-
-### Arch Linux (pacman)
-
-```bash
-# Update system
-./arch.flatimage fim-root pacman -Syu
-
-# Install packages
-./arch.flatimage fim-root pacman -S firefox noto-fonts
-```
-
 
 ## Verify Installation
 
@@ -59,16 +37,14 @@ Run the installed application:
 
 ```bash
 # As regular user
-./app.flatimage fim-exec firefox
+./app.flatimage fim-exec firefox-esr
 
 # Check if binary exists
-./app.flatimage fim-exec which firefox
+./app.flatimage fim-exec which firefox-esr
 ```
 
 ## Learn More
 
-- [fim-root](../../cmd/root.md) for root permissions in the container.
-- [fim-exec](../../cmd/exec.md) to execute commands as a regular user.
-- [fim-perms](../../cmd/perms.md) to configure permissions.
-- [fim-remote](../../cmd/remote.md) to setup a remote to pull recipes from.
-- [fim-recipe](../../cmd/recipe.md) to fetch and install recipes.
+- [fim-root](../../reference/cmd/root.md) for managing root systems.
+- [fim-exec](../../reference/cmd/exec.md) to execute commands as a regular user.
+- [fim-perms](../../reference/cmd/perms.md) to configure permissions.

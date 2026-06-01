@@ -1,3 +1,9 @@
+---
+tags:
+  - architecture
+  - process
+---
+
 # Process Management
 
 ## Overview

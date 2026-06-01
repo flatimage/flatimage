@@ -1,3 +1,10 @@
+---
+tags:
+  - howto
+  - portal
+  - instances
+---
+
 # Portal: Transparent Command Execution
 
 Run commands between the host and container using the transparent portal mechanism and multi-instance system.
@@ -38,7 +45,18 @@ Inside the container, use `fim_portal` to run host commands:
 
 ### Host-to-Guest: Running Container Commands from Host
 
-From the host, use `fim-instance exec` to run commands in a container instance:
+From the host, use `fim-instance exec` to run commands in a container instance.
+
+**Enable the union overlay first.** Backgrounding an instance and then executing
+into it from the host means two instances run at once, and the default (builtin)
+overlay is single-instance — the second invocation would otherwise fail with
+*"Another FlatImage instance is running with builtin overlay"*. Switch to the
+union overlay once (it persists in the binary; or prefix each command with
+`FIM_OVERLAY=unionfs`):
+
+```bash
+./app.flatimage fim-overlay set unionfs
+```
 
 ```bash
 # Start a container instance in the background
@@ -46,11 +64,13 @@ From the host, use `fim-instance exec` to run commands in a container instance:
 
 # List running instances
 ./app.flatimage fim-instance list
-# Output: 0:12345
+# Output:
+#   instance.0.id=0
+#   instance.0.name=12345
 
 # Execute command in instance 0
-./app.flatimage fim-instance exec 0 sh -c 'echo "Hello from $FIM_DIST"'
-# Output: Hello from ALPINE
+./app.flatimage fim-instance exec 0 sh -c 'echo "Hello from $FIM_ROOT_ACTIVE"'
+# Output: Hello from debian-bookworm
 ```
 
 ## Quick Examples
@@ -108,20 +128,20 @@ Edit container files with host editor:
 ./app.flatimage fim-instance exec 0 env
 ```
 
-#### Install Packages in Running Container
+#### Run Commands in Running Container
 
 ```bash
 # Start container in background
-./app.flatimage fim-root sleep 1000 &
+./app.flatimage fim-exec sleep 1000 &
 
-# Install package in running container (Alpine)
-./app.flatimage fim-instance exec 0 apk add curl
+# Run commands in the running container
+./app.flatimage fim-instance exec 0 ls /usr/bin
 
-# Install package (Arch)
-./app.flatimage fim-instance exec 0 pacman -S wget
+# Check container environment
+./app.flatimage fim-instance exec 0 env | head -5
 
-# Verify installation
-./app.flatimage fim-instance exec 0 which curl
+# Verify a binary exists
+./app.flatimage fim-instance exec 0 which bash
 ```
 
 ## I/O Redirection
@@ -196,8 +216,7 @@ echo $?
 
 ## Learn More
 
-- [Portal: Commands](../portal/commands.md) - Complete portal documentation
 - [Architecture: Portal](../../architecture/portal.md) - Technical details of portal system
-- [fim-instance](../../cmd/instance.md) - Complete instance management documentation
-- [fim-exec](../../cmd/exec.md) - Execute commands as user inside container
-- [fim-root](../../cmd/root.md) - Execute commands as root inside container
+- [fim-instance](../../reference/cmd/instance.md) - Complete instance management documentation
+- [fim-exec](../../reference/cmd/exec.md) - Execute commands inside the container (use `--uid 0 --gid 0` for root)
+- [fim-root](../../reference/cmd/root.md) - Manage root systems (builder passthrough + system list/use/show)

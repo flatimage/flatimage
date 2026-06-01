@@ -1,3 +1,10 @@
+---
+tags:
+  - architecture
+  - layers
+  - filesystem
+---
+
 # Filesystem Layers
 
 ## Overview
@@ -23,13 +30,13 @@ The complete filesystem stack (from top to bottom):
 │  Case-folding overlay               │ ← Only if casefold enabled
 ├─────────────────────────────────────┤
 │  Overlay Layer                      │ ← Writable layer
-│  (UnionFS / OverlayFS / BWRAP)      │ ← Selected by fim-overlay
+│  (UnionFS / OverlayFS / BUILTIN)    │ ← Selected by fim-overlay
 ├─────────────────────────────────────┤
 │  DwarFS Layer N (external)          │ ← FIM_LAYERS
 ├─────────────────────────────────────┤
-│  DwarFS Layer 2 (committed)         │ ← fim-layer commit binary
+│  DwarFS Layer 2 (committed)         │ ← fim-layer overlay save
 ├─────────────────────────────────────┤
-│  DwarFS Layer 1 (committed)         │ ← fim-layer commit binary
+│  DwarFS Layer 1 (committed)         │ ← fim-layer overlay save
 ├─────────────────────────────────────┤
 │  DwarFS Layer 0 (base)              │ ← Built-in base filesystem
 └─────────────────────────────────────┘
@@ -60,25 +67,29 @@ dwarfs -o offset={OFFSET} -o imagesize={SIZE} {BINARY} {MOUNTPOINT}
 - **BINARY:** The FlatImage executable itself
 - **MOUNTPOINT:** Where to mount (e.g., `/tmp/fim/app/.../layers/0/`)
 
-#### Magic Number Detection
+#### Magic Number Validation
 
-DwarFS filesystems are identified by the magic bytes `DWARFS` (6 bytes):
+Embedded layers are stored as a **length-prefixed chain** on the binary's tail:
+each entry is an 8-byte little-endian size followed by that many bytes of DwarFS
+data. The mounting code walks the chain — read the 8-byte size, validate the
+`DWARFS` magic (6 bytes) at the data offset, advance by `8 + size`, repeat — so
+offsets come from the size prefixes, and the magic is a per-layer integrity check
+rather than a locator:
 
 ```cpp
 bool is_dwarfs = (bytes[0..5] == "DWARFS");
 ```
 
-The mounting code scans the binary for these magic bytes to locate each filesystem.
-
 #### Layer Locations
 
 1. **Embedded layers:** Stored in binary after reserved space
     - Offset: `FIM_RESERVED_OFFSET + FIM_RESERVED_SIZE`
-    - Created during build or with `fim-layer commit binary`
+    - Created during build or with `fim-layer overlay save`
 
 2. **External layers:** `FIM_LAYERS` environment variable
     - Accepts both directories and specific files (colon-separated)
-    - Directories are scanned for layer files (alphabetical order)
+    - Directories are scanned non-recursively for all regular files in alphabetical
+      order, each validated by DwarFS magic (no extension filtering)
     - Files are mounted in the exact order specified
 
 ### 2. Overlay Filesystems
@@ -122,7 +133,7 @@ The overlay layer provides **writable storage** on top of read-only DwarFS layer
 ./app.flatimage fim-overlay set overlayfs
 ```
 
-#### Bubblewrap Native (Type: BWRAP)
+#### Sandbox Native (Type: BUILTIN)
 
 **Advantages:**
 
@@ -138,7 +149,7 @@ The overlay layer provides **writable storage** on top of read-only DwarFS layer
 
 **Usage:**
 ```bash
-./app.flatimage fim-overlay set bwrap
+./app.flatimage fim-overlay set builtin
 ```
 
 ### 3. Case-Insensitive Layer (CIOPFS)
@@ -185,16 +196,16 @@ CIOPFS is mounted **on top of** the overlay layer:
 #### Limitations
 
 - **Not case-preserving:** Files are stored in lowercase
-- **Cannot be used with BWRAP overlay**
+- **Cannot be used with BUILTIN overlay**
 - Adds slight FUSE overhead
 
 **Example:**
 ```bash
 # Enable casefold
-$ ./app.flatimage fim-casefold on
+$ ./app.flatimage fim-options add casefold
 
 # Create file
-$ ./app.flatimage fim-root touch /MyFile.TXT
+$ ./app.flatimage fim-exec touch /MyFile.TXT
 
 # Access with different casing
 $ ./app.flatimage stat /myfile.txt    # Works
@@ -202,7 +213,7 @@ $ ./app.flatimage stat /MYFILE.TXT    # Works
 $ ./app.flatimage stat /MyFile.TXT    # Works
 
 # Disable casefold
-$ ./app.flatimage fim-casefold off
+$ ./app.flatimage fim-options del casefold
 
 # Now only lowercase works
 $ ./app.flatimage stat /myfile.txt    # Works
@@ -213,37 +224,37 @@ $ ./app.flatimage stat /MyFile.TXT    # Not found
 
 ### Creating External Layers
 
-Create a standalone DwarFS layer:
+Compress a directory into a standalone DwarFS layer file via `--from`/`--to`:
 
 ```bash
-./app.flatimage fim-layer create /path/to/directory layer.dwarfs
+./app.flatimage fim-layer overlay save --from=/path/to/directory --to=./layer.dwarfs
 ```
 
 **Compression level** (0-9) can be controlled via `FIM_COMPRESSION_LEVEL`:
 
 ```bash
-FIM_COMPRESSION_LEVEL=9 ./app.flatimage fim-layer create /path/to/file.layer
+FIM_COMPRESSION_LEVEL=9 ./app.flatimage fim-layer overlay save --from=/path/to/directory --to=./file.layer
 ```
 
 - **Lower (0-3):** Faster compression, larger files
 - **Medium (4-7):** Balanced (default: 7)
 - **Higher (8-9):** Slower compression, smaller files
 
-### Committing Changes
+### Saving the Overlay
 
-FlatImage provides three distinct modes for committing overlay changes to layers, each suited to different workflows:
+`fim-layer overlay save` provides three destination forms by varying `--to`, each suited to different workflows:
 
-#### Mode 1: Binary - Embed in Executable
+#### Form 1: Default — Embed in Executable
 
-Append the layer directly to the FlatImage binary for a self-contained deployment:
+Append the overlay directly to the FlatImage binary for a self-contained deployment:
 
 ```bash
-./app.flatimage fim-layer commit binary
+./app.flatimage fim-layer overlay save
 ```
 
 **What happens:**
 
-1. Overlay directory (`.{BINARY}.data/root/`) is compressed to DwarFS
+1. Overlay directory (`.{BINARY}.data/roots/`) is compressed to DwarFS
 2. DwarFS layer is appended to the binary
 3. Overlay directory is cleared
 4. Next run mounts the new committed layer
@@ -259,18 +270,18 @@ Append the layer directly to the FlatImage binary for a self-contained deploymen
 
 ---
 
-#### Mode 2: Layer - Save to Managed Directory
+#### Form 2: Managed Directory — Auto-numbered
 
-Save the layer to the managed layers directory (`$FIM_DIR_DATA/layers/`) with automatic naming:
+Save the layer to the managed layers directory (`$FIM_DIR_DATA/layers/`) with automatic naming. When `--to` resolves to an existing directory, the parser writes an auto-numbered file inside it:
 
 ```bash
-./app.flatimage fim-layer commit layer
+./app.flatimage fim-layer overlay save --to="$FIM_DIR_LAYERS"
 ```
 
 **What happens:**
 
 1. Overlay directory is compressed to DwarFS
-2. Layer is saved as `layer-XXX.layer` with auto-incremented number (e.g., `layer-001.layer`, `layer-002.layer`)
+2. Layer is saved as `layer-XXX.layer` with auto-incremented number (e.g., `layer-000.layer`, `layer-001.layer`)
 3. Layer is stored in `.{BINARY}.data/layers/` directory
 4. Overlay directory is cleared
 5. Layers in this directory are **automatically mounted** on every run
@@ -288,7 +299,9 @@ Save the layer to the managed layers directory (`$FIM_DIR_DATA/layers/`) with au
 
 - First layer: `layer-000.layer`
 - Second layer: `layer-001.layer`
-- Maximum layers: 1000 (layer-000 through layer-999)
+- The number is zero-padded to three digits (`layer-{:03d}.layer`). The maximum is
+  `layer-999.layer`; attempting a 1000th managed layer fails with
+  `E::Maximum number of layers exceeded`
 
 **Automatic mounting:**
 
@@ -298,18 +311,19 @@ Save the layer to the managed layers directory (`$FIM_DIR_DATA/layers/`) with au
 
 ---
 
-#### Mode 3: File - Save to Custom Path
+#### Form 3: Custom File Path
 
 Save the layer to a specific file path for maximum flexibility:
 
 ```bash
-./app.flatimage fim-layer commit file ./custom/path/my-layer.dwarfs
+./app.flatimage fim-layer overlay save --to=./custom/path/my-layer.dwarfs
 ```
 
 **What happens:**
 
 1. Overlay directory is compressed to DwarFS
-2. Layer is saved to the specified path
+2. Layer is saved to the specified path (fails with `E::Destination file already
+   exists` if the path is an existing regular file — `save` never overwrites)
 3. Overlay directory is cleared
 
 **Effect:** Creates a reusable layer file at your chosen location.
@@ -324,10 +338,10 @@ Save the layer to a specific file path for maximum flexibility:
 **Example workflow:**
 ```bash
 # Install packages
-./app.flatimage fim-root pacman -S nodejs npm
+./app.flatimage fim-root builder --from arch:rolling install nodejs npm
 
 # Save to custom location
-./app.flatimage fim-layer commit file ./layers/nodejs-v20.layer
+./app.flatimage fim-layer overlay save --to=./layers/nodejs-v20.layer
 
 # Later, load this layer in another FlatImage
 FIM_LAYERS=./layers/nodejs-v20.layer ./another-app.flatimage

@@ -1,3 +1,9 @@
+---
+tags:
+  - howto
+  - environment
+---
+
 # Environment Variables
 
 Control application behavior by setting environment variables in your FlatImage.
@@ -39,9 +45,9 @@ Store environment variables permanently in the FlatImage binary:
 
 # Verify configuration
 ./app.flatimage fim-env list
-# Output:
-# APP_MODE=production
-# LOG_LEVEL=info
+# Output (dotted KEY=VALUE under the env namespace, keys lex-sorted):
+# env.APP_MODE=production
+# env.LOG_LEVEL=info
 
 # Variables are automatically available
 ./app.flatimage fim-exec sh -c 'echo $APP_MODE'
@@ -111,28 +117,32 @@ USER=foo ./app.flatimage fim-exec sh -c 'echo $USER'
 
 ## Variable Expansion and Expressions
 
-FlatImage expands variables and expressions when reading from `fim-env`:
+FlatImage expands the baked `fim-env` values with `wordexp` **on the host, each
+time it launches** (when it reads the values to build the sandbox environment) —
+not inside the container. So `$HOME` resolves to the host's `HOME` at launch and
+`$(...)` command substitutions run on the host. These usually match the
+container's view (same UID, same kernel), but the expansion is host-side.
 
 ### Basic Variable Expansion
 
 ```bash
-# Store a variable reference
+# Store a variable reference (single quotes keep $HOME literal in the binary)
 ./app.flatimage fim-env add 'MY_HOME=$HOME'
 
-# Inside container, $HOME expands to container's HOME
+# At each launch FlatImage expands $HOME host-side, then injects the result
 ./app.flatimage fim-exec sh -c 'echo $MY_HOME'
-# Output: /home/yourname (container's home)
+# Output: /home/yourname (host's HOME at launch time)
 ```
 
 ### Command Substitution
 
-Execute commands during variable expansion:
+Execute commands during the host-side expansion:
 
 ```bash
 # Store command expression
 ./app.flatimage fim-env add 'USER_INFO=$(id -u)'
 
-# Command executes during expansion
+# $(id -u) runs on the host when FlatImage expands the value at launch
 ./app.flatimage fim-exec sh -c 'echo "USER: $USER_INFO"'
 # Output: USER: 1000
 
@@ -144,27 +154,43 @@ Execute commands during variable expansion:
 
 ### Quoting Rules
 
-**Use single quotes to prevent host-side expansion:**
+There are two expansion moments: your interactive shell when you run `fim-env
+add`, and FlatImage's host-side `wordexp` at each launch. Quoting controls the
+first.
+
+**Use single quotes to store the reference literally (expanded fresh each launch):**
 
 ```bash
-# Correct - variable expands in container
+# Correct - the literal "$HOME/data" is stored; FlatImage expands it host-side
+# at every launch
 ./app.flatimage fim-env add 'MY_PATH=$HOME/data'
 
-# Inside container
+# fim-env list resolves references when printing, so it shows the *expanded*
+# value -- not the literal "$HOME/data" that is actually stored
+./app.flatimage fim-env list
+# Output: env.MY_PATH=/home/yourname/data
+
+# Resolved at launch (re-expanded each time from the host's current $HOME)
 ./app.flatimage fim-exec sh -c 'echo $MY_PATH'
-# Output: /home/yourname/data (container's HOME)
+# Output: /home/yourname/data (host's HOME, expanded at launch)
 ```
 
-**Double quotes cause host-side expansion:**
+**Double quotes let your current shell expand it once, hardcoding the value:**
 
 ```bash
-# Incorrect - expands on host before storing
+# Your shell expands $HOME before fim-env ever sees it
 ./app.flatimage fim-env add "MY_PATH=$HOME/data"
 
-# This stores your host's HOME path
+# The expanded path is now baked in permanently
 ./app.flatimage fim-env list
-# Output: MY_PATH=/home/yourname/data (host's path, now hardcoded)
+# Output: env.MY_PATH=/home/yourname/data (host's path, now hardcoded)
 ```
+
+Because `fim-env list` prints resolved values, single- and double-quoted entries
+usually look identical there. The difference is *when* the value is fixed: a
+single-quoted reference is stored literally and re-expanded on every launch (so it
+follows the host's current `$HOME`), while a double-quoted one is frozen at `add`
+time.
 
 ### Expression Examples
 
@@ -244,6 +270,6 @@ Execute commands during variable expansion:
 
 ## Learn More
 
-- [fim-env](../../cmd/env.md) - Complete fim-env command documentation
-- [fim-exec](../../cmd/exec.md) - Execute commands with environment variables
-- [Configuration](../../configuration/user-identity.md) - User identity and environment setup
+- [fim-env](../../reference/cmd/env.md) - Complete fim-env command documentation
+- [fim-exec](../../reference/cmd/exec.md) - Execute commands with environment variables
+- [Configuration](../../reference/configuration/user-identity.md) - User identity and environment setup

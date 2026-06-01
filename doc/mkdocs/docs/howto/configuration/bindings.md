@@ -1,3 +1,9 @@
+---
+tags:
+  - howto
+  - bindings
+---
+
 # Bind Directories
 
 Mount host directories inside your FlatImage container for seamless file access.
@@ -19,7 +25,7 @@ Mount a host directory as read-only:
 
 ```bash
 # Bind host directory to container path
-./app.flatimage fim-bind add ro '$HOME/Documents' /docs
+./app.flatimage fim-bind add '$HOME/Documents:/docs:ro'
 
 # Access files inside container
 ./app.flatimage fim-exec ls /docs
@@ -31,7 +37,7 @@ Allow the container to modify files:
 
 ```bash
 # Bind with write access
-./app.flatimage fim-bind add rw '$PWD' /workspace
+./app.flatimage fim-bind add '$PWD:/workspace:rw'
 
 # Create files from inside container
 ./app.flatimage fim-exec sh -c 'echo "test" > /workspace/test.txt'
@@ -45,9 +51,10 @@ cat test.txt
 Configure multiple mount points:
 
 ```bash
-# Bind several directories
-./app.flatimage fim-bind add ro '$HOME/Documents' /documents
-./app.flatimage fim-bind add rw '$HOME/Downloads' /downloads
+# Bind several directories at once (variadic)
+./app.flatimage fim-bind add \
+  '$HOME/Documents:/documents:ro' \
+  '$HOME/Downloads:/downloads:rw'
 
 # List all configured binds
 ./app.flatimage fim-bind list
@@ -62,10 +69,10 @@ Use a common directory across multiple FlatImages:
 mkdir -p "$PWD/shared"
 
 # Bind in first application
-./app1.flatimage fim-bind add rw "$PWD/shared" /shared
+./app1.flatimage fim-bind add "$PWD/shared:/shared:rw"
 
 # Bind in second application
-./app2.flatimage fim-bind add rw "$PWD/shared" /shared
+./app2.flatimage fim-bind add "$PWD/shared:/shared:rw"
 
 # Both applications can access the same files
 ./app1.flatimage fim-exec sh -c 'echo "test" > /shared/test.txt'
@@ -85,7 +92,7 @@ Output shows all configured bind mounts with permissions and paths.
 ### Remove Binds
 
 ```bash
-# Remove specific bind by guest path
+# Remove a binding by its index (from `fim-bind list`)
 ./app.flatimage fim-bind del 0
 ```
 
@@ -101,11 +108,11 @@ Use these variables in bind paths:
 
 ```bash
 # Bind directory next to the binary
-./app.flatimage fim-bind add rw '"$FIM_DIR_SELF"/app-data' /data
+./app.flatimage fim-bind add '"$FIM_DIR_SELF"/app-data:/data:rw'
 ```
 
 ## Learn More
 
-- [fim-bind](../../cmd/bind.md) - Complete bind mount command documentation
-- [fim-perms](../../cmd/perms.md) - Configure container permissions
+- [fim-bind](../../reference/cmd/bind.md) - Complete bind mount command documentation
+- [fim-perms](../../reference/cmd/perms.md) - Configure container permissions
 - [Architecture: Directories](../../architecture/directories.md) - Directory structure details

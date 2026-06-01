@@ -1,7 +1,11 @@
 site_name: FlatImage User Documentation
 site_dir: 'site'
 nav:
-  - FlatImage: index.md
+  - Overview: index.md
+  - Tutorials:
+    - Your First Application: tutorials/your-first-application.md
+    - Packaging a Root System: tutorials/packaging-a-root-system.md
+    - Using the Host A/V Stacks: tutorials/using-the-host-av-stacks.md
   - How To:
     - Getting Started:
       - Download and Run: howto/getting-started/download-and-run.md
@@ -19,65 +23,93 @@ nav:
       - External Layer Directories: howto/layers/layer-directories.md
     - Portal:
       - Commands: howto/portal/commands.md
-  - Examples:
-    - Alpine:
-      - Firefox: examples/alpine/firefox.md
-    - Arch:
-      - Firefox: examples/arch/firefox.md
-      - Steam: examples/arch/steam.md
-    - Blueprint:
-      - Batocera: examples/blueprint/batocera.md
-  - Commands:
-    - fim-bind: cmd/bind.md
-    - fim-boot: cmd/boot.md
-    - fim-casefold: cmd/casefold.md
-    - fim-desktop: cmd/desktop.md
-    - fim-env: cmd/env.md
-    - fim-exec: cmd/exec.md
-    - fim-instance: cmd/instance.md
-    - fim-layer: cmd/layer.md
-    - fim-overlay: cmd/overlay.md
-    - fim-notify: cmd/notify.md
-    - fim-perms: cmd/perms.md
-    - fim-recipe: cmd/recipe.md
-    - fim-remote: cmd/remote.md
-    - fim-root: cmd/root.md
-    - fim-unshare: cmd/unshare.md
-    - fim-version: cmd/version.md
-  - Configuration:
-    - User Identity: configuration/user-identity.md
-    - Prompt: configuration/prompt.md
-    - Compression: configuration/compression.md
-    - Overlays: configuration/overlays.md
+  - Reference:
+    - CLI: reference/cli.md
+    - Environment: reference/environment.md
+    - Commands:
+      - fim-bind: reference/cmd/bind.md
+      - fim-boot: reference/cmd/boot.md
+      - fim-capsule: reference/cmd/capsule.md
+      - fim-desktop: reference/cmd/desktop.md
+      - fim-env: reference/cmd/env.md
+      - fim-exec: reference/cmd/exec.md
+      - fim-instance: reference/cmd/instance.md
+      - fim-layer: reference/cmd/layer.md
+      - fim-options: reference/cmd/options.md
+      - fim-overlay: reference/cmd/overlay.md
+      - fim-perms: reference/cmd/perms.md
+      - fim-root: reference/cmd/root.md
+      - fim-unshare: reference/cmd/unshare.md
+      - fim-version: reference/cmd/version.md
+    - Configuration:
+      - User Identity: reference/configuration/user-identity.md
+      - Prompt: reference/configuration/prompt.md
+      - Compression: reference/configuration/compression.md
+      - Overlays: reference/configuration/overlays.md
   - Architecture:
     - Overview: architecture/overview.md
+    - CLI: architecture/cli.md
     - Boot Sequence: architecture/boot-sequence.md
     - Directories: architecture/directories.md
-    - Environment: architecture/environment.md
     - Layers: architecture/layers.md
     - Filesystem: architecture/filesystem.md
     - Portal: architecture/portal.md
     - Process: architecture/process.md
+    - Multi-Root: architecture/multiroot.md
     - Reserved Space: architecture/reserved-space.md
 markdown_extensions:
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
           class: mermaid
-         # alternative from pymdonwx
-          #format: !!python/name:pymdownx.superfences.fence_code_format
           format: !!python/name:mermaid2.fence_mermaid
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - admonition
+  - tables
+  - attr_list
+  - md_in_html
+
 theme:
   logo: icon.svg
+  favicon: image/icon.png
   name: material
   palette:
     scheme: default
     primary: indigo
+  features:
+    - content.code.copy
+    - content.code.select
+    - content.code.annotate
 extra_css:
   - stylesheets/extra.css
 plugins:
   - search
+  - tags
+  - mkdocs-material-footer-tags:
+      max_pages: 5
+      min_shared_tags: 1
+      heading: Related pages
+      heading_level: 2
+      show_summary: true
+      show_tags: true
+      show_breadcrumb: true
+      summary_max_chars: 180
+      summary_ellipsis: "..."
+  - macros
   - mermaid2
+  - drawio
   - panzoom:
       key: "shift"
       hint_location: "bottom"

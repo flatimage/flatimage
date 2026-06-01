@@ -1,22 +1,29 @@
+---
+tags:
+  - howto
+  - getting-started
+  - layers
+---
+
 # Commit Changes
 
 Save your installed applications and configurations permanently.
 
-## What is fim-layer commit?
+## What is `fim-layer overlay save`?
 
-The `fim-layer commit` command compresses your current filesystem changes (installed packages, modified files) into a permanent layer. Without committing, changes only persist in the temporary writable layer.
+The `fim-layer overlay save` command compresses your current filesystem changes (installed packages, modified files) into a permanent layer. Without saving, changes only persist in the live overlay (the temporary writable layer).
 
 ## Basic Usage
 
-### Commit to Binary
+### Save to the Binary
 
-Embed changes directly into the FlatImage executable:
+Embed changes directly into the FlatImage executable (default destination):
 
 ```bash
 # Set the compression level (0-9)
-FIM_COMPRESSION_LEVEL=7
-# Commit changes to binary
-./app.flatimage fim-layer commit binary
+export FIM_COMPRESSION_LEVEL=0
+# Save the overlay to the binary
+./app.flatimage fim-layer overlay save
 ```
 
 Now `app.flatimage` is a portable application in a single file!
@@ -36,4 +43,4 @@ The commit captures all changes in the writable layer:
 
 ## Learn More
 
-- [fim-layer](../../cmd/layer.md) for advanced layer management.
+- [fim-layer](../../reference/cmd/layer.md) for advanced layer management.

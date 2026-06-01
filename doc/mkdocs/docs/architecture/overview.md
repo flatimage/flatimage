@@ -1,3 +1,8 @@
+---
+tags:
+  - architecture
+---
+
 # Architecture Overview
 
 ## What is FlatImage?
@@ -27,8 +32,8 @@ graph TB
     FS --> Janitor[Janitor Module]
     Portal --> Subprocess[Subprocess Module]
 
-    Config --> Bwrap[Bwrap Module]
-    Bwrap --> Container[Sandboxed Container]
+    Config --> Sandbox[Sandbox Module]
+    Sandbox --> Container[Sandboxed Container]
 
     DB -.reads/writes.-> Reserved[Reserved Space]
 
@@ -43,12 +48,11 @@ The boot module is the **entry point** for FlatImage execution. It handles initi
 
 ```mermaid
 flowchart LR
-    A[User executes<br/>FlatImage] --> B{In /tmp?}
-    B -->|No| C[Copy to /tmp<br/>Re-execute]
-    B -->|Yes| D[Set metadata<br/>env vars]
+    A[User executes<br/>FlatImage] --> B{Appended<br/>data present?}
+    B -->|Yes| C[Extract tools to /tmp<br/>exec fim_boot]
+    B -->|No, already fim_boot| D[Set metadata<br/>env vars]
     C --> D
-    D --> E[Verify FUSE<br/>module]
-    E --> F[Initialize<br/>configuration]
+    D --> F[Initialize<br/>configuration]
     F --> G[Continue to<br/>main boot]
 
     style A fill:#90EE90
@@ -58,9 +62,9 @@ flowchart LR
 **Responsibilities:**
 
 - Initialize logging system
-- Set version/commit/distribution metadata
-- Relocate binary to `/tmp` if needed (FUSE requirement)
-- Verify FUSE kernel module is loaded
+- Set version/commit metadata
+- Extract embedded tools and re-exec `fim_boot` when appended data is present
+  (gated on file size vs. ELF size, **not** on the binary's location)
 - Calculate filesystem offsets in binary
 
 ## 2. Config Module
@@ -83,7 +87,7 @@ graph LR
     Logs --> PortalLogs[daemon/*.log]
 
     Flags --> Casefold[Casefold<br/>on/off]
-    Flags --> Overlay[Overlay Type<br/>unionfs/overlayfs/bwrap]
+    Flags --> Overlay[Overlay Type<br/>unionfs/overlayfs/builtin]
 
     ModuleConfig --> FSConfig[Filesystem<br/>Controller Config]
     ModuleConfig --> PortalConfig[Portal<br/>Daemon Config]
@@ -117,7 +121,7 @@ graph TD
     Reserved --> Bind[Bind Mounts]
     Reserved --> Desktop[Desktop Config]
     Reserved --> Icon[Icon]
-    Reserved --> Other[Notify, Overlay,Casefold, Remote]
+    Reserved --> Other[Options, Overlay,<br/>Unshare, Capsules, Root]
 
     style Reserved fill:#FFA500
 ```
@@ -137,7 +141,11 @@ graph TD
 - **Bind Mounts** - Host-guest mounts
 - **Icon** - PNG icon data
 - **Desktop** - Desktop integration
-- **Notify, Overlay, Casefold** - Flags
+- **Options** - Runtime options bitfield (casefold, notify)
+- **Overlay** - Overlay backend selector (builtin/overlayfs/unionfs)
+- **Unshare** - Namespace unshare bitfield (user, ipc, pid, net, uts, cgroup)
+- **Capsules** - Host driver capsule bitfield (gpu, audio)
+- **Root** - Active root system name (e.g., "debian-bookworm")
 
 ## 4. DB Module
 
@@ -147,20 +155,17 @@ The DB module provides safe wrappers around reserved space for complex configura
 graph TB
     Commands[fim-* Commands] --> DB[DB Module]
 
-    DB --> PermDB[db/permissions.hpp]
     DB --> BootDB[db/boot.hpp]
     DB --> EnvDB[db/env.hpp]
     DB --> BindDB[db/bind.hpp]
     DB --> DesktopDB[db/desktop.hpp]
-    DB --> RecipeDB[db/recipe.hpp]
+    DB --> CapsuleDB[db/capsule.hpp]
     DB --> PortalDB[db/portal/]
 
-    PermDB -.reads/writes.-> Reserved[Reserved Space]
-    BootDB -.reads/writes.-> Reserved
+    BootDB -.reads/writes.-> Reserved[Reserved Space]
     EnvDB -.reads/writes.-> Reserved
     BindDB -.reads/writes.-> Reserved
-
-    RecipeDB -.reads/writes.-> FileSystem[.flatimage.data/<br/>recipes/]
+    DesktopDB -.reads/writes.-> Reserved
 
     style DB fill:#87CEEB
 ```
@@ -190,7 +195,7 @@ graph TB
     Mount2 --> Union{Overlay Type?}
     Union -->|unionfs| UnionFS[UnionFS-FUSE]
     Union -->|overlayfs| OverlayFS[FUSE-OverlayFS]
-    Union -->|bwrap| Native[Native Overlay]
+    Union -->|builtin| Native[Native Overlay]
 
     Mount3 --> CIOPFS[Case-Insensitive<br/>Layer]
 
@@ -270,25 +275,29 @@ sequenceDiagram
 
 ## 7. Portal Module
 
-The portal module provides **IPC between host and container** using FIFO-based message passing.
+The portal module provides **IPC between host and container** using FIFO-based message passing. It is designed to work across PID namespaces (`--unshare-pid`) using heartbeat FIFOs for liveness detection and signal FIFOs for cross-namespace signal forwarding.
 
 ```mermaid
 graph TB
     subgraph HostDaemon["Portal Daemon (Host Mode)"]
+        HostHB["Heartbeat Monitor<br/>poll host.heartbeat.fifo"]
         HostLoop["Loop: Poll daemon.host.fifo<br/>for JSON requests"]
         HostFork["Fork child process"]
         HostExec["Execute on host<br/>with I/O via FIFOs"]
 
+        HostHB -.keeps alive.-> HostLoop
         HostLoop -->|Request received| HostFork
         HostFork --> HostExec
         HostExec -.Return to loop.-> HostLoop
     end
 
-    subgraph GuestDaemon["Portal Daemon (Guest Mode)<br/>Optional"]
+    subgraph GuestDaemon["Portal Daemon (Guest Mode)"]
+        GuestHB["Heartbeat Monitor<br/>poll guest.heartbeat.fifo"]
         GuestLoop["Loop: Poll daemon.guest.fifo<br/>for JSON requests"]
         GuestFork["Fork child process"]
         GuestExec["Execute in container<br/>with I/O via FIFOs"]
 
+        GuestHB -.keeps alive.-> GuestLoop
         GuestLoop -->|Request received| GuestFork
         GuestFork --> GuestExec
         GuestExec -.Return to loop.-> GuestLoop
@@ -298,10 +307,10 @@ graph TB
     FimInstance["fim-instance exec<br/>On Host"]
 
     FimPortal -->|Send JSON request| HostLoop
-    HostExec -->|stdin/stdout/stderr<br/>via FIFOs| FimPortal
+    HostExec -->|7 FIFOs: stdio + exit +<br/>pid + heartbeat + signal| FimPortal
 
     FimInstance -->|Send JSON request| GuestLoop
-    GuestExec -->|stdin/stdout/stderr<br/>via FIFOs| FimInstance
+    GuestExec -->|7 FIFOs: stdio + exit +<br/>pid + heartbeat + signal| FimInstance
 
     style HostDaemon fill:#E8F5E9
     style GuestDaemon fill:#E3F2FD
@@ -313,22 +322,23 @@ graph TB
 
 - Enable host-container command execution
 - Redirect stdin/stdout/stderr between processes
-- Forward signals (Ctrl+C, etc.)
-- Maintain FIFO communication channels
+- Forward signals via signal FIFO (works across PID namespaces)
+- Monitor daemon liveness via heartbeat FIFOs
+- Fork sentinel process for redirect thread liveness checks
 
 **How It Works:**
 
-1. **Daemon** listens on FIFO for requests
-2. **Dispatcher** sends JSON request to daemon
+1. **Daemon** listens on FIFO for requests, monitored by heartbeat
+2. **Dispatcher** sends JSON request with 7 FIFO paths to daemon
 3. **Daemon** forks child process to execute command
-4. **Child** redirects I/O through FIFOs
-5. **Dispatcher** forwards I/O to/from caller
-6. **Exit code** returned via FIFO
+4. **Child** redirects I/O through FIFOs, writes heartbeat, monitors signal FIFO
+5. **Dispatcher** forks sentinel (monitors heartbeat), starts redirect threads
+6. **Exit code** returned via FIFO after grandchild exits
 
 **Use Cases:**
 
-- Execute host commands from container
-- Execute container commands from host
+- Execute host commands from container (`fim_portal`)
+- Execute container commands from host (`fim-instance exec`)
 - Multi-instance communication
 
 ## 8. Subprocess Module
@@ -338,7 +348,7 @@ The subprocess module provides **process management utilities** for spawning and
 ```mermaid
 graph LR
     Subprocess[Subprocess Builder] --> Args[with_args]
-    Subprocess --> Env[with_env]
+    Subprocess --> Env[with_var]
     Subprocess --> Log[with_log_file]
     Subprocess --> Cwd[with_cwd]
 
@@ -378,9 +388,9 @@ graph LR
 - Filesystem controller (spawning janitor)
 - FUSE mounts (spawning dwarfs, overlayfs, etc.)
 
-## 9. Bwrap Module
+## 9. Sandbox Module
 
-The bwrap module is a **wrapper around Bubblewrap** that creates the sandboxed container environment.
+The sandbox module provides an **abstract base class** with a Bubblewrap backend that creates the sandboxed container environment. The `Sandbox` base class defines shared lifecycle (`start()`) and virtual primitives. The `Bwrap` backend implements these using bubblewrap CLI arguments.
 
 ```mermaid
 graph TB
@@ -392,59 +402,70 @@ graph TB
         Overlay[Overlay Config<br/>layers, upper, work]
     end
 
-    subgraph BwrapClass["Bwrap Class"]
+    subgraph SandboxClass["Sandbox::start()"]
         direction TB
-        BuildArgs["Build Arguments<br/>--bind, --dev-bind, --ro-bind<br/>--setenv, --uid, --gid<br/>--tmpfs, --proc, --dev"]
-
+        MountFS["Mount Filesystems<br/>DwarFS + Overlay"]
+        ConfigUser["Configure User<br/>uid/gid, home, shell"]
+        ApplyEnv["Apply Environment"]
+        BackendSetup["Backend setup()<br/>system binds, portal config"]
         ApplyPerms["Apply Permissions<br/>Loop through bitfield"]
+        ApplyBinds["Apply Custom Bindings"]
+        ApplyUnshares["Apply Unshares<br/>pid, net, ipc, etc."]
+        StartHeartbeat["Start Heartbeats<br/>host + guest daemon"]
+        StartPortal["Start Host Portal<br/>Daemon"]
+        BackendRun["Backend run()<br/>launch bwrap"]
 
-        PermChecks["Permission Mappings:<br/><br/>HOME → --bind $HOME $HOME<br/>MEDIA → --bind /media /media<br/>AUDIO → --ro-bind /dev/snd<br/>WAYLAND → --ro-bind $XDG_RUNTIME_DIR<br/>XORG → --ro-bind /tmp/.X11-unix<br/>GPU → --dev-bind /dev/dri + NVIDIA symlinks<br/>NETWORK → --share-net<br/>DBUS_USER → --bind dbus user socket<br/>DBUS_SYSTEM → --bind dbus system socket<br/>UDEV → --ro-bind /run/udev<br/>INPUT → --dev-bind /dev/input<br/>USB → --dev-bind /dev/bus/usb<br/>SHM → --bind /dev/shm<br/>OPTICAL → --ro-bind /dev/sr*<br/>DEV → --dev /dev"]
-
-        BuildArgs --> ApplyPerms
-        ApplyPerms --> PermChecks
+        MountFS --> ConfigUser
+        ConfigUser --> ApplyEnv
+        ApplyEnv --> BackendSetup
+        BackendSetup --> ApplyPerms
+        ApplyPerms --> ApplyBinds
+        ApplyBinds --> ApplyUnshares
+        ApplyUnshares --> StartHeartbeat
+        StartHeartbeat --> StartPortal
+        StartPortal --> BackendRun
     end
 
-    subgraph Execution["Execute Container"]
-        SetupOverlay["Setup Filesystem:<br/>Native overlay OR<br/>--bind mount/ /"]
+    subgraph BwrapBackend["Bwrap Backend"]
+        direction TB
+        BuildArgs["Build bwrap CLI args<br/>--bind, --dev-bind, --ro-bind<br/>--setenv, --uid, --gid"]
 
-        SpawnPortal["Spawn Portal Daemon:<br/>nohup daemon & disown"]
+        SpawnPortal["Spawn Guest Daemon:<br/>nohup daemon & disown"]
 
         ExecCommand["Execute Command:<br/>bash -c 'program args'"]
 
-        ErrorPipe["Error Pipe:<br/>syscall_nr, errno_nr"]
-
-        SetupOverlay --> SpawnPortal
+        BuildArgs --> SpawnPortal
         SpawnPortal --> ExecCommand
-        ExecCommand --> ErrorPipe
     end
 
     Perms --> ApplyPerms
-    User --> BuildArgs
-    Binds --> BuildArgs
-    Env --> BuildArgs
-    Overlay --> SetupOverlay
+    User --> ConfigUser
+    Binds --> ApplyBinds
+    Env --> ApplyEnv
+    Overlay --> BackendSetup
 
-    PermChecks --> SetupOverlay
+    BackendRun --> BwrapBackend
 
-    style BwrapClass fill:#FFE4B5
+    style SandboxClass fill:#FFE4B5
+    style BwrapBackend fill:#E8F5E9
     style Input fill:#E3F2FD
-    style Execution fill:#E8F5E9
 ```
 
 **Responsibilities:**
 
-- Construct bubblewrap command line
+- Abstract sandbox lifecycle (`start()` → `setup()` → `run()`)
 - Apply permission-based filesystem binds
-- Configure container namespaces
+- Configure container namespaces (including PID unshare)
 - Set user/group identity
 - Apply environment variables
-- Execute command in sandbox
+- Start portal heartbeats and host daemon
+- Execute command in sandbox via backend
 
 **Isolation:**
 
 - Default: Full isolation, no host access
 - Opt-in: Each permission grants specific access
-- Namespaces: Separate process, mount, IPC, network spaces
+- Namespaces: Separate mount, IPC, network, and optionally PID spaces
 
 ## Module Interaction Flow
 
@@ -460,7 +481,7 @@ sequenceDiagram
     participant FS as Filesystems
     participant Janitor
     participant Portal
-    participant Bwrap
+    participant Sandbox
     participant Container
 
     User->>Boot: Execute FlatImage
@@ -473,17 +494,6 @@ sequenceDiagram
     Config->>Config: Extract binaries to /tmp/fim
     Config->>Config: Set environment variables
 
-    Config->>FS: Initialize filesystem controller
-    FS->>FS: Mount DwarFS layers
-    FS->>FS: Mount overlay (unionfs/overlayfs/bwrap)
-    FS->>FS: Mount CIOPFS (if casefold)
-    FS->>Janitor: Spawn janitor daemon
-    Janitor-->>FS: Running
-
-    Config->>Portal: Spawn portal daemon
-    Portal-->>Config: Running
-
-    Config->>Boot: Configuration ready
     Boot->>DB: Parse command (fim-perms, fim-exec, etc.)
 
     alt Configuration Command
@@ -491,20 +501,27 @@ sequenceDiagram
         Reserved-->>DB: Updated
         DB-->>User: Configuration saved
     else Container Command
-        DB->>Bwrap: Set up container
-        Bwrap->>Reserved: Read permissions
-        Reserved-->>Bwrap: Permission list
-        Bwrap->>DB: Read bind mounts
-        DB-->>Bwrap: Bind list
-        Bwrap->>DB: Read environment
-        DB-->>Bwrap: Environment vars
+        DB->>Sandbox: Sandbox::start()
 
-        Bwrap->>Container: Execute in sandbox
+        Sandbox->>FS: Initialize filesystem controller
+        FS->>FS: Mount DwarFS layers
+        FS->>FS: Mount overlay (unionfs/overlayfs/builtin)
+        FS->>FS: Mount CIOPFS (if casefold)
+        FS->>Janitor: Spawn janitor daemon
+        Janitor-->>FS: Running
+
+        Sandbox->>Sandbox: Configure user, environment, permissions
+        Sandbox->>Sandbox: Backend setup() (system binds, portal config)
+
+        Sandbox->>Portal: Start heartbeats + spawn host daemon
+        Portal-->>Sandbox: Running
+
+        Sandbox->>Container: Backend run() (launch bwrap)
         Container->>Portal: (Optional) Execute host commands
         Portal-->>Container: Command results
         Container-->>User: Exit code
 
-        Bwrap->>FS: Destroy controller
+        Sandbox->>FS: Destroy controller
         FS->>Janitor: Terminate
         FS->>FS: Unmount filesystems
     end

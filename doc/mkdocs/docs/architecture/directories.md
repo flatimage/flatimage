@@ -1,3 +1,9 @@
+---
+tags:
+  - architecture
+  - directories
+---
+
 # Directories
 
 ## Overview
@@ -14,6 +20,12 @@ The following shows the complete directory structure with corresponding environm
 │   └── {COMMIT}_{TIMESTAMP}/                [FIM_DIR_APP]
 │       ├── bin/                             [FIM_DIR_APP_BIN]
 │       │   ├── bash                         (embedded bash shell)
+│       │   ├── dwarfs                        (symlink → dwarfs_aio)
+│       │   ├── mkdwarfs                      (symlink → dwarfs_aio)
+│       │   ├── dwarfsck                      (symlink → dwarfs_aio)
+│       │   ├── dwarfsextract                 (symlink → dwarfs_aio)
+│       │   ├── flatroot                     (rootfs bootstrapper)
+│       │   ├── flatcapsule                  (host GPU/audio driver capture)
 │       │   ├── fim_janitor                  (cleanup daemon)
 │       │   ├── fim_portal                   (portal dispatcher)
 │       │   └── fim_portal_daemon            (portal daemon)
@@ -24,14 +36,23 @@ The following shows the complete directory structure with corresponding environm
 │               ├── passwd                   (instance-specific passwd)
 │               ├── portal/
 │               │   ├── daemon/
-│               │   │   ├── host.fifo        (host daemon FIFO)
-│               │   │   └── guest.fifo       (guest daemon FIFO)
+│               │   │   ├── host.fifo             (host daemon listen FIFO)
+│               │   │   ├── host.heartbeat.fifo   (host daemon heartbeat)
+│               │   │   ├── guest.fifo            (guest daemon listen FIFO)
+│               │   │   └── guest.heartbeat.fifo  (guest daemon heartbeat)
 │               │   └── dispatcher/
-│               │       ├── host/
-│               │       └── guest/
+│               │       └── fifo/
+│               │           └── {DISPATCHER_PID}/  (per-command FIFOs)
+│               │               ├── stdin.fifo
+│               │               ├── stdout.fifo
+│               │               ├── stderr.fifo
+│               │               ├── exit.fifo
+│               │               ├── pid.fifo
+│               │               ├── heartbeat.fifo
+│               │               └── signal.fifo
 │               ├── logs/
 │               │   ├── boot.log             (boot initialization)
-│               │   ├── bwrap/               (bubblewrap logs)
+│               │   ├── sandbox/             (sandbox logs)
 │               │   ├── daemon/
 │               │   │   ├── host/
 │               │   │   │   ├── daemon.log
@@ -68,12 +89,16 @@ The following shows the complete directory structure with corresponding environm
     ├── tmp/                                 (temporary files)
     ├── work/
     │   └── {PID}/                           (overlay work directory)
-    ├── root/                                (overlay upper/data layer)
+    ├── roots/                               (overlay upper — all root systems)
+    │   ├── debian-bookworm/                 (one root system)
+    │   └── arch-rolling/                    (another root system)
     ├── casefold/                            (case-insensitive mount point)
     ├── layers/                              [FIM_DIR_LAYERS]
-    │   ├── file1.layer                      (layer file)
-    │   ├── file2.layer                      (layer file)
-    └── recipes/                             (package recipe definitions)
+    │   ├── layer-000.layer                  (committed layer)
+    │   └── layer-001.layer                  (committed layer)
+    ├── flatroot/
+    │   └── cache/                           (flatroot package download cache)
+    └── flatcapsule/                         (captured host driver tree, per active root)
 ```
 
 ## Directory Descriptions
@@ -103,6 +128,12 @@ This directory contains:
 Static binaries extracted from the FlatImage on first run:
 
 - `bash` - Embedded bash shell for container
+- `dwarfs` - DwarFS FUSE mounter (symlink to `dwarfs_aio`)
+- `mkdwarfs` - DwarFS image creator (symlink to `dwarfs_aio`)
+- `dwarfsck` - DwarFS filesystem checker (symlink to `dwarfs_aio`)
+- `dwarfsextract` - DwarFS filesystem extractor (symlink to `dwarfs_aio`)
+- `flatroot` - Rootfs bootstrapper for initializing root systems
+- `flatcapsule` - Captures the host GPU/audio userspace stacks for the capsule feature
 - `fim_janitor` - Cleanup daemon that unmounts filesystems on parent death
 - `fim_portal` - Portal dispatcher for sending commands
 - `fim_portal_daemon` - Portal daemon for receiving and executing commands
@@ -131,11 +162,20 @@ The portal system enables transparent IPC between host and container. See [Porta
 ```
 portal/
 ├── daemon/
-│   ├── host.fifo      - Named pipe for host daemon
-│   └── guest.fifo     - Named pipe for guest daemon
+│   ├── host.fifo             - Listen FIFO for host daemon
+│   ├── host.heartbeat.fifo   - Heartbeat FIFO (flatimage → host daemon)
+│   ├── guest.fifo            - Listen FIFO for guest daemon
+│   └── guest.heartbeat.fifo  - Heartbeat FIFO (flatimage → guest daemon)
 └── dispatcher/
-    ├── host/          - Host dispatcher temporary files
-    └── guest/         - Guest dispatcher temporary files
+    └── fifo/
+        └── {DISPATCHER_PID}/  - Per-command FIFOs (created by fim_portal)
+            ├── stdin.fifo      - Dispatcher terminal → grandchild stdin
+            ├── stdout.fifo     - Grandchild stdout → dispatcher terminal
+            ├── stderr.fifo     - Grandchild stderr → dispatcher terminal
+            ├── exit.fifo       - Fork child → dispatcher (exit code)
+            ├── pid.fifo        - Fork child → dispatcher (grandchild PID)
+            ├── heartbeat.fifo  - Fork child → sentinel (liveness)
+            └── signal.fifo     - Dispatcher → fork child (signal forwarding)
 ```
 
 ### Logs Directory
@@ -145,7 +185,7 @@ Comprehensive logging structure for all FlatImage subsystems. Each component has
 **Log categories:**
 
 - **`boot.log`**: Initialization and configuration loading
-- **`bwrap/`**: Bubblewrap sandbox operations
+- **`sandbox/`**: Sandbox operations (AppArmor)
 - **`daemon/`**: Portal daemon logs (separate for host/guest modes)
 - **`dispatcher/`**: Portal dispatcher logs
 - **`fuse/`**: Filesystem operations (DwarFS, overlays, casefold)
@@ -166,7 +206,7 @@ This is what the container sees as its root `/`.
 Contains mount points for individual DwarFS compressed layers:
 
 - **Layer 0**: Base filesystem (always present)
-- **Layer 1-N**: Committed layers created with `fim-layer commit binary`
+- **Layer 1-N**: Committed layers created with `fim-layer overlay save`
 
 Layers are stacked in order, with higher numbers taking precedence.
 
@@ -196,20 +236,22 @@ Referenced by: `FIM_DIR_DATA`
 .{BINARY_NAME}.data/
 ├── tmp/           - Temporary files
 ├── work/{PID}/    - Overlay work directory (per-instance)
-├── root/          - Overlay upper layer (persistent changes)
+├── roots/         - Overlay upper layer (all root systems as subdirectories)
 ├── casefold/      - Case-insensitive mount point
 ├── layers/        - Managed layers directory (automatically mounted)
-└── recipes/       - Package recipe JSON files
+├── flatroot/cache/ - Flatroot package download cache
+└── flatcapsule/   - Captured host GPU/audio driver tree (when capsules are enabled)
 ```
 
 **Purposes:**
 
 - **`tmp/`**: Temporary files that can be safely deleted
 - **`work/`**: Required by bwrap/overlayfs for metadata (deleted on exit)
-- **`root/`**: Writable layer for persistent changes before `fim-layer commit`
+- **`roots/`**: Writable overlay upper layer — each root system is a subdirectory (e.g., `roots/debian-bookworm/`)
 - **`casefold/`**: Mount point when case-insensitivity is enabled
 - **`layers/`**: Managed layers that are automatically mounted on every run (accessed via `FIM_DIR_LAYERS`)
-- **`recipes/`**: Downloaded package recipe definitions
+- **`flatroot/cache/`**: Flatroot package download cache (shared across all roots)
+- **`flatcapsule/`**: Host GPU/audio driver tree captured at launch when [capsules](../reference/cmd/capsule.md) are enabled (one subtree per active root)
 
 ## Application ID Format
 
