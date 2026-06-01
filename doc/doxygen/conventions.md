@@ -55,6 +55,7 @@ logger("E::Failed to open file: {}", path);
 - **`W::`** - Warning (non-fatal issues)
 - **`E::`** - Error (normal failures)
 - **`C::`** - Critical (Aborting failures)
+- **`Q::`** - Quiet (message discarded; used to silence a propagated error)
 
 @note Don't worry about remembering this, it is a compile-time check 🐉
 
@@ -103,12 +104,12 @@ for(int i = 0; i < size; i++) {
 The `ENUM` macro generates enumerations with automatic string conversion:
 
 ```cpp
-ENUM(OverlayType, BWRAP, OVERLAYFS, UNIONFS)
+ENUM(OverlayType, BUILTIN, OVERLAYFS, UNIONFS)
 
 // Automatically provides:
-// - Enum values: OverlayType::BWRAP, OverlayType::OVERLAYFS, etc.
-// - to_string(): convert enum to string representation
-// - from_string(): parse string back to enum
+// - Enum values: OverlayType::BUILTIN, OverlayType::OVERLAYFS, etc.
+// - operator std::string() / lower(): convert enum to its string form
+// - from_string(): parse string back to enum (a callable, e.g. OverlayType::from_string("builtin"))
 ```
 
 This is particularly useful for configuration values that need serialization/deserialization.
@@ -125,6 +126,5 @@ constexpr size_t cache_size = 512_kib;   // 512 kilobytes
 Available operators:
 - `_kib` - Kibibyte (1024 bytes)
 - `_mib` - Mebibyte (1024 * 1024 bytes)
-- `_gib` - Gibibyte (1024 * 1024 * 1024 bytes)
 
 ```

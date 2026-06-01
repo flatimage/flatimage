@@ -24,15 +24,15 @@ If you're new to FlatImage development, start here:
 ## By Topic
 
 The documentation is organized into logical modules. Click on any section in the
-[Modules Overview](@ref modules_overview) to see all related files:
+[Modules Overview](@ref modules) to see all related files:
 
 - **[Core System](@ref mod_core)** - Configuration system, boot process, error handling macros
 - **[Reserved Space](@ref mod_reserved)** - 4MB ELF-embedded configuration space (permissions, boot command, etc.)
 - **[Filesystems](@ref mod_filesystems)** - DwarFS, OverlayFS, UnionFS, CIOPFS implementations
 - **[Sandbox](@ref mod_sandbox)** - Bubblewrap integration and 15 permission types
-- **[Parser](@ref mod_parser)** - Command-line parsing and 17+ fim-* command implementations
+- **[Parser](@ref mod_parser)** - Command-line parsing and the fim-* command implementations
 - **[Portal](@ref mod_portal)** - FIFO-based IPC system for host-container communication
-- **[Database](@ref mod_database)** - Runtime state management (recipes, bindings, desktop integration)
+- **[Database](@ref mod_database)** - Runtime state management (bindings, desktop integration)
 - **[Library](@ref mod_library)** - Reusable utilities (logging, subprocess, ELF parsing, image processing)
 - **[Std Extensions](@ref mod_std)** - C++ standard library extensions (Value, concepts, string utilities)
 
@@ -43,7 +43,7 @@ Use the top navigation bar to browse by specific element types:
 [**Classes**](annotated.html) - All class and struct definitions
 - Organized alphabetically by namespace and name
 - Each entry shows class hierarchy, member functions, and detailed descriptions
-- Examples: `ns_bwrap::Bwrap`, `ns_filesystems::ns_controller::Controller`
+- Examples: `ns_sandbox::ns_bwrap::Bwrap`, `ns_filesystems::ns_controller::Controller`
 
 [**Files**](files.html) - Browse the source code directory structure
 - Click **File List** to see all header files
@@ -58,7 +58,7 @@ Use the top navigation bar to browse by specific element types:
 [**Namespaces**](namespaces.html) - Code organized by namespace
 - All FlatImage namespaces use `ns_` prefix
 - Nested namespaces shown with hierarchy
-- Examples: `ns_log`, `ns_parser::ns_cmd`, `ns_filesystems::ns_dwarfs`
+- Examples: `ns_log`, `ns_cmd::ns_help`, `ns_filesystems::ns_dwarfs`
 
 ---
 
@@ -99,7 +99,7 @@ When viewing a class page, you'll find:
 - Use **[more...]** links to expand collapsed sections
 - Check **See also** sections for related classes and functions
 
-@note Explore the [Bwrap class](@ref ns_bwrap::Bwrap)
+@note Explore the [Bwrap class](@ref ns_sandbox::ns_bwrap::Bwrap)
 
 ---
 

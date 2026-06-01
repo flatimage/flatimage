@@ -11,14 +11,17 @@ Click on the header links to view detailed API documentation.
 
 ## Configuration & Boot
 
-- `src/config.hpp` - Global configuration structures and distribution enums.
-  Defines `Flatimage` with all runtime paths, metadata, and build information.
+- `src/config.hpp` - Global configuration structures.
+  Defines the `FlatImage` struct with all runtime paths, metadata, and build
+  information, plus the `config()` factory that populates it.
 - `src/common.hpp` - Common includes, type aliases, and shared utilities used
   across the codebase. Single point of inclusion for standard library headers.
 - `src/macro.hpp` - Preprocessor macros for compile-time configuration and
   code generation. Includes helper macros for error handling and debugging.
-- `src/boot/relocate.hpp` - Executable self-relocation and extraction. Handles copying the
-  FlatImage binary to runtime directories and extracting embedded tools.
+- `src/boot/relocate.hpp` - Executable relocation and tool extraction. When the
+  binary still carries its appended tool/layer data (detected by comparing the
+  file size against the ELF size), it extracts the embedded `fim_boot` plus the
+  ~14 bundled tools into the runtime `bin/` directory and `execve`s `fim_boot`.
 
 ---
 
@@ -30,8 +33,12 @@ The reserved space is a **block within the ELF binary** that stores persistent c
 
 # Filesystem Implementations {#mod_filesystems}
 
-FlatImage supports **4 different filesystem strategies** that can be selected at runtime
-via `fim-overlay` command or `FIM_OVERLAY` environment variable.
+FlatImage stacks up to **4 filesystem types**: zero or more compressed read-only
+DwarFS base layers, plus a writable overlay whose backend (BUILTIN / OverlayFS /
+UnionFS) is selected via the `fim-overlay` command or the `FIM_OVERLAY`
+environment variable, and an optional CIOPFS case-folding layer enabled via
+`fim-options add casefold`. The overlay is only mounted when DwarFS layers are
+present; a core image ships with none.
 
 ## Core Filesystem Infrastructure
 
@@ -40,8 +47,8 @@ via `fim-overlay` command or `FIM_OVERLAY` environment variable.
   for automatic unmounting. Provides RAII semantics for mount lifecycle.
 
 - `filesystems/controller.hpp` - **Orchestrates the complete filesystem stack**.
-  - Handles mounting sequence: DwarFS layers → Overlay (BWRAP/OverlayFS/UnionFS) -> Case folding.
-  - Includes janitor process for cleanup and automatic fallback logic (e.g., BWRAP+casefold -> UNIONFS).
+  - Handles mounting sequence: DwarFS layers → Overlay (BUILTIN/OverlayFS/UnionFS) -> Case folding.
+  - Spawns the janitor process for cleanup. Holds a defensive `Ensure` guard against casefold over a BUILTIN overlay, but in practice the sandbox resolves that incompatibility first by switching to unionfs (see the Filesystem Selection Logic below), so this guard is not the user-facing path.
   - This is the main entry point for filesystem operations.
 
 ## Overlay Implementations
@@ -57,7 +64,7 @@ via `fim-overlay` command or `FIM_OVERLAY` environment variable.
   - Compatible with case folding (CIOPFS).
   - Use case: Priority compatibility fallback of FlatImage.
 
-- `BWRAP Native` (implemented in controller): Bubblewrap's built-in overlay capability.
+- `BUILTIN` (implemented in controller): Sandbox's native overlay capability.
   - No external tools required, but cannot be combined with CIOPFS. Fast and simple.
   - Use case: Default mode when no case folding needed.
 
@@ -71,7 +78,7 @@ via `fim-overlay` command or `FIM_OVERLAY` environment variable.
 - `filesystems/ciopfs.hpp` - **CIOPFS**: Case-insensitive overlay filesystem.
   - Provides Windows-style case folding for Wine/Proton compatibility.
   - Transparent case conversion layer that stacks over other FUSE filesystems.
-  - Limitation: Cannot be combined with BWRAP native overlays.
+  - Limitation: Cannot be combined with BUILTIN overlays.
   - Use case: Wine applications, Windows compatibility.
 
 - `filesystems/utils.hpp` - **Filesystem utilities**. Provides utility functions for managing instances and layers.
@@ -81,11 +88,12 @@ via `fim-overlay` command or `FIM_OVERLAY` environment variable.
 ## Filesystem Selection Logic
 
 ```
-User selects overlay type (BWRAP/OVERLAYFS/UNIONFS)
+User selects overlay type (BUILTIN/OVERLAYFS/UNIONFS)
   ↓
-If case folding enabled:
+If case folding enabled AND overlay is BUILTIN:
   ↓
-  BWRAP → auto-switch to UNIONFS (incompatible)
+  automatic fallback to UNIONFS (warning logged: "casefold cannot be
+  used with builtin overlay, falling back to unionfs")
   ↓
 Mount DwarFS layers (base OS)
   ↓
@@ -100,9 +108,13 @@ Final mount point ready for application
 
 # Sandboxing & Isolation {#mod_sandbox}
 
-## Bubblewrap Integration
+## Sandbox Abstraction
 
-- `bwrap/bwrap.hpp` - **Bubblewrap wrapper with AppArmor support**. Provides process isolation primitives including namespace setup, mount configuration, UID/GID mapping, and AppArmor profile application. Builds bubblewrap command-line arguments from permission bitmask. Implements 15 permission types (home, network, audio, GPU, etc.) as bind mount collections.
+- `sandbox/sandbox.hpp` - **Abstract sandbox base class**. Defines virtual primitives for bind mounts, environment, UID/GID, and permissions. Implements the shared lifecycle in `start()`, in this order: filesystem mount + root resolution, user configuration, backend-specific `setup()` (system bindings, portal config, overlay), permissions, capsules, host portal daemon + heartbeats, then `run()`.
+
+- `sandbox/bwrap.hpp` - **Bubblewrap sandbox backend**. Implements the sandbox interface using bubblewrap for unprivileged containerization via Linux namespaces. Builds bwrap CLI arguments for bind mounts, UID/GID mapping, AppArmor profiles, and overlay configuration.
+
+- `sandbox/types.hpp` - **Shared sandbox types**. User identity (`Id`, `User`), overlay configuration, log paths, and bwrap work directory cleanup. Minimal dependencies to avoid circular includes.
 
 ---
 
@@ -110,7 +122,7 @@ Final mount point ready for application
 
 ## Parser Infrastructure
 
-- `parser/parser.hpp` - **Command-line argument parser**. Tokenizes arguments and routes to command handlers. Uses a registry pattern for command registration. Supports both direct execution (`fim-exec`, `fim-root`) and configuration commands (`fim-boot`, `fim-env`).
+- `parser/parser.hpp` - **Command-line argument parser**. Tokenizes arguments and routes to command handlers. Supports container execution (`fim-exec`, default boot), configuration commands (`fim-boot`, `fim-env`, ...), and root-system management (`fim-root builder`/`system`).
 
 - `parser/interface.hpp` - Abstract command interface that all command implementations must follow. Defines the contract for command execution and help text generation.
 
@@ -126,11 +138,12 @@ All commands are implemented in `parser/cmd/` and follow a consistent pattern:
 
 - `parser/cmd/desktop.hpp` - **Desktop integration** (`fim-desktop`). Setup menu entries, MIME types, and icons. Generates XDG-compliant `.desktop` files and icon sets. Supports entry, mimetype, and icon integrations. Paths auto-update on binary relocation.
 
-- `parser/cmd/icon.hpp` - **Icon processing**. Handles PNG/JPG/SVG icon scaling to multiple sizes (16x16, 32x32, 48x48, 64x64, 96x96, 128x128, 256x256). Integrates with desktop integration system for hicolor icon theme installation.
+- `parser/cmd/icon.hpp` - Embedded default application icon (SVG asset) used when
+  desktop integration is requested without a caller-supplied icon. The actual
+  PNG/JPG scaling for hicolor installation is driven from `parser/cmd/desktop.hpp`
+  (the `arr_sizes` set `{16,22,24,32,48,64,96,128,256}`) via `lib/image.hpp::resize`.
 
-- `parser/cmd/layers.hpp` - **Filesystem layer management** (`fim-layer`). Create compressed DwarFS layers, commit changes, and append layers to the FlatImage binary. Uses `mkdwarfs` with configurable compression levels (0-9). Layers are stacked with newest taking precedence.
-
-- `parser/cmd/recipe.hpp` - **Package recipe system** (`fim-recipe`, `fim-remote`). Fetch and install curated package sets with recursive dependency resolution. Supports distribution-specific package managers (apk for Alpine, pacman for Arch). Includes cycle detection and local caching.
+- `parser/cmd/layers.hpp` - **Filesystem layer management** (`fim-layer`). Subcommands are `overlay save` (compress the live overlay into a DwarFS layer) and `stack <add|list>` (append an existing layer file to the binary's stack, or list embedded + external layers). Uses `mkdwarfs` with configurable compression levels (0-9). Layers are stacked with newest taking precedence.
 
 ## Available Commands
 
@@ -139,50 +152,51 @@ Configuration:
   fim-boot      - Set default startup command
   fim-env       - Manage environment variables
   fim-bind      - Configure bind mounts
-  fim-overlay   - Select overlay filesystem type
+  fim-overlay   - Select overlay filesystem backend
   fim-layer     - Manage filesystem layers
-  fim-casefold  - Enable case-insensitive filesystem
+  fim-options   - Toggle runtime options (casefold, notify)
   fim-perms     - Configure sandboxing permissions
-  fim-notify    - Enable startup notifications
+  fim-unshare   - Configure namespace unsharing
+  fim-capsule   - Borrow host GPU/audio driver stacks
   fim-desktop   - Desktop integration setup
-  fim-remote    - Set recipe repository URL
 
 Execution:
-  fim-exec      - Execute command as regular user
-  fim-root      - Execute command as root
+  fim-exec      - Execute command in the container
   fim-instance  - Manage multiple instances
+
+Root management:
+  fim-root      - Manage root systems (builder passthrough + system list/use/show)
 
 Information:
   fim-version   - Display version information
   fim-help      - Display command help
-
-Recipes:
-  fim-recipe    - Fetch/install package recipes
 ```
 
 ---
 
 # Portal IPC System {#mod_portal}
 
-The portal provides **FIFO-based inter-process communication** between FlatImage instances and between containers and the host system.
+The portal provides **FIFO-based inter-process communication** between FlatImage instances and between containers and the host system. Designed to work across PID namespaces using heartbeat FIFOs for liveness detection and signal FIFOs for cross-namespace signal forwarding.
 
 ## Portal Components
 
-- `portal/portal.hpp` - **Portal daemon (host-side)**. Manages FIFO creation, process spawning, and output redirection. Runs on the host and accepts commands from containers via named pipes. Handles instance registration and command routing.
+- `portal/portal.hpp` - **Portal daemon spawning and heartbeat management**. Spawns portal daemons via `ns_portal::spawn()` with double-fork daemonization. Provides `Heartbeat` RAII struct and `heartbeat_start()` for daemon liveness monitoring (1 byte / 100ms write, 500ms poll timeout).
 
-- `portal/child.hpp` - **Portal child process handler**. Manages individual command execution within the portal system. Creates child processes with redirected stdout/stderr to FIFOs. Handles process lifecycle and cleanup.
+- `portal/portal_daemon.cpp` - **Portal daemon process**. Listens on a FIFO for JSON messages, forks a child for each request. Monitors parent liveness via heartbeat FIFO with `poll()`. Runs in HOST or GUEST mode.
 
-- `portal/config.hpp` - Portal configuration file.
+- `portal/portal_dispatcher.cpp` - **Portal dispatcher process** (`fim_portal`). Client interface for sending process requests. Creates 7 per-command FIFOs (stdin, stdout, stderr, exit, pid, heartbeat, signal). Forks a sentinel process for liveness detection across PID namespaces. Forwards signals via a signal FIFO (async-signal-safe).
 
-- `portal/fifo.hpp` - **FIFO (named pipe) utilities**. Low-level FIFO creation, read, write, and cleanup operations. Handles non-blocking I/O and error conditions.
+- `portal/child.hpp` - **Portal child process handler**. Spawns grandchild (the actual command) with redirected stdio via FIFOs. Writes heartbeat bytes while grandchild is alive. Monitors signal FIFO and forwards signals to grandchild via `kill()`.
+
+- `portal/config.hpp` - Portal constants (`SECONDS_TIMEOUT`, `SIZE_BUFFER_READ`).
 
 ## Portal Database Components
 
-- `db/portal/daemon.hpp` - Portal daemon database. Manages daemon-side state, logging, and process tracking. Handles background portal service operations and lifecycle.
+- `db/portal/daemon.hpp` - **Daemon configuration**. Mode (HOST/GUEST), listen FIFO path, heartbeat FIFO path, binary path. Serialization/deserialization for environment variable transport.
 
-- `db/portal/dispatcher.hpp` - Command dispatcher. Routes portal commands between containers and host system. Handles message queuing and command ordering.
+- `db/portal/dispatcher.hpp` - **Dispatcher configuration**. FIFO directory path, target daemon FIFO path, log path. Per-instance isolation via PID-based paths.
 
-- `db/portal/message.hpp` - Portal message format and serialization. Defines the message protocol for IPC communication, including encoding/decoding of portal commands.
+- `db/portal/message.hpp` - **Message format and serialization**. Defines the JSON message protocol with 7 FIFO paths (stdin, stdout, stderr, exit, pid, heartbeat, signal), command vector, and environment array.
 
 ---
 
@@ -197,8 +211,7 @@ The runtime database stores FlatImage component configurations. These configurat
 - `db/bind.hpp` - Runtime bind mount tracking.
 - `db/boot.hpp` - Stores the current default boot command.
 - `db/desktop.hpp` - Runtime desktop integration state.
-- `db/recipe.hpp` - Parse recipes from external recipe files.
-- `db/remote.hpp` - Store the remote URL.
+- `db/capsule.hpp` - Parses the `flatcapsule` manifest consumed when capsules are enabled.
 
 ## Database vs Reserved Space
 
@@ -234,7 +247,7 @@ Reusable utility modules used throughout the codebase.
 
 - `lib/fuse.hpp` - **FUSE filesystem utilities**. Detection of FUSE filesystems, mounting, unmounting, and status checking. Includes fusermount wrapper for proper FUSE cleanup.
 
-- `lib/image.hpp` - **Image processing** (PNG/JPG). Resizes icons to multiple standard sizes for desktop integration. Uses libturbojpeg (JPEG) and libpng (PNG) for efficient encoding/decoding.
+- `lib/image.hpp` - **Image processing** (PNG/JPG). Resizes icons to multiple standard sizes for desktop integration. Shells out to **ImageMagick** (the bundled `magick` tool) for reading dimensions, resizing, and format conversion.
 
 ---
 
@@ -244,7 +257,7 @@ C++ standard library supplements and utilities.
 
 ## Type System Extensions
 
-- `std/expected.hpp` - **`std::expected<T, E>` implementation** (Rust-like Result type).  Provides explicit error handling without exceptions. Used throughout FlatImage for functions that can fail. Includes monadic operations (`and_then`, `or_else`, `transform`).
+- `std/expected.hpp` - **`Value<T>` framework** (a `std::expected<T, std::string>` wrapper, a Rust-like Result type). The project-wide return type for every fallible function; errors propagate via the `Pop`/`Try`/`Ensure` control-flow macros (see `src/macro.hpp`). Provides explicit error handling without exceptions and monadic operations (`and_then`, `or_else`, `transform`).
 - `std/concept.hpp` - **Concept definitions** for template constraints. Includes concepts for string representability, iterability, and other type requirements.
 - `std/enum.hpp` - Enum class wrapper including string conversion, iteration, and reflection.
 
