@@ -1,5 +1,5 @@
 # Usage:
-# docker build . -t flatimage-unittest -f docker/Dockerfile.unittest --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) --build-arg DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
+# docker build . -t flatimage-unittest -f docker/Dockerfile.unittest --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) --build-arg DOCKER_GID=$(stat -Lc '%g' /var/run/docker.sock)
 # docker run --privileged --device /dev/fuse -v $PWD:/workspace/flatimage/flatimage flatimage-unittest /path/to/image
 
 FROM alpine:latest
