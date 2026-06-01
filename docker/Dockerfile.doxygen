@@ -5,9 +5,9 @@ RUN echo https://dl-cdn.alpinelinux.org/alpine/edge/main/ > /etc/apk/repositorie
 RUN echo https://dl-cdn.alpinelinux.org/alpine/edge/community/ >> /etc/apk/repositories
 RUN echo https://dl-cdn.alpinelinux.org/alpine/edge/testing/ >> /etc/apk/repositories
 
-# Install deps for Doxygen
+# Install deps for Doxygen (watchexec rebuilds on change, darkhttpd serves)
 RUN apk update && apk upgrade
-RUN apk add --no-cache build-base cmake doxygen graphviz
+RUN apk add --no-cache build-base cmake doxygen graphviz watchexec darkhttpd
 
 # Copy project directory
 COPY . /flatimage
@@ -19,5 +19,6 @@ RUN cmake -H. -Bbuild -DFIM_TARGET=doxygen
 # Build Doxygen documentation
 RUN cmake --build build --target doxygen
 
-# Move to the project directory
+# Move to the project directory (consumed by CI). The serve service rebuilds
+# doxygen/html at runtime and serves that, so this move does not affect serving.
 RUN mv doxygen/html /flatimage/site
