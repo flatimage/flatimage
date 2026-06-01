@@ -24,6 +24,14 @@ RUN PLUGIN_PATH=$(find /flatimage/doc/mkdocs/env/lib -name "mkdocs_panzoom_plugi
     sed -i '/def on_post_page(self, output: str, \/, \*, page, config):/,/return str(html_page)/d' "$PLUGIN_PATH" && \
     sed -i '/return config/r /flatimage/docker/Dockerfile.mkdocs.patches/panzoom_mermaid_support.py' "$PLUGIN_PATH"
 
+# MkDocs URL variables (passed as build args from compose)
+ARG FLATIMAGE_RELEASE_URL
+ARG FLATIMAGE_RECIPES_URL
+ARG FLATIMAGE_REPO_URL
+ENV FLATIMAGE_RELEASE_URL=$FLATIMAGE_RELEASE_URL
+ENV FLATIMAGE_RECIPES_URL=$FLATIMAGE_RECIPES_URL
+ENV FLATIMAGE_REPO_URL=$FLATIMAGE_REPO_URL
+
 # Setup CMake
 RUN cmake -H. -Bbuild -DFIM_TARGET=mkdocs
 

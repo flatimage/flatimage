@@ -1,0 +1,38 @@
+services:
+  mkdocs:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.mkdocs
+      args:
+        - FLATIMAGE_RELEASE_URL
+        - FLATIMAGE_RECIPES_URL
+        - FLATIMAGE_REPO_URL
+    env_file: .env.mkdocs
+    volumes:
+      - mkdocs-site:/flatimage/site
+  mkdocs-serve:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.mkdocs
+      args:
+        - FLATIMAGE_RELEASE_URL
+        - FLATIMAGE_RECIPES_URL
+        - FLATIMAGE_REPO_URL
+    env_file: .env.mkdocs
+    entrypoint:
+      - /flatimage/doc/mkdocs/env/bin/mkdocs
+    command:
+      - serve
+      - --dev-addr=0.0.0.0:8000
+      - --config-file=/flatimage/doc/mkdocs/mkdocs.yml
+      - --livereload
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../doc/mkdocs/docs:/flatimage/doc/mkdocs/docs
+      - ../doc/mkdocs/mkdocs.yml:/flatimage/doc/mkdocs/mkdocs.yml
+      - ../doc/mkdocs/main.py:/flatimage/doc/mkdocs/main.py
+      - ../README.md:/flatimage/README.md
+
+volumes:
+  mkdocs-site:
