@@ -11,3 +11,4 @@ compile_commands.json
 test/data
 test/**/__pycache__
 .cache
+.env*
