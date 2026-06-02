@@ -19,11 +19,11 @@ class TestFimCapsuleSet(CapsuleTestBase):
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-capsule", "list")
     self.assertEqual(out, "capsule.0=gpu")
-    # Set all
+    # Set all (enables every capsule; list is lex-sorted: audio, gpu)
     out, err, code = run_cmd(self.file_image, "fim-capsule", "set", "all")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-capsule", "list")
-    self.assertEqual(out, "capsule.0=gpu")
+    self.assertEqual(out, "capsule.0=audio\ncapsule.1=gpu")
     # Invalid capsule
     out, err, code = run_cmd(self.file_image, "fim-capsule", "set", "hello")
     self.assertEqual(out, "")
