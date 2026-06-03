@@ -624,6 +624,7 @@ For inputs that have an equivalent admin command (e.g. `FIM_OVERLAY` ↔ `fim-ov
 | `FIM_OPTIONS` | Override the active options set for this invocation (colon-separated, e.g. `casefold:notify`). Empty string is an explicit empty set | Whatever was set with `fim-options` |
 | `FIM_LAYERS` | Colon-separated paths (files and/or directories) added on top of the built-in stack; directories are scanned for layer files, files are mounted directly | empty |
 | `FIM_COMPRESSION_LEVEL` | DwarFS compression level used when committing layers (clamped to 0–9) | `7` |
+| `FIM_INSTANCE_TIMEOUT` | Seconds to wait for another instance sharing the data directory to exit before refusing to launch | `60` |
 | `FIM_DEBUG` | Set to `1` to enable verbose diagnostic output on stderr | unset |
 | `FIM_MAIN_OFFSET` | Diagnostic aid: when set, FlatImage prints the byte offset of the embedded data section and exits without running | unset |
 

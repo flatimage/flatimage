@@ -146,7 +146,7 @@ Symlinks to busybox tools.
 Referenced by: `FIM_DIR_APP_SBIN`
 
 #### `instance/{PID}/` - Process Instances
-Each running FlatImage instance creates a PID-specific directory. Multiple instances of the same FlatImage can run simultaneously, each with its own isolated instance directory.
+Each running FlatImage instance creates a PID-specific directory. Multiple instances of the same FlatImage can run simultaneously on separate data directories.
 
 Referenced by: `FIM_DIR_INSTANCE`
 
@@ -246,7 +246,7 @@ Referenced by: `FIM_DIR_DATA`
 **Purposes:**
 
 - **`tmp/`**: Temporary files that can be safely deleted
-- **`work/`**: Required by bwrap/overlayfs for metadata (deleted on exit)
+- **`work/{PID}/`**: Per-instance overlay metadata, and the registry the startup busy-check scans — a live `work/{PID}/` means an instance already holds this data directory.
 - **`roots/`**: Writable overlay upper layer — each root system is a subdirectory (e.g., `roots/debian-bookworm/`)
 - **`casefold/`**: Mount point when case-insensitivity is enabled
 - **`layers/`**: Managed layers that are automatically mounted on every run (accessed via `FIM_DIR_LAYERS`)

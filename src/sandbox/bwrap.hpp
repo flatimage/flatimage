@@ -366,29 +366,6 @@ inline Value<void> Bwrap::setup([[maybe_unused]] fs::path const& path_dir_root
   Pop(setup_portal());
   Ensure(Try(fs::exists(fim.path.bin.portal_daemon)), "E::Missing portal daemon binary");
 
-  // Check for concurrent instances using BUILTIN overlay — the kernel overlay
-  // doesn't support concurrent writes to the same upper directory. Detect by
-  // checking if any work/{PID}/ directories belong to live processes.
-  if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN
-    and Try(fs::exists(fuse.path_dir_work.parent_path())))
-  {
-    std::string our_pid = std::to_string(getpid());
-    for(auto const& entry : fs::directory_iterator(fuse.path_dir_work.parent_path()))
-    {
-      continue_if(not entry.is_directory());
-      std::string dir_name = entry.path().filename().string();
-      continue_if(dir_name == our_pid);
-      // Check if the PID that owns this work dir is still alive
-      int pid = 0;
-      auto [ptr, ec] = std::from_chars(dir_name.data(), dir_name.data() + dir_name.size(), pid);
-      continue_if(ec != std::errc{} or pid <= 0);
-      if(::kill(pid, 0) == 0)
-      {
-        return Error("C::Another FlatImage instance (PID {}) is running with builtin overlay. Use FIM_OVERLAY=unionfs for concurrent instances", pid);
-      }
-    }
-  }
-
   // Overlay for multi-root
   if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN and not layers_mounted.empty())
   {

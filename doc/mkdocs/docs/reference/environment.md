@@ -26,6 +26,7 @@ usage of `fim-env` to bake variables into the binary, see
 | `FIM_OPTIONS` | Boot input | Colon-separated active options; recognised tokens `casefold`, `notify`. Empty string is an explicit empty set; unknown tokens silently ignored. Beats the reserved-space setting. Read on host. Default = reserved-space setting. |
 | `FIM_COMPRESSION_LEVEL` | Boot input | DwarFS compression level for `fim-layer overlay save`. Integer in `0..9`; out-of-range values are clamped. Read on host. Default `7`. |
 | `FIM_LAYERS` | Boot input | Colon-separated list of extra layer files or directories, added on top of other layer sources (not a replacement). Directories are scanned non-recursively for all regular files, each validated by DwarFS magic (no extension filtering); files are mounted directly. Stacking order, lowest to highest: (1) layers embedded in the binary, (2) layers committed via `fim-layer overlay save`, (3) `FIM_LAYERS`, (4) managed layers under `FIM_DIR_LAYERS`. Read on host. Default unset. |
+| `FIM_INSTANCE_TIMEOUT` | Boot input | Seconds the startup busy-check waits for another instance sharing the data directory to exit before refusing to launch. Only one instance per data dir may run at a time, regardless of overlay backend — use a separate `FIM_DIR_DATA` to run instances concurrently. Integer ≥ 0 (`0` = fail immediately if busy); non-numeric falls back to `60`. |
 | `UID` | Identity | Numeric user ID for the synthetic `/etc/passwd` sandbox user. Read from the baked `fim-env` map only (live `UID=… ./app` is ignored); overridden by `fim-exec --uid`. Fallback: host UID via `getpwuid()`. When the resolved UID is `0`, `USER` is forced to `root` and `HOME` to `/root`. |
 | `GID` | Identity | Numeric group ID for the sandbox user. Read from the baked `fim-env` map only (live env ignored); overridden by `fim-exec --gid`. Fallback: host GID via `getpwuid()`. |
 | `USER` | Identity / Published | Username written into `/etc/passwd` and re-exported into the sandbox. Read from baked `fim-env` or live host env. Fallback: host username via `getpwuid()`. Forced to `root` when UID is `0`. |
@@ -89,6 +90,7 @@ FIM_OPTIONS=casefold:notify ./app.flatimage              # enable both options
 FIM_COMPRESSION_LEVEL=9 ./app.flatimage fim-layer overlay save
 FIM_LAYERS=/path/to/extra.layer ./app.flatimage          # mount an extra layer
 FIM_DIR_DATA=/var/lib/fim ./app.flatimage                # relocate data dir
+FIM_INSTANCE_TIMEOUT=5 ./app.flatimage                   # wait at most 5s if another instance holds the data dir
 ```
 
 ### Diagnostic offset dump

@@ -13,6 +13,10 @@
 #include <ranges>
 #include <chrono>
 #include <thread>
+#include <charconv>
+#include <system_error>
+#include <signal.h>
+#include <unistd.h>
 
 #include "../std/expected.hpp"
 #include "../macro.hpp"
@@ -21,9 +25,9 @@
  * @namespace ns_filesystems::ns_utils
  * @brief Filesystem utility functions
  *
- * Provides utility functions for filesystem management including busy state detection by
- * scanning /proc/[pid]/mountinfo, layer enumeration, and instance cleanup operations.
- * Supports filesystem state queries and validation for safe mount/unmount operations.
+ * Provides utility functions for filesystem management including busy-state detection by
+ * scanning the per-data-dir work/<pid> registry, layer enumeration, and instance cleanup
+ * operations. Supports filesystem state queries and validation for safe mount/unmount operations.
  */
 namespace ns_filesystems::ns_utils
 {
@@ -35,79 +39,56 @@ namespace fs = std::filesystem;
 
 }
 
-/** @brief Checks if a filesystem path is currently in use by any active process.
- *
- * Scans all processes in /proc/[pid]/mountinfo to determine if the given path
- * is mounted or actively used. Iterates through each process's mount
- * information and returns true if the path is found in any mountinfo entry,
- * indicating the path is busy/in-use.
- *
- * @param path_dir The filesystem path to check for busy status.
- * @return true if the path is found in any process's mount information
- * (indicating busy state), false if no processes have mounted or are using the
- * path.
- */
-inline bool is_busy(fs::path const& path_dir)
-{
-  [[maybe_unused]] auto __expected_fn = [](auto&&){ return std::nullopt; };
-  // Check all processes in /proc
-  std::vector<std::string> const pids = std::filesystem::directory_iterator("/proc")
-    // Get directories only
-    | std::views::filter([](auto&& e){ return fs::is_directory(e); })
-    // Get string file names
-    | std::views::transform([](auto&& e){ return e.path().filename().string(); })
-    // Drop empty strings
-    | std::views::filter([](auto&& e){ return not e.empty(); })
-    // Filter & transform to pid
-    | std::views::filter([](auto&& e){ return Catch(std::stoi(e)).has_value(); })
-    | std::ranges::to<std::vector<std::string>>();
-
-  for (std::string const& pid : pids)
-  {
-    // Open mountinfo file
-    std::ifstream file_info("/proc/" + pid + "/mountinfo");
-    continue_if(not file_info.is_open());
-    // Iterate through file lines
-    auto lines = std::ranges::istream_view<std::string>(file_info);
-    auto it = std::ranges::find_if(lines, [&](auto const& line)
-    {
-      return line.find(path_dir) != std::string::npos;
-    });
-    return_if(it != lines.end(), true, "D::Busy '{}' due to '{}'", path_dir, *it);
-  }
-  return false;
-}
-
 /**
- * @brief Waits for a filesystem path to become available (not busy).
+ * @brief Blocks until no other live FlatImage instance is registered in path_dir_work, or times out.
  *
- * Polls the is_busy() function at 100ms intervals until either the path becomes
- * available or the timeout is reached. Uses chrono duration for precise time tracking.
+ * FlatImage allows only one instance per data directory, regardless of overlay backend: concurrent
+ * writers to the shared writable root corrupt it (the kernel/fuse overlay cannot share an upper).
+ * Each instance registers itself by creating a <pid> subdir of the work directory at startup
  *
- * @param path_dir The filesystem path to monitor for busy status.
- * @param timeout Maximum time to wait before timing out (accepts any chrono duration type).
- * @return Value<void> Success if the path became available within the timeout,
- *         or an error if the timeout was reached while the path was still busy.
+ * @param path_dir_work The work directory holding one <pid> subdir per live instance.
+ * @param timeout Maximum time to wait before giving up (accepts any chrono duration type).
+ * @return Value<void> Success once no other live instance remains, or an error on timeout.
  */
-[[nodiscard]] inline Value<void> wait_busy(fs::path const& path_dir, std::chrono::nanoseconds timeout)
+[[nodiscard]] inline Value<void> wait_busy(fs::path const& path_dir_work, std::chrono::nanoseconds timeout)
 {
   using namespace std::chrono;
+
+  std::string const our_pid = std::to_string(getpid());
+
+  // Returns the pid of a live instance other than ourselves, or 0 when none is registered.
+  auto pid_busy = [&]() -> int
+  {
+    std::error_code ec;
+    // Non-throwing overload: on error (missing/unreadable dir) this is the end iterator.
+    for(auto const& entry : fs::directory_iterator(path_dir_work, ec))
+    {
+      // Stray file, or our own registration (also the builtin->unionfs retry, same pid)
+      continue_if(not entry.is_directory());
+      std::string const dir_name = entry.path().filename().string();
+      continue_if(dir_name == our_pid);
+      // Parse the pid; a non-numeric entry is not an instance registration
+      int pid = 0;
+      auto const [ptr, err] = std::from_chars(dir_name.data(), dir_name.data() + dir_name.size(), pid);
+      continue_if(err != std::errc{} or pid <= 0);
+      // A crashed instance's leftover dir is ignored — only a live pid counts as busy
+      if(::kill(pid, 0) == 0) { return pid; }
+    }
+    return 0;
+  };
 
   auto const start_time = steady_clock::now();
   constexpr auto poll_interval = milliseconds(100);
 
   while(true)
   {
-    if(!is_busy(path_dir))
-    {
-      return {}; // Directory is no longer busy
-    }
+     // No other live instance — free to proceed
+    return_if(pid_busy() == 0, {}; )
 
-    auto const elapsed = steady_clock::now() - start_time;
-    if(elapsed >= timeout)
+    if(auto const elapsed = steady_clock::now() - start_time; elapsed >= timeout)
     {
       auto const timeout_ms = duration_cast<milliseconds>(timeout).count();
-      return Error("C::Another instance is running on {} (timeout after {}ms)", path_dir, timeout_ms);
+      return Error("C::Another instance is running on {} (timeout after {}ms)", path_dir_work, timeout_ms);
     }
 
     std::this_thread::sleep_for(poll_interval);

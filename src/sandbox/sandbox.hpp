@@ -751,8 +751,10 @@ inline void Sandbox::unshare_cgroup() { logger("W::Unshare CGROUP not supported 
   ns_linux::module_check("fuse").discard("W::'fuse' module might not be loaded");
   Pop(ns_env::search_path("fusermount3"), "C::Could not find 'fusermount3'");
 
-  // Wait for data dir
-  Pop(ns_filesystems::ns_utils::wait_busy(fim.path.dir.host_data, std::chrono::seconds(60)));
+  // Refuse a concurrent instance on this data dir (work/<pid> registry; config owns the path).
+  // FIM_INSTANCE_TIMEOUT (seconds, default 60) bounds the wait for a prior instance to exit.
+  uint64_t const instance_timeout = Catch(std::stoull(ns_env::get_expected<"D">("FIM_INSTANCE_TIMEOUT").value_or("60"))).value_or(60);
+  Pop(ns_filesystems::ns_utils::wait_busy(fuse.path_dir_work.parent_path(), std::chrono::seconds(instance_timeout)));
 
   if(fim.flags.is_casefold and fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN)
   {
