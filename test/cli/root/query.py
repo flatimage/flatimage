@@ -19,9 +19,11 @@ class TestFimRootQuery(RootTestBase):
       , env=os.environ.copy()
     )
     self.assertEqual(result.returncode, 0, f"stderr: {result.stderr}")
-    # Expect at least one numeric line in the output
-    numeric_lines = [line for line in result.stdout.splitlines() if line.strip().isdigit()]
-    self.assertTrue(len(numeric_lines) > 0, f"no numeric output line found in: {result.stdout!r}")
+    # Output is the dotted KEY=VALUE plain form, e.g. 'query.0.count(*)=25397';
+    # the count is the value after '='. Expect at least one numeric value.
+    values = [line.split("=", 1)[1].strip() for line in result.stdout.splitlines() if "=" in line]
+    self.assertTrue(any(v.isdigit() for v in values),
+                    f"no numeric count value found in: {result.stdout!r}")
 
   def test_query_requires_from(self):
     """Test that query without --from fails"""
