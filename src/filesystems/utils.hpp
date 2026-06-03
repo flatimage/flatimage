@@ -11,6 +11,7 @@
 #include <string>
 #include <optional>
 #include <filesystem>
+#include <fstream>
 #include <ranges>
 #include <chrono>
 #include <thread>
@@ -41,11 +42,32 @@ namespace fs = std::filesystem;
 }
 
 /**
+ * @brief Reads /proc/<pid>/comm (the process command name), or "" if it cannot be read.
+ *
+ * @param pid Process id to inspect
+ * @return The comm string (no trailing newline), or an empty string when the pid is gone/unreadable
+ */
+inline std::string proc_comm(int pid)
+{
+  std::ifstream file("/proc/" + std::to_string(pid) + "/comm");
+  std::string comm;
+  std::getline(file, comm);
+  return comm;
+}
+
+/**
  * @brief Blocks until no other live FlatImage instance is registered in path_dir_work, or times out.
  *
  * FlatImage allows only one instance per data directory, regardless of overlay backend: concurrent
  * writers to the shared writable root corrupt it (the kernel/fuse overlay cannot share an upper).
- * Each instance registers itself by creating a <pid> subdir of the work directory at startup
+ * Each instance registers itself by creating a <pid> subdir of the work directory at startup.
+ *
+ * A <pid> subdir counts as busy only when that pid is both alive AND a FlatImage main process —
+ * its /proc/<pid>/comm matches ours (we are the launcher running this check). This makes a leaked
+ * subdir harmless without having to remove it (removal may be impossible due to permissions): a
+ * crashed instance's pid is dead, and a pid recycled by some unrelated/helper process (e.g. a
+ * lingering portal daemon) has a different comm, so neither blocks. The check therefore fails only
+ * when a genuine instance does not stop within the timeout window.
  *
  * @param path_dir_work The work directory holding one <pid> subdir per live instance.
  * @param timeout Maximum time to wait before giving up (accepts any chrono duration type).
@@ -56,6 +78,8 @@ namespace fs = std::filesystem;
   using namespace std::chrono;
 
   std::string const our_pid = std::to_string(getpid());
+  // We are the FlatImage launcher; a genuine other instance shares this comm (e.g. "fim_boot").
+  std::string const our_comm = proc_comm(getpid());
 
   // Returns the pid of a live instance other than ourselves, or 0 when none is registered.
   auto pid_busy = [&]() -> int
@@ -72,8 +96,12 @@ namespace fs = std::filesystem;
       int pid = 0;
       auto const [ptr, err] = std::from_chars(dir_name.data(), dir_name.data() + dir_name.size(), pid);
       continue_if(err != std::errc{} or pid <= 0);
-      // A crashed instance's leftover dir is ignored — only a live pid counts as busy
-      if(::kill(pid, 0) == 0) { return pid; }
+      // A crashed instance's leftover dir is ignored — only a live pid can be busy
+      continue_if(::kill(pid, 0) != 0);
+      // A leaked dir whose pid was recycled by some other process is ignored — only a live pid
+      // that is itself a FlatImage launcher (same comm as us) counts as a real running instance
+      continue_if(proc_comm(pid) != our_comm);
+      return pid;
     }
     return 0;
   };
