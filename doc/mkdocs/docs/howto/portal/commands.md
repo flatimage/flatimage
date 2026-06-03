@@ -45,31 +45,16 @@ Inside the container, use `fim_portal` to run host commands:
 
 ### Host-to-Guest: Running Container Commands from Host
 
-From the host, use `fim-instance exec` to run commands in a container instance.
-
-**Enable the union overlay first.** Backgrounding an instance and then executing
-into it from the host means two instances run at once, and the default (builtin)
-overlay is single-instance — the second invocation would otherwise fail with
-*"Another FlatImage instance is running with builtin overlay"*. Switch to the
-union overlay once (it persists in the binary; or prefix each command with
-`FIM_OVERLAY=unionfs`):
-
-```bash
-./app.flatimage fim-overlay set unionfs
-```
+From the host, use `fim-instance exec` to run commands in the running container
+instance. `fim-instance exec` does not start a new container — it attaches to the
+one already running for the current data directory (one instance per data dir).
 
 ```bash
 # Start a container instance in the background
 ./app.flatimage fim-exec sleep 1000 &
 
-# List running instances
-./app.flatimage fim-instance list
-# Output:
-#   instance.0.id=0
-#   instance.0.name=12345
-
-# Execute command in instance 0
-./app.flatimage fim-instance exec 0 sh -c 'echo "Hello from $FIM_ROOT_ACTIVE"'
+# Execute a command in it
+./app.flatimage fim-instance exec sh -c 'echo "Hello from $FIM_ROOT_ACTIVE"'
 # Output: Hello from debian-bookworm
 ```
 
@@ -119,13 +104,13 @@ Edit container files with host editor:
 ./app.flatimage fim-exec sleep 1000 &
 
 # Check what's running inside
-./app.flatimage fim-instance exec 0 ps aux
+./app.flatimage fim-instance exec ps aux
 
 # View container filesystem
-./app.flatimage fim-instance exec 0 ls -la /
+./app.flatimage fim-instance exec ls -la /
 
 # Check container environment
-./app.flatimage fim-instance exec 0 env
+./app.flatimage fim-instance exec env
 ```
 
 #### Run Commands in Running Container
@@ -135,13 +120,13 @@ Edit container files with host editor:
 ./app.flatimage fim-exec sleep 1000 &
 
 # Run commands in the running container
-./app.flatimage fim-instance exec 0 ls /usr/bin
+./app.flatimage fim-instance exec ls /usr/bin
 
 # Check container environment
-./app.flatimage fim-instance exec 0 env | head -5
+./app.flatimage fim-instance exec env | head -5
 
 # Verify a binary exists
-./app.flatimage fim-instance exec 0 which bash
+./app.flatimage fim-instance exec which bash
 ```
 
 ## I/O Redirection
@@ -169,17 +154,17 @@ test
 
 ```bash
 # Pipe to container command
-echo "test data" | ./app.flatimage fim-instance exec 0 grep test
+echo "test data" | ./app.flatimage fim-instance exec grep test
 test data
 
 # Redirect output from container
-./app.flatimage fim-instance exec 0 cat /etc/os-release > container-info.txt
+./app.flatimage fim-instance exec cat /etc/os-release > container-info.txt
 
 # Redirect error output
-./app.flatimage fim-instance exec 0 failing-command 2> errors.log
+./app.flatimage fim-instance exec failing-command 2> errors.log
 
 # Chain commands
-./app.flatimage fim-instance exec 0 cat /data.txt | sort | uniq > processed.txt
+./app.flatimage fim-instance exec cat /data.txt | sort | uniq > processed.txt
 ```
 
 ## Exit Codes
@@ -204,12 +189,12 @@ Both mechanisms preserve exit codes from executed commands:
 
 ```bash
 # Successful command
-./app.flatimage fim-instance exec 0 true
+./app.flatimage fim-instance exec true
 echo $?
 0
 
 # Failed command
-./app.flatimage fim-instance exec 0 false
+./app.flatimage fim-instance exec false
 echo $?
 1
 ```

@@ -43,8 +43,7 @@ app.flatimage [APP_ARGS...]                      Run the configured boot command
     │                                            Run a program inside the container
     ├── fim-help [<topic>]                       Show command help (omit for index)
     ├── fim-instance
-    │   ├── exec <id> <args...>                  Run a command in instance <id>
-    │   └── list                                 List running instances
+    │   └── exec <args...>                       Run a command in the running instance
     ├── fim-layer
     │   ├── overlay
     │   │   └── save [--from=<dir>] [--to=<dst>]   Save the live overlay (or any
@@ -96,7 +95,7 @@ app.flatimage [APP_ARGS...]                      Run the configured boot command
 | [`fim-env`](cmd/env.md) | Manage container environment variables |
 | [`fim-exec`](cmd/exec.md) | Run a program inside the container |
 | [`fim-help`](#fim-help) | Show command help |
-| [`fim-instance`](cmd/instance.md) | List and exec into running instances |
+| [`fim-instance`](cmd/instance.md) | Run instance commands |
 | [`fim-layer`](cmd/layer.md) | Manage the layer stack and save the live overlay |
 | [`fim-options`](cmd/options.md) | Toggle runtime options (casefold, notify) |
 | [`fim-overlay`](cmd/overlay.md) | Select the overlay backend |
@@ -332,20 +331,20 @@ fim-help bind
 ## `fim-instance`
 
 ```
-fim-instance exec <id> <args...>
-fim-instance list
+fim-instance exec <args...>
 ```
 
-List running instances and run commands inside a specific one via the portal IPC system.
+Run a command inside the running container instance via the portal IPC system. One instance
+runs per data directory, so no identifier is needed — `exec` targets the instance bound to the
+invoking data directory (use a separate `FIM_DIR_DATA` to address a different instance). Fails
+with `No instance is running` when none is live for that data directory.
 
 | Verb | Args | Description |
 |------|------|-------------|
-| `exec` | `<id> <args...>` | Run `<args...>` inside instance `<id>`. `<id>` must be numeric. |
-| `list` | — | Print running instances and their PIDs. |
+| `exec` | `<args...>` | Run `<args...>` inside the running instance. |
 
 ```bash
-fim-instance list
-fim-instance exec 0 echo hello
+fim-instance exec echo hello
 ```
 
 ---

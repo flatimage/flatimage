@@ -9,6 +9,7 @@
 #pragma once
 
 #include <string>
+#include <optional>
 #include <filesystem>
 #include <ranges>
 #include <chrono>
@@ -129,6 +130,29 @@ struct Instance
   // Sort by pid (filename is a directory named as the pid of that instance)
   std::ranges::sort(instances, {}, [](auto&& e){ return e.pid; });
   return instances;
+}
+
+/**
+ * @brief Get the running instance bound to a specific data directory, if any.
+ *
+ * get_instances() is per binary — it lists every live instance of this image across all data
+ * dirs. The concurrency busy-check (wait_busy) keeps one <pid> subdir per live instance under the
+ * data dir's work registry, so an instance belongs to *this* data dir iff its pid also appears in
+ * path_dir_work. The busy-check guarantees at most one such live instance per data dir.
+ *
+ * @param path_dir_instances Per-binary instance directory (parent of each FIM_DIR_INSTANCE)
+ * @param path_dir_work Per-data-dir work registry (host_data/work)
+ * @return The instance bound to this data dir, or std::nullopt when none is running
+ */
+[[nodiscard]] inline std::optional<Instance> get_instance_current(fs::path const& path_dir_instances
+  , fs::path const& path_dir_work)
+{
+  auto instances = get_instances(path_dir_instances);
+  auto it = std::ranges::find_if(instances, [&](Instance const& instance)
+  {
+    return fs::exists(path_dir_work / std::to_string(instance.pid));
+  });
+  return (it != instances.end())? std::make_optional(*it) : std::nullopt;
 }
 
 /**

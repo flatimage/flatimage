@@ -933,30 +933,16 @@ class VecArgs
     // Run a command in an existing instance
     case FimCommand::INSTANCE:
     {
-      constexpr ns_string::static_string msg = "C::Missing op for 'fim-instance' (<exec|list>)";
+      constexpr ns_string::static_string msg = "C::Missing op for 'fim-instance' (<exec>)";
       CmdInstanceOp op = Pop(CmdInstanceOp::from_string(Pop(args.pop_front<msg>())), "C::Invalid instance operation");
       CmdInstance cmd;
       switch(op)
       {
         case CmdInstanceOp::EXEC:
         {
-          std::string str_id = Pop(args.pop_front<"C::Missing 'id' argument for 'fim-instance'">());
-          Ensure(std::ranges::all_of(str_id, ::isdigit), "C::Id argument must be a digit");
           Ensure(not args.empty(),"C::Missing 'cmd' argument for 'fim-instance'");
-          cmd.sub_cmd = CmdInstance::Exec
-          {
-            .id = Try(std::stoi(str_id), "C::Invalid instance ID"),
-            .args = args.data(),
-          };
+          cmd.sub_cmd = CmdInstance::Exec{ .args = args.data() };
           args.clear();
-        }
-        break;
-        case CmdInstanceOp::LIST:
-        {
-          auto [format, positionals] = Pop(parse_format_args(args.data()));
-          Ensure(positionals.empty(), "C::Trailing arguments for fim-instance list: {}", positionals);
-          args.clear();
-          cmd.sub_cmd = CmdInstance::List{.format = format};
         }
         break;
         case CmdInstanceOp::NONE: return Error("C::Invalid instance operation");

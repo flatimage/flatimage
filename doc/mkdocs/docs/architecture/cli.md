@@ -79,7 +79,7 @@ Some commands take a sub-command — a noun that names the target (item, resourc
 
 A handful of commands manage domain-specific operations that don't fit the families above. Each defines its own verbs: **`fim-instance`**, **`fim-help`**, **`fim-exec`**, **`fim-root`**, **`fim-version`**.
 
-Ad-hoc does not mean inconsistent. Each command reuses the family vocabulary wherever applicable: `fim-instance list` and the collection-grammar `list` do the same thing — print the current collection, one item per line.
+Ad-hoc does not mean inconsistent. Each command reuses the family vocabulary wherever applicable: `fim-layer stack list` and the collection-grammar `list` do the same thing — print the current collection, one item per line.
 
 ??? info "Command grammar map"
 
@@ -101,7 +101,7 @@ Ad-hoc does not mean inconsistent. Each command reuses the family vocabulary whe
     | `fim-desktop icon` | Item (sub-command) | `set` / `show` / `clear` |
     | `fim-layer overlay` | Item (sub-command) | `save` |
     | `fim-layer stack` | Collection (sub-command) | `add` / `list` |
-    | `fim-instance` | Ad-hoc | `exec` / `list` |
+    | `fim-instance` | Ad-hoc | `exec` |
     | `fim-help` | Ad-hoc | `<topic>` |
     | `fim-exec` | Ad-hoc (with flags) | `[--uid <u>] [--gid <g>] <program> [args...]` |
     | `fim-root system` | Ad-hoc (in-process) | `list` / `use <id>` / `show` |
@@ -547,18 +547,18 @@ fim-layer stack list                   # print the stack (layer.stack.<N>.{index
 
 <span class="md-tag" markdown>:octicons-tag-24: Ad-hoc</span>
 
-`fim-instance` lists running instances and runs commands inside a specific one.
+`fim-instance` runs a command inside the running container. One instance runs per data
+directory, so it takes no identifier — it targets the instance bound to the invoking
+data directory (use a separate `FIM_DIR_DATA` to address a different instance).
 
 Ad-hoc verbs:
 
 | Verb | Effect |
 |------|--------|
-| `exec <id> <args...>` | Run `<args...>` inside instance `<id>` |
-| `list` | List running instances and their PIDs |
+| `exec <args...>` | Run `<args...>` inside the running instance |
 
 ```bash
-fim-instance list
-fim-instance exec 0 echo hello world
+fim-instance exec echo hello world
 ```
 
 ### Executing programs in the container
@@ -604,7 +604,7 @@ fim-desktop integrations set entry mimetype icon
 # Free-form lists
 fim-env add APP_NAME=hello HOME=/home/my-app
 fim-env del APP_NAME HOME
-fim-instance exec 0 echo hello world
+fim-instance exec echo hello world
 ```
 
 A single separator across the entire CLI removes a class of small papercuts: users never have to remember which commands take commas and which take spaces. It also makes shell expansion (`$(cat list.txt)`, `${array[@]}`, brace expansion) work uniformly across every command.

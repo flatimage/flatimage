@@ -587,20 +587,14 @@ using namespace ns_parser::ns_interface;
   }
   else if ( auto cmd = std::get_if<ns_parser::CmdInstance>(&variant_cmd) )
   {
-    using ns_filesystems::ns_utils::Instance;
-    // Get instances
-    auto instances = ns_filesystems::ns_utils::get_instances(fim.path.dir.app / "instance");
     // Process the exec command
     if(auto cmd_exec = std::get_if<CmdInstance::Exec>(&(cmd->sub_cmd)))
     {
-      Ensure(instances.size() > 0, "C::No instances are running");
-      Ensure(cmd_exec->id >= 0 and static_cast<size_t>(cmd_exec->id) < instances.size()
-        , "C::Instance index out of bounds"
-      );
-      // Get instance
-      Instance instance = instances.at(cmd_exec->id);
+      // Resolve the single instance bound to this data dir
+      auto instance = ns_filesystems::ns_utils::get_instance_current(fim.path.dir.instance.parent_path(), fuse.path_dir_work.parent_path());
+      Ensure(instance.has_value(), "C::No instance is running");
       // Build the dispatcher object pointing it to the fifo of the guest daemon
-      ns_dispatcher::Dispatcher dispatcher(instance.pid
+      ns_dispatcher::Dispatcher dispatcher(instance->pid
         , ns_daemon::Mode::GUEST
         , fim.path.dir.app
         , fim.logs.dispatcher
@@ -610,20 +604,6 @@ using namespace ns_parser::ns_interface;
         .with_var("FIM_DISPATCHER_CFG", Pop(ns_dispatcher::serialize(dispatcher)))
         .with_args(cmd_exec->args)
         .spawn()->wait());
-    }
-    else if(auto cmd_list = std::get_if<CmdInstance::List>(&(cmd->sub_cmd)))
-    {
-      std::vector<ns_db::Db> records;
-      for (uint32_t i = 0; Instance const& instance : instances)
-      {
-        ns_db::Db rec;
-        rec("id")   = std::to_string(i++);
-        rec("name") = instance.path.filename().string();
-        records.push_back(rec);
-      }
-      ns_printer::Printer printer;
-      printer.with_ns("instance") = records;
-      Pop(printer.print(cmd_list->format));
     }
     else
     {

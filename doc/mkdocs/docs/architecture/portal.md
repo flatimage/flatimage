@@ -99,17 +99,14 @@ The Portal Dispatcher (`fim_portal`) is the client interface for sending process
 
 ### CLI Usage
 
-The `fim_portal` command is an internal tool. For executing commands in specific instances, use the `fim-instance` command instead:
+The `fim_portal` command is an internal tool. To execute commands in the running instance, use the `fim-instance` command instead:
 
 ```bash
-# List running instances
-./app.flatimage fim-instance list
+# Execute a command in the instance running on this data directory
+./app.flatimage fim-instance exec command arg1 arg2
 
-# Execute command in specific instance
-./app.flatimage fim-instance exec <instance-id> command arg1 arg2
-
-# Example: Execute in instance 0
-./app.flatimage fim-instance exec 0 echo "Hello from instance"
+# Example
+./app.flatimage fim-instance exec echo "Hello from instance"
 ```
 
 The portal dispatcher itself is typically invoked internally, not directly by users.

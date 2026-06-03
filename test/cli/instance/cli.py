@@ -14,37 +14,23 @@ class TestFimInstanceCli(InstanceTestBase):
 
   def test_cli(self):
     """Test CLI argument validation"""
-    # Missing arguments for instance
+    # Missing op
     out,err,code = run_cmd(self.file_image, "fim-instance")
     self.assertEqual(out, "")
-    self.assertIn("Missing op for 'fim-instance' (<exec|list>)", err)
+    self.assertIn("Missing op for 'fim-instance' (<exec>)", err)
     self.assertEqual(code, 125)
-    # Missing arguments for exec
+    # Invalid op
+    out,err,code = run_cmd(self.file_image, "fim-instance", "bogus")
+    self.assertEqual(out, "")
+    self.assertIn("Invalid instance operation", err)
+    self.assertEqual(code, 125)
+    # Missing command for exec
     out,err,code = run_cmd(self.file_image, "fim-instance", "exec")
-    self.assertEqual(out, "")
-    self.assertIn("Missing 'id' argument for 'fim-instance'", err)
-    self.assertEqual(code, 125)
-    # Invalid id
-    out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "foo")
-    self.assertEqual(out, "")
-    self.assertIn("Id argument must be a digit", err)
-    self.assertEqual(code, 125)
-    # Missing instance
-    out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "0", "echo", "hello")
-    self.assertEqual(out, "")
-    self.assertIn("No instances are running", err)
-    self.assertEqual(code, 125)
-    # Missing instance command
-    out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "0")
     self.assertEqual(out, "")
     self.assertIn("Missing 'cmd' argument for 'fim-instance'", err)
     self.assertEqual(code, 125)
-    # Out of bounds id
-    out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "-1", "echo", "hello")
+    # No instance running on this data dir
+    out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "echo", "hello")
     self.assertEqual(out, "")
-    self.assertIn("Id argument must be a digit", err)
-    self.assertEqual(code, 125)
-    out,err,code = run_cmd(self.file_image, "fim-instance", "exec", "1", "echo", "hello")
-    self.assertEqual(out, "")
-    self.assertIn("No instances are running", err)
+    self.assertIn("No instance is running", err)
     self.assertEqual(code, 125)

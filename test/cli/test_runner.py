@@ -89,7 +89,7 @@ def run_cmd_with_stdin(file_image: str, *args, env: Optional[Dict[str, str]] = N
         Tuple of (stdout, stderr, returncode) where stdout and stderr are stripped
     
     Example:
-        >>> out, err, code = run_cmd_with_stdin("/path/to/app.flatimage", "fim-instance", "list")
+        >>> out, err, code = run_cmd_with_stdin("/path/to/app.flatimage", "fim-instance", "exec", "cat")
         >>> print(out)
     """
     result = subprocess.run(
@@ -103,17 +103,18 @@ def run_cmd_with_stdin(file_image: str, *args, env: Optional[Dict[str, str]] = N
     return (result.stdout.strip(), result.stderr.strip(), result.returncode)
 
 
-def spawn_cmd(file_image: str, *args) -> subprocess.Popen:
+def spawn_cmd(file_image: str, *args, env: Optional[Dict[str, str]] = None) -> subprocess.Popen:
     """
     Spawn a background command against the FlatImage binary.
-    
+
     Args:
         file_image: Path to the FlatImage binary
         *args: Command arguments to pass to the binary
-    
+        env: Optional environment variables (defaults to os.environ.copy())
+
     Returns:
         Popen process object
-    
+
     Example:
         >>> proc = spawn_cmd("/path/to/app.flatimage", "fim-root", "sleep", "10")
         >>> # ... do other work ...
@@ -124,5 +125,5 @@ def spawn_cmd(file_image: str, *args) -> subprocess.Popen:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         stdin=subprocess.PIPE,
-        env=os.environ.copy()
+        env=env or os.environ.copy()
     )

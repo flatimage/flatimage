@@ -162,7 +162,7 @@ Configuration:
 
 Execution:
   fim-exec      - Execute command in the container
-  fim-instance  - Manage multiple instances
+  fim-instance  - Running instance commands
 
 Root management:
   fim-root      - Manage root systems (builder passthrough + system list/use/show)

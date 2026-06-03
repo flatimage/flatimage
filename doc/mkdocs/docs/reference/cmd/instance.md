@@ -4,209 +4,115 @@ tags:
   - instances
 ---
 
-# Multiple Instances
+# Instances
 
 ## What is it?
 
-The `fim-instance` command allows you to manage and interact with multiple running instances of the same FlatImage container. Each instance is an independent containerized process that can be controlled separately, enabling parallel execution and inter-instance communication.
+The `fim-instance` command runs a command inside the FlatImage container that is
+**already running** for the current data directory, via the portal. It does not start a
+new container — it reuses the live one, executing your command in its namespaces,
+filesystem state, and user context.
+
+FlatImage allows **one running instance per data directory** (`FIM_DIR_DATA`) it
+targets the single instance bound to the data directory it is invoked with. To
+run several instances at once, give each its own `FIM_DIR_DATA` (see [Multiple
+Instances](../../howto/instances/multiple-instances.md)).
 
 **Use Cases:**
 
-- Running multiple instances of the same application simultaneously
-- Executing commands in long-running background containers
-- Testing different configurations in parallel instances
-- Debugging running containers without stopping them
-- Coordinating between multiple container instances
-
-**Key Concept:** Instance IDs are **positional, not persistent**. `fim-instance list` enumerates the currently-running instances (those whose PID still exists), sorts them by PID, and numbers them `0, 1, 2, …`. The numbering is recomputed on every `list`, so an instance's ID can change as other instances start or stop — always re-run `list` before `exec`.
+- Executing commands in a long-running background container
+- Debugging a running container without stopping it
+- Driving a containerized application from the host
 
 ## How to Use
 
-You can use `./app.flatimage fim-help instance` to get the following usage details:
+Run `./app.flatimage fim-help instance` for the usage details:
 
 ```txt
-fim-instance : Manage running instances
-Usage: fim-instance <exec> <id> [args...]
-  <exec> : Run a command in a running instance
-  <id> : ID of the instance in which to execute the command
-  <args> : Arguments for the 'exec' command
-Example: fim-instance exec 0 echo hello
-Usage: fim-instance <list>
-  <list> : Lists current instances
+fim-instance : Running instance commands
+Usage: fim-instance <exec> [args...]
+  <exec> : Run a command in the instance running on this data directory
+  <args> : Command and arguments to run in the instance
+Example: fim-instance exec echo hello
 ```
 
-### List Running Instances
+### Execute a command in the running instance
 
-Display all currently running FlatImage instances:
+Start an instance in the background, then run commands in it:
 
 ```bash
-./app.flatimage fim-instance list
-```
-
-**Example output** (default `plain` format, dotted `KEY=VALUE` under the `instance` namespace):
-```
-instance.0.id=0
-instance.0.name=2179490
-instance.1.id=1
-instance.1.name=2179708
-```
-
-Each instance record shows:
-
-- **id** - Positional index (0, 1, 2, ...) into the PID-sorted list of running instances
-- **name** - The instance directory name, which is the host PID of the container
-
-Pass `--format=json` for the namespaced JSON form (`{"instance":[…]}`). When no
-instances are running, `list` prints zero bytes.
-
-### Execute Commands in an Instance
-
-Run commands in a specific running instance:
-
-```bash
-# Execute command in instance 0
-./app.flatimage fim-instance exec 0 echo "Hello from instance 0"
-
-# Execute command in instance 1
-./app.flatimage fim-instance exec 1 pwd
-```
-
-The command executes within the target instance's container environment, inheriting its filesystem state and user context.
-
-### Basic Multi-Instance Example
-
-Run multiple instances and interact with them:
-
-```bash
-# Start first instance in background
+# Start an instance in the background
 ./app.flatimage fim-exec sleep 1000 &
-[1] 2179490
 
-# Start second instance in background
-./app.flatimage fim-exec sleep 1000 &
-[2] 2179708
-
-# List running instances
-./app.flatimage fim-instance list
-instance.0.id=0
-instance.0.name=2179490
-instance.1.id=1
-instance.1.name=2179708
-
-# Check user in instance 0
-./app.flatimage fim-instance exec 0 id -u
+# Run a command in it
+./app.flatimage fim-instance exec id -u
 1000
 
-# Verify process isolation
-./app.flatimage fim-instance exec 0 ps aux
-# Shows only processes from instance 0
-
-./app.flatimage fim-instance exec 1 ps aux
-# Shows only processes from instance 1
+# Inspect its processes
+./app.flatimage fim-instance exec ps aux
 ```
 
-### Instance Lifecycle
+The command runs within the instance's container environment, inheriting its filesystem
+state and user context.
 
-Understanding how instances start and stop:
+If no instance is running for the current data directory, the command fails:
 
 ```bash
-# Instance starts when you execute a command
-./app.flatimage fim-exec sleep 100 &
-# Instance 0 created with PID 12345
-
-# Instance continues until the main process exits
-./app.flatimage fim-instance exec 0 echo "Still running"
-# Works while sleep is active
-
-# Instance stops when main process terminates
-kill 12345
-# Instance 0 no longer exists
-
-# Verify instance is gone
-./app.flatimage fim-instance list
-# Empty or shows other instances only
+./app.flatimage fim-instance exec echo hi
+# No instance is running
 ```
 
-### Working with Instance IDs
+### Multiple instances (separate data directories)
 
-Instance IDs are positional indices into the PID-sorted list of *currently
-running* instances, recomputed on every `list`. They are **not** stable handles:
-when an instance stops, the remaining instances are renumbered from 0.
+Because the lookup is scoped to the data directory, each instance is addressed by the
+`FIM_DIR_DATA` it was launched with:
 
 ```bash
-# Start three instances (PIDs 12345, 12346, 12347)
-./app.flatimage fim-exec sleep 100 &
-./app.flatimage fim-exec sleep 100 &
-./app.flatimage fim-exec sleep 100 &
+# Two instances, each on its own data directory — A as root, B as the host user
+FIM_DIR_DATA=./data-a ./app.flatimage fim-exec --uid 0 --gid 0 sleep 1000 &
+FIM_DIR_DATA=./data-b ./app.flatimage fim-exec sleep 1000 &
 
-# List them — numbered 0,1,2 in PID order
-./app.flatimage fim-instance list
-instance.0.id=0
-instance.0.name=12345
-instance.1.id=1
-instance.1.name=12346
-instance.2.id=2
-instance.2.name=12347
+# Target instance A → root
+FIM_DIR_DATA=./data-a ./app.flatimage fim-instance exec id -u
+# 0
 
-# Stop the middle instance
-kill 12346
-
-# List again — the survivors are renumbered, no gap:
-# what was id 2 (PID 12347) is now id 1
-./app.flatimage fim-instance list
-instance.0.id=0
-instance.0.name=12345
-instance.1.id=1
-instance.1.name=12347
-
-# A new instance is inserted in PID order and the whole set is renumbered
-./app.flatimage fim-exec sleep 100 &   # PID 12348
-./app.flatimage fim-instance list
-instance.0.id=0
-instance.0.name=12345
-instance.1.id=1
-instance.1.name=12347
-instance.2.id=2
-instance.2.name=12348
+# Target instance B → host user
+FIM_DIR_DATA=./data-b ./app.flatimage fim-instance exec id -u
+# 1000
 ```
 
-**Note:** Because IDs are reassigned every `list`, never cache an ID across
-changes to the running set — list first, then `exec`.
+### Instance lifecycle
+
+```bash
+# An instance starts when you run a container-entry command
+./app.flatimage fim-exec sleep 100 &
+
+# It is reachable while the main process is alive
+./app.flatimage fim-instance exec echo "still running"
+
+# It is gone once the main process exits
+kill %1
+./app.flatimage fim-instance exec echo hi
+# No instance is running
+```
 
 ## How it Works
 
-FlatImage uses a dual-daemon architecture to enable inter-process communication between the host and running container instances.
+FlatImage uses a dual-daemon architecture for host↔container command execution.
 
-**Technical Details:**
+**Daemon system:**
 
-**Daemon System:**
+1. **Host daemon** (one per FlatImage execution) — runs on the host and executes host
+   commands requested from inside the container (via `fim_portal`).
+2. **Guest daemon** (one per container instance) — runs inside the instance and executes
+   commands requested from the host (via `fim-instance exec`).
 
-FlatImage spawns two types of daemons:
+Both are kept alive via heartbeat FIFOs. See [Portal Architecture](../../architecture/portal.md).
 
-1. **Host Daemon** (one per FlatImage execution)
+**Command flow** — when you run `fim-instance exec <command>`:
 
-   - Runs on the host system
-   - Listens for commands from containers (via `fim_portal` inside the container)
-   - Executes host commands and forwards I/O back to the container
-
-2. **Guest Daemon** (one per container instance)
-
-   - Runs inside each container instance
-   - Listens for commands from the host (via `fim-instance exec`)
-   - Executes commands within its container context
-   - Forwards I/O back to the host via FIFOs
-
-Both daemons are kept alive via heartbeat FIFOs. See [Portal Architecture](../../architecture/portal.md) for details.
-
-**Command Flow:**
-
-When you run `fim-instance exec 0 command`:
-
-1. FlatImage binary identifies the target instance's guest daemon FIFO
-2. FlatImage spawns `fim_portal` (the dispatcher) configured to talk to the guest daemon
-3. Dispatcher creates 7 per-command FIFOs (stdin, stdout, stderr, exit, pid, heartbeat, signal)
-4. Dispatcher sends JSON message to the guest daemon's listen FIFO
-5. Guest daemon forks a child process that executes the command
-6. I/O is forwarded between `fim_portal` and the child via FIFOs
-7. Exit code is returned via the exit FIFO to the dispatcher
-8. Dispatcher returns exit code to FlatImage binary, which displays output to user
+1. FlatImage resolves the instance bound to the current data directory (the live PID registered under `host_data/work/`).
+2. It spawns `fim_portal` (the dispatcher) configured to talk to that instance's guest daemon.
+3. The dispatcher creates 7 per-command FIFOs (stdin, stdout, stderr, exit, pid, heartbeat, signal).
+4. The guest daemon forks a child that runs the command; I/O is forwarded over the FIFOs.
+5. The child's exit code is returned to the dispatcher, then to the FlatImage process.

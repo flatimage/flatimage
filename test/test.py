@@ -59,7 +59,6 @@ from cli.execute.execute import TestFimExec
 # # Instance tests
 from cli.instance.cli import TestFimInstanceCli
 from cli.instance.exec import TestFimInstanceExec
-from cli.instance.list import TestFimInstanceList
 
 # Layer tests
 from cli.layer.overlay_save import TestFimLayerOverlaySave
@@ -172,7 +171,6 @@ def suite():
   # Instance tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimInstanceCli))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimInstanceExec))
-  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimInstanceList))
   # Layer tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerOverlaySave))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerStackAdd))

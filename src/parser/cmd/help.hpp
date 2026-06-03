@@ -293,18 +293,13 @@ inline std::string exec_usage()
 inline std::string instance_usage()
 {
   return HelpEntry{"fim-instance"}
-    .with_description("Manage running instances")
-    .with_usage("fim-instance <exec> <id> [args...]")
+    .with_description("Run instance commands")
+    .with_usage("fim-instance <exec> [args...]")
     .with_args({
-      { "exec", "Run a command in a running instance" },
-      { "id" , "ID of the instance in which to execute the command" },
-      { "args" , "Arguments for the 'exec' command" },
+      { "exec", "Run a command in the instance running on this data directory" },
+      { "args" , "Command and arguments to run in the instance" },
     })
-    .with_example("fim-instance exec 0 echo hello")
-    .with_usage("fim-instance <list>")
-    .with_args({
-      { "list", "Lists current instances" },
-    })
+    .with_example("fim-instance exec echo hello")
     .get();
 }
 

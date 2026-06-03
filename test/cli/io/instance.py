@@ -36,20 +36,8 @@ class TestIoFimInstance(TestBase):
 
   # ----------------------------------------------------------- no-root
 
-  def test_list_no_root(self):
-    out, err, code = run_cmd_raw(self.file_image, "fim-instance", "list")
-    self.assertEqual(out, "")
-    self.assertEqual(err, NO_ROOT_STDERR)
-    self.assertEqual(code, 1)
-
-  def test_list_format_json_no_root(self):
-    out, err, code = run_cmd_raw(self.file_image, "fim-instance", "list", "--format=json")
-    self.assertEqual(out, "")
-    self.assertEqual(err, NO_ROOT_STDERR)
-    self.assertEqual(code, 1)
-
   def test_exec_no_root(self):
-    out, err, code = run_cmd_raw(self.file_image, "fim-instance", "exec", "0", "echo")
+    out, err, code = run_cmd_raw(self.file_image, "fim-instance", "exec", "echo")
     self.assertEqual(out, "")
     self.assertEqual(err, NO_ROOT_STDERR)
     self.assertEqual(code, 1)
@@ -59,27 +47,13 @@ class TestIoFimInstance(TestBase):
   def test_no_op(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-instance")
     assert_parser_error(self, out, err, code,
-      "Missing op for 'fim-instance' (<exec|list>)")
+      "Missing op for 'fim-instance' (<exec>)")
 
   def test_invalid_op(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-instance", "garbage")
     assert_parser_error(self, out, err, code, "Invalid instance operation")
 
-  def test_exec_no_id(self):
+  def test_exec_no_cmd(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-instance", "exec")
     assert_parser_error(self, out, err, code,
-      "Missing 'id' argument for 'fim-instance'")
-
-  def test_exec_non_numeric_id(self):
-    out, err, code = run_cmd_raw(self.file_image, "fim-instance", "exec", "abc", "echo")
-    assert_parser_error(self, out, err, code, "Id argument must be a digit")
-
-  def test_exec_no_cmd(self):
-    out, err, code = run_cmd_raw(self.file_image, "fim-instance", "exec", "0")
-    assert_parser_error(self, out, err, code,
       "Missing 'cmd' argument for 'fim-instance'")
-
-  def test_list_trailing_args(self):
-    out, err, code = run_cmd_raw(self.file_image, "fim-instance", "list", "garbage")
-    assert_parser_error(self, out, err, code,
-      "Trailing arguments for fim-instance list: ['garbage',]")

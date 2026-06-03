@@ -296,19 +296,14 @@ struct CmdCapsule
   std::variant<Add,Clear,Del,List,Set> sub_cmd;
 };
 
-ENUM(CmdInstanceOp,EXEC,LIST);
+ENUM(CmdInstanceOp,EXEC);
 struct CmdInstance
 {
   struct Exec
   {
-    int32_t id;
-    std::vector<std::string> args;
+    std::vector<std::string> args; ///< Command + arguments to run in the running instance
   };
-  struct List
-  {
-    Format format = Format::PLAIN;
-  };
-  std::variant<Exec,List> sub_cmd;
+  std::variant<Exec> sub_cmd;
 };
 
 ENUM(CmdOverlayOp,CLEAR,SET,SHOW);
