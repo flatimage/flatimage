@@ -30,10 +30,6 @@ FetchContent_MakeAvailable(doctest)
 # Find optional packages (needed for some library headers)
 # Most tests only need standard library, so make these optional
 find_package(nlohmann_json REQUIRED)
-find_package(Boost REQUIRED)
-find_package(JPEG REQUIRED)
-find_package(PNG REQUIRED)
-find_package(ZLIB REQUIRED)
 
 # Include directories for source code
 include_directories(${CMAKE_SOURCE_DIR}/src)
@@ -53,10 +49,6 @@ function(add_doctest_executable test_name test_file)
   target_link_libraries(${test_name} PRIVATE doctest::doctest)
   # Link libraries
   target_link_libraries(${test_name} PRIVATE nlohmann_json::nlohmann_json)
-  target_link_libraries(${test_name} PRIVATE Boost::boost)
-  target_link_libraries(${test_name} PRIVATE JPEG::JPEG)
-  target_link_libraries(${test_name} PRIVATE PNG::PNG)
-  target_link_libraries(${test_name} PRIVATE ZLIB::ZLIB)
   # Set compiler options
   target_compile_options(${test_name} PRIVATE ${TEST_COMPILE_OPTIONS} --std=gnu++23)
   # Add test

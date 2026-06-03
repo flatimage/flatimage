@@ -9,6 +9,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <print>
 #include <sstream>
 
@@ -447,14 +448,20 @@ namespace fs = std::filesystem;
 }
 
 /**
- * @brief Reads an icon file, validates extension/size, and constructs an Icon ready to write
+ * @brief Reads an icon file, fits it into the reserved slot, and constructs an Icon to write
  *
+ * @param fim FlatImage object
  * @param path_file_icon Path to the icon file (.png, .jpg, .jpeg, or .svg)
  * @return Value<Icon> The encoded Icon struct, or the respective error
  */
-[[nodiscard]] inline Value<ns_reserved::ns_desktop::ns_icon::Icon> icon_encode(fs::path const& path_file_icon)
+[[nodiscard]] inline Value<ns_reserved::ns_desktop::ns_icon::Icon> icon_encode(ns_config::FlatImage const& fim
+  , fs::path const& path_file_icon)
 {
+  using Icon = ns_reserved::ns_desktop::ns_icon::Icon;
+  // Largest payload the slot can hold: the data member, not the whole reserved range
+  constexpr uint64_t capacity = sizeof(Icon::m_data);
   std::error_code ec;
+  // Map the source extension to its 3-char tag, rejecting unsupported types
   std::string str_ext = (path_file_icon.extension() == ".svg")? "svg"
     : (path_file_icon.extension() == ".png")? "png"
     : (path_file_icon.extension() == ".jpg" or path_file_icon.extension() == ".jpeg")? "jpg"
@@ -462,18 +469,38 @@ namespace fs = std::filesystem;
   Ensure(not str_ext.empty(), "E::Icon extension '{}' is not supported", path_file_icon.extension());
   std::streamsize size_file_icon = fs::file_size(path_file_icon, ec);
   Ensure(not ec, "E::Could not get size of file '{}': {}", path_file_icon, ec.message());
-  Ensure(static_cast<uint64_t>(size_file_icon) < ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_END - ns_reserved::FIM_RESERVED_OFFSET_DESKTOP_ICON_BEGIN
-    , "E::File is too large, '{}' bytes", size_file_icon
-  );
-  std::unique_ptr<char[]> ptr_data = std::make_unique<char[]>(size_file_icon);
-  std::streamsize bytes = Pop(ns_reserved::read(path_file_icon, 0, ptr_data.get(), size_file_icon));
+  // The file actually encoded into the slot; replaced by a temporary if a resize is needed
+  fs::path path_file_data = path_file_icon;
+  // Remove any temporary downscaled icon on every exit path (no scope_exit utility exists)
+  std::optional<fs::path> path_file_tmp;
+  struct Cleanup
+  {
+    std::optional<fs::path> const& path;
+    ~Cleanup() { if (path) { std::error_code ec_rm; fs::remove(*path, ec_rm); } }
+  } cleanup{path_file_tmp};
+  // Downscale into a per-instance temporary PNG only when the source is too large for the
+  // slot; ns_image::resize rasterizes vector inputs, so an oversized .svg also lands as png
+  if (static_cast<uint64_t>(size_file_icon) >= capacity)
+  {
+    logger("I::Icon '{}' is {} bytes (slot holds {}); downscaling to fit", path_file_icon, size_file_icon, capacity);
+    path_file_tmp = fim.path.dir.host_data_tmp / std::format("icon-resized-{}.png", fim.pid);
+    Pop(ns_image::resize(path_file_icon, *path_file_tmp, arr_sizes.back(), arr_sizes.back())
+      , "E::Could not downscale oversized icon '{}'", path_file_icon
+    );
+    path_file_data = *path_file_tmp;
+    str_ext = "png";
+    size_file_icon = fs::file_size(path_file_data, ec);
+    Ensure(not ec, "E::Could not get size of file '{}': {}", path_file_data, ec.message());
+  }
+  Ensure(static_cast<uint64_t>(size_file_icon) < capacity, "E::Icon is too large: '{}' bytes", size_file_icon);
+  // Read the (now slot-sized) file straight into the struct
+  Icon icon;
+  std::memcpy(icon.m_ext, str_ext.data(), std::min(str_ext.size(), sizeof(icon.m_ext)-1));
+  std::streamsize bytes = Pop(ns_reserved::read(path_file_data, 0, icon.m_data, size_file_icon));
   Ensure(bytes == size_file_icon
     , "E::Icon read bytes '{}' do not match target size of '{}'", bytes, size_file_icon
   );
-  ns_reserved::ns_desktop::ns_icon::Icon icon;
-  std::memcpy(icon.m_ext, str_ext.data(), std::min(str_ext.size(), sizeof(icon.m_ext)-1));
-  std::memcpy(icon.m_data, ptr_data.get(), bytes);
-  icon.m_size = bytes;
+  icon.m_size = size_file_icon;
   return icon;
 }
 
@@ -687,7 +714,7 @@ namespace fs = std::filesystem;
   Ensure(not desktop.get_name().contains('/'), "E::Application name cannot contain the '/' character");
   auto icon_path_or_url = Pop(desktop.get_path_file_icon(), "E::Could not retrieve icon path field from json");
   fs::path path_file_icon = Pop(setup_resolve_icon(icon_path_or_url.string()), "E::Failed to resolve icon path or URL");
-  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(icon_encode(path_file_icon), "E::Failed to encode icon");
+  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(icon_encode(fim, path_file_icon), "E::Failed to encode icon");
   Pop(ns_reserved::ns_desktop::ns_icon::write(fim.path.bin.self, icon), "E::Could not write image data");
   auto str_raw_json = Pop(ns_db::ns_desktop::serialize(desktop), "E::Failed to serialize desktop integration");
   auto db = Pop(ns_db::from_string(str_raw_json), "E::Could not parse serialized json source");
@@ -858,7 +885,7 @@ namespace fs = std::filesystem;
  */
 [[nodiscard]] inline Value<void> icon_set(ns_config::FlatImage const& fim, fs::path const& path_file_icon)
 {
-  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(icon_encode(path_file_icon), "E::Failed to encode icon");
+  ns_reserved::ns_desktop::ns_icon::Icon icon = Pop(icon_encode(fim, path_file_icon), "E::Failed to encode icon");
   Pop(ns_reserved::ns_desktop::ns_icon::write(fim.path.bin.self, icon), "E::Could not write image data");
   return {};
 }

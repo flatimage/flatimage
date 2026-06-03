@@ -24,13 +24,6 @@ RUN apk add --no-cache \
     cmake \
     clang \
     clang-dev \
-    boost-dev \
-    libjpeg-turbo-dev \
-    libjpeg-turbo-static \
-    libpng-dev \
-    libpng-static \
-    zlib-dev \
-    zlib-static \
     nlohmann-json \
     imagemagick
 

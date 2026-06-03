@@ -58,6 +58,22 @@ class TestFimDesktopIcon(DesktopTestBase):
     self.assertEqual(rc, 0)
     self.assertEqual(self._sha256(src), self._sha256(stdout))
 
+  def test_icon_set_oversized_is_resized(self):
+    """icon set auto-resizes an oversized icon to fit the slot instead of failing"""
+    src = self.dir_data / "icon.big.png"
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "icon", "set", str(src))
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    # Stored icon is a valid PNG, under the 1 MiB slot, and at most 256x256
+    stdout, stderr, rc = self._run_binary("fim-desktop", "icon", "show")
+    self.assertEqual(rc, 0)
+    self.assertTrue(stdout.startswith(b"\x89PNG\r\n\x1a\n"))
+    self.assertLess(len(stdout), 1 << 20)
+    w = int.from_bytes(stdout[16:20], "big")
+    h = int.from_bytes(stdout[20:24], "big")
+    self.assertLessEqual(max(w, h), 256)
+
   def test_icon_clear(self):
     """icon clear wipes the slot"""
     src = self.dir_data / "icon.png"

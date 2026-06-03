@@ -56,20 +56,12 @@ require_variable_cmake(FIM_GIT_COMMIT_HASH)
 
 # External libraries
 find_package(nlohmann_json REQUIRED)
-cmake_policy(SET CMP0167 NEW)
-find_package(Boost REQUIRED)
-find_package(JPEG REQUIRED)
-find_package(PNG REQUIRED)
-find_package(ZLIB REQUIRED)
 
 # Main executable
 add_executable(boot boot/boot.cpp)
 target_link_libraries(boot PRIVATE
   nlohmann_json::nlohmann_json
-  /usr/lib/libturbojpeg.a
-  /usr/lib/libpng.a
   /usr/lib/libcom_err.a
-  /usr/lib/libz.a
 )
 target_compile_options(boot PRIVATE --std=gnu++23 -static -Wall -Os -Wextra
   -Wformat=2 -Wold-style-cast -Wcast-align -Wnull-dereference -Wdouble-promotion
