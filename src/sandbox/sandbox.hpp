@@ -790,9 +790,16 @@ inline void Sandbox::unshare_cgroup() { logger("W::Unshare CGROUP not supported 
   ns_reserved::ns_permissions::Permissions permissions(fim.path.bin.self);
   apply_permissions(permissions, path_dir_root);
 
-  // Apply capsules (host userspace stacks layered on top of permissions)
+  // Apply capsules (host userspace stacks layered on top of permissions).
+  // flatcapsule scans the rootfs from the host before bwrap runs, so it needs a
+  // host-readable merged view.
   ns_reserved::ns_capsules::Capsules capsules(fim.path.bin.self);
-  Pop(apply_capsules(capsules, path_dir_root));
+  fs::path path_dir_rootfs_capsule = path_dir_root;
+  if(fuse.overlay_type == ns_reserved::ns_overlay::OverlayType::BUILTIN and not layers_mounted.empty())
+  {
+    path_dir_rootfs_capsule = fuse.path_dir_capsule / fim.name_root_active;
+  }
+  Pop(apply_capsules(capsules, path_dir_rootfs_capsule));
 
   // Apply custom bindings
   Pop(apply_bindings());

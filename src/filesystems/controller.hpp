@@ -61,6 +61,9 @@ struct Config
   ns_reserved::ns_overlay::OverlayType overlay_type;
   // Main mount point
   fs::path const path_dir_mount;
+  // Dedicated mount point for the read-only capsule-scan merge (BUILTIN only).
+  // Kept separate from path_dir_mount
+  fs::path const path_dir_capsule;
   // Overlayfs / Unionfs
   fs::path const path_dir_work;
   fs::path const path_dir_upper;
@@ -71,6 +74,10 @@ struct Config
   fs::path const path_bin_self;
   // Extra layers to mount
   ns_layers::Layers const layers;
+  // A host-readable merged rootfs is required even when the BUILTIN overlay would
+  // otherwise assemble the merge only inside bwrap (e.g. for the capsule scanner,
+  // which runs as a host subprocess before bwrap).
+  bool const require_host_merge;
 };
 
 class Controller
@@ -101,6 +108,7 @@ class Controller
     [[nodiscard]] Value<void> mount_unionfs(std::vector<fs::path> const& vec_path_dir_layer
       , fs::path const& path_dir_data
       , fs::path const& path_dir_mount
+      , bool read_only = false
     );
     [[nodiscard]] Value<void> mount_overlayfs(std::vector<fs::path> const& vec_path_dir_layer
       , fs::path const& path_dir_data
@@ -148,6 +156,15 @@ class Controller
     else
     {
       logger("D::Overlay type: BUILTIN");
+      // BUILTIN assembles the overlay inside bwrap's mount namespace, so
+      // nothing is merged on the host. A host-side reader (the capsule scanner
+      // runs before bwrap) needs a real merged view, so mount a READ-ONLY union
+      // at path_dir_mount when requested.
+      if(config.require_host_merge)
+      {
+        logger("D::Mounting read-only host merge at '{}'", config.path_dir_capsule);
+        Pop(ctrl.mount_unionfs(layers_mounted, config.path_dir_upper, config.path_dir_capsule, true));
+      }
     }
   }
   else
@@ -266,17 +283,20 @@ inline Controller::~Controller()
  * @param vec_path_dir_layer Vector with the directories to be overlayed (bottom-up)
  * @param path_dir_data Directory to store file changes
  * @param path_dir_mount Path to the mountpoint of the unionfs filesystem
+ * @param read_only Mount every branch read-only (a host-readable view that never writes the upper)
  * @return Value<void> Nothing on success, or error if mount fails
  */
 [[nodiscard]] inline Value<void> Controller::mount_unionfs(std::vector<fs::path> const& vec_path_dir_layer
   , fs::path const& path_dir_data
-  , fs::path const& path_dir_mount)
+  , fs::path const& path_dir_mount
+  , bool read_only)
 {
   auto fs = Pop(ns_unionfs::UnionFs::create(getpid()
     , path_dir_mount
     , path_dir_data
     , m_logs.path_file_unionfs
     , vec_path_dir_layer
+    , read_only
   ));
   m_filesystems.emplace_back(std::move(fs));
   m_vec_path_dir_mountpoints.push_back(path_dir_mount);

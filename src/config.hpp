@@ -34,6 +34,7 @@
 #include "reserved/options.hpp"
 #include "reserved/overlay.hpp"
 #include "reserved/root.hpp"
+#include "reserved/capsules.hpp"
 #include "std/filesystem.hpp"
 
 // Version
@@ -406,6 +407,7 @@ struct Config
   {
     // Compute paths first
     auto path_dir_mount = path_dir_instance / "mount";
+    auto path_dir_capsule = path_dir_instance / "capsule";
     auto path_dir_work = path_dir_host_data / "work" / std::to_string(getpid());
     auto path_dir_upper = path_dir_host_data_roots;
     auto path_dir_layers = path_dir_instance / "layers";
@@ -413,6 +415,7 @@ struct Config
 
     // Side effects: create directories
     fs::create_directories(path_dir_mount);
+    fs::create_directories(path_dir_capsule);
     fs::create_directories(path_dir_work);
     fs::create_directories(path_dir_upper);
     fs::create_directories(path_dir_layers);
@@ -434,6 +437,14 @@ struct Config
       std::clamp(level, uint64_t{0}, uint64_t{9});
     });
 
+    // Capsules need a host-readable merged rootfs: flatcapsule runs as a host
+    // subprocess before bwrap, so it cannot see a BUILTIN overlay (assembled
+    // inside bwrap's namespace). The controller materialises one when this is set.
+    ns_reserved::ns_capsules::Capsules capsules(path_bin_self);
+    bool const require_host_merge =
+         capsules.contains(ns_reserved::ns_capsules::Capsule::GPU)
+      or capsules.contains(ns_reserved::ns_capsules::Capsule::AUDIO);
+
     // Construct configuration objects
     auto fuse = ns_filesystems::ns_controller::Config
     {
@@ -441,6 +452,7 @@ struct Config
       .compression_level = compression_level,
       .overlay_type = overlay_type,
       .path_dir_mount = std::move(path_dir_mount),
+      .path_dir_capsule = std::move(path_dir_capsule),
       .path_dir_work = std::move(path_dir_work),
       .path_dir_upper = std::move(path_dir_upper),
       .path_dir_layers = std::move(path_dir_layers),
@@ -448,6 +460,7 @@ struct Config
       .path_bin_janitor = path_bin_janitor,
       .path_bin_self = path_bin_self,
       .layers = layers,
+      .require_host_merge = require_host_merge,
     };
 
     auto daemon = Daemon
