@@ -18,21 +18,36 @@ runs:
 
     - name: Build UnitTest image
       shell: bash
+      env:
+        BUILDKIT_PROGRESS: plain
       run: |
+        set -o pipefail
         docker build . \
           -t flatimage-unittest:latest \
           -f ./docker/Dockerfile.unittest \
           --build-arg USER_UID=${{ steps.user_info.outputs.uid }} \
           --build-arg USER_GID=${{ steps.user_info.outputs.gid }} \
-          --build-arg DOCKER_GID=${{ steps.user_info.outputs.docker_gid }}
+          --build-arg DOCKER_GID=${{ steps.user_info.outputs.docker_gid }} \
+          2>&1 | tee log-build-unittest.log
 
     - name: Extract distribution name
+      if: always()
       shell: bash
       id: dist_name
       run: |
         # Extract the basename without path and extension
         DIST_NAME=$(basename "${{ inputs.flatimage }}" .flatimage)
         echo "dist=$DIST_NAME" >> $GITHUB_OUTPUT
+
+    - name: Upload UnitTest build log
+      if: always()
+      uses: christopherhx/gitea-upload-artifact@v4
+      with:
+        name: logs_build_unittest_${{ steps.dist_name.outputs.dist }}
+        path: log-build-unittest.log
+        compression-level: 9
+        if-no-files-found: warn
+        overwrite: false
 
     - name: Run UnitTests (GitHub)
       if: ${{ contains(github.server_url, 'github.com') }}

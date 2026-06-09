@@ -12,12 +12,26 @@ runs:
 
     - name: Build DocTest image
       shell: bash
+      env:
+        BUILDKIT_PROGRESS: plain
       run: |
+        set -o pipefail
         docker build . \
           -t flatimage-doctest:latest \
           -f ./docker/Dockerfile.doctest \
           --build-arg USER_UID=${{ steps.user_info.outputs.uid }} \
-          --build-arg USER_GID=${{ steps.user_info.outputs.gid }}
+          --build-arg USER_GID=${{ steps.user_info.outputs.gid }} \
+          2>&1 | tee log-build-doctest.log
+
+    - name: Upload DocTest build log
+      if: always()
+      uses: christopherhx/gitea-upload-artifact@v4
+      with:
+        name: logs_build_doctest
+        path: log-build-doctest.log
+        compression-level: 9
+        if-no-files-found: warn
+        overwrite: false
 
     - name: Run doctest (Github)
       if: ${{ contains(github.server_url, 'github.com') }}

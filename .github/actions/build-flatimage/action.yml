@@ -20,10 +20,25 @@ runs:
       env:
         REMOTE_TOOLS: ${{ inputs.remote-tools }}
         REMOTE_RECIPES: ${{ inputs.remote-recipes }}
+        BUILDKIT_PROGRESS: plain
       run: |
+        set -o pipefail
         mkdir -p dist
-        python3 ./deploy/flatimage.py --arch ${{ inputs.architecture }}
+        # -u keeps Python's own prints in order with the Docker output in the
+        # teed log; pipefail propagates a build failure through tee.
+        python3 -u ./deploy/flatimage.py --arch ${{ inputs.architecture }} 2>&1 \
+          | tee log-build-${{ inputs.architecture }}.log
         cp ./build/dist/* ./dist
+
+    - name: Upload build logs
+      if: always()
+      uses: christopherhx/gitea-upload-artifact@v4
+      with:
+        name: logs_build_${{ inputs.architecture }}
+        path: log-build-${{ inputs.architecture }}.log
+        compression-level: 9
+        if-no-files-found: warn
+        overwrite: false
 
     - name: Upload artifact (Gitea)
       if: ${{ !contains(github.server_url, 'github.com') }}
