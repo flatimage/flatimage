@@ -32,7 +32,9 @@ The complete filesystem stack (from top to bottom):
 │  Overlay Layer                      │ ← Writable layer
 │  (UnionFS / OverlayFS / BUILTIN)    │ ← Selected by fim-overlay
 ├─────────────────────────────────────┤
-│  DwarFS Layer N (external)          │ ← FIM_LAYERS
+│  DwarFS Layers (managed)            │ ← $FIM_DIR_DATA/layers/ (auto-mounted)
+├─────────────────────────────────────┤
+│  DwarFS Layers (external)           │ ← FIM_LAYERS
 ├─────────────────────────────────────┤
 │  DwarFS Layer 2 (committed)         │ ← fim-layer overlay save
 ├─────────────────────────────────────┤
@@ -44,9 +46,19 @@ The complete filesystem stack (from top to bottom):
 
 **Data flow:** When the container reads a file, it searches from top to bottom. The first layer containing the file wins. This enables **copy-on-write** behavior.
 
+**Layer sources and stack order**
+
+Every run gathers layers from three sources, in this fixed order (bottom of the stack first):
+
+1. **In-binary layers** — the length-prefixed chain appended to the ELF after the reserved space: the base filesystem plus every `fim-layer overlay save` / `fim-layer stack add` commit, in append order.
+2. **External layers** — the colon-separated files and directories named by `FIM_LAYERS`, in the order given.
+3. **Managed layers** — every layer file in `$FIM_DIR_DATA/layers/` (`FIM_DIR_LAYERS`), mounted automatically on every run.
+
+A later source mounts higher in the stack, so for any path that exists in several layers the topmost copy wins. The same gathered stack serves every consumer of the filesystem: the sandbox launch, the read-only capsule-scan merge, and the package builder's merged build view (below).
+
 ## Layer Types
 
-### 1. DwarFS Compressed Layers
+### DwarFS Compressed Layers
 
 **DwarFS** is a high-compression read-only filesystem that provides:
 
@@ -54,7 +66,7 @@ The complete filesystem stack (from top to bottom):
 - **Fast on-the-fly decompression** via FUSE
 - **Metadata caching** for improved performance
 
-#### Layer Mounting
+**Layer Mounting**
 
 DwarFS layers are mounted with offset parameters:
 
@@ -67,7 +79,7 @@ dwarfs -o offset={OFFSET} -o imagesize={SIZE} {BINARY} {MOUNTPOINT}
 - **BINARY:** The FlatImage executable itself
 - **MOUNTPOINT:** Where to mount (e.g., `/tmp/fim/app/.../layers/0/`)
 
-#### Magic Number Validation
+**Magic Number Validation**
 
 Embedded layers are stored as a **length-prefixed chain** on the binary's tail:
 each entry is an 8-byte little-endian size followed by that many bytes of DwarFS
@@ -80,7 +92,7 @@ rather than a locator:
 bool is_dwarfs = (bytes[0..5] == "DWARFS");
 ```
 
-#### Layer Locations
+**Layer Locations**
 
 1. **Embedded layers:** Stored in binary after reserved space
     - Offset: `FIM_RESERVED_OFFSET + FIM_RESERVED_SIZE`
@@ -92,71 +104,19 @@ bool is_dwarfs = (bytes[0..5] == "DWARFS");
       order, each validated by DwarFS magic (no extension filtering)
     - Files are mounted in the exact order specified
 
-### 2. Overlay Filesystems
+3. **Managed layers:** `$FIM_DIR_DATA/layers/` (`FIM_DIR_LAYERS`)
+    - Auto-numbered files written by `fim-layer overlay save --to="$FIM_DIR_LAYERS"`
+    - Mounted automatically on every run, after the embedded and `FIM_LAYERS` sources
 
-The overlay layer provides **writable storage** on top of read-only DwarFS layers. FlatImage supports three overlay backends:
+### Overlay Filesystems
 
-#### UnionFS-FUSE (Type: UNIONFS)
+The overlay layer provides **writable storage** on top of the read-only DwarFS layers. FlatImage supports three backends — UnionFS-FUSE, FUSE-OverlayFS, and the sandbox-native BUILTIN — selected by `fim-overlay`. See [Overlays](overlays.md) for the backends, their trade-offs, and how each maps the stack onto the container root.
 
-**Advantages:**
-
-- Most compatible across kernel versions
-- Works with case-insensitive layer (CIOPFS)
-- Widely tested and stable
-
-**Disadvantages:**
-
-- Slower than OverlayFS
-- Requires FUSE (userspace overhead)
-
-**Usage:**
-```bash
-./app.flatimage fim-overlay set unionfs
-```
-
-#### FUSE-OverlayFS (Type: OVERLAYFS)
-
-**Advantages:**
-
-- Faster than UnionFS
-- Better performance for large filesystems
-- Works with case-insensitive layer
-
-**Disadvantages:**
-
-- Broken for several applications due to [this](https://github.com/containers/fuse-overlayfs/issues/432) change.
-- Requires fuse-overlayfs binary
-- Slightly less compatible than UnionFS
-
-**Usage:**
-```bash
-./app.flatimage fim-overlay set overlayfs
-```
-
-#### Sandbox Native (Type: BUILTIN)
-
-**Advantages:**
-
-- Fastest option (native overlay)
-- No FUSE overhead
-- Minimal dependencies
-
-**Disadvantages:**
-
-- **Cannot be used with casefold** (incompatible)
-- Requires kernel overlay support
-- Less flexible
-
-**Usage:**
-```bash
-./app.flatimage fim-overlay set builtin
-```
-
-### 3. Case-Insensitive Layer (CIOPFS)
+### Case-Insensitive Layer (CIOPFS)
 
 **CIOPFS** (Case-Insensitive On Purpose FS) provides Windows-compatible filesystem behavior.
 
-#### Why It's Needed
+**Why It's Needed**
 
 **Linux filesystems** are **case-sensitive:**
 ```bash
@@ -174,7 +134,7 @@ test  # Same file
 
 **Problem:** Wine/Proton applications expect case-insensitive behavior. Without it, games may fail to find assets like `Textures/Sky.DDS` if the code references `textures/sky.dds`.
 
-#### How It Works
+**How It Works**
 
 CIOPFS is mounted **on top of** the overlay layer:
 
@@ -193,7 +153,7 @@ CIOPFS is mounted **on top of** the overlay layer:
 - Writing: `file.TXT` is stored as `file.txt` (lowercase)
 - Reading: `FILE.txt`, `file.TXT`, `File.Txt` all access the same file
 
-#### Limitations
+**Limitations**
 
 - **Not case-preserving:** Files are stored in lowercase
 - **Cannot be used with BUILTIN overlay**
@@ -244,7 +204,7 @@ FIM_COMPRESSION_LEVEL=9 ./app.flatimage fim-layer overlay save --from=/path/to/d
 
 `fim-layer overlay save` provides three destination forms by varying `--to`, each suited to different workflows:
 
-#### Form 1: Default — Embed in Executable
+**Form 1: Default — Embed in Executable**
 
 Append the overlay directly to the FlatImage binary for a self-contained deployment:
 
@@ -270,7 +230,7 @@ Append the overlay directly to the FlatImage binary for a self-contained deploym
 
 ---
 
-#### Form 2: Managed Directory — Auto-numbered
+**Form 2: Managed Directory — Auto-numbered**
 
 Save the layer to the managed layers directory (`$FIM_DIR_DATA/layers/`) with automatic naming. When `--to` resolves to an existing directory, the parser writes an auto-numbered file inside it:
 
@@ -311,7 +271,7 @@ Save the layer to the managed layers directory (`$FIM_DIR_DATA/layers/`) with au
 
 ---
 
-#### Form 3: Custom File Path
+**Form 3: Custom File Path**
 
 Save the layer to a specific file path for maximum flexibility:
 
@@ -349,7 +309,7 @@ FIM_LAYERS=./layers/nodejs-v20.layer ./another-app.flatimage
 
 ---
 
-#### Comparison Table
+**Comparison Table**
 
 | Mode | Location | Naming | Portability | Best For |
 |------|----------|--------|-------------|----------|
@@ -359,21 +319,21 @@ FIM_LAYERS=./layers/nodejs-v20.layer ./another-app.flatimage
 
 ### Loading External Layers
 
-#### Load from directory:
+**Load from directory:**
 ```bash
 FIM_LAYERS=/path/to/layers ./app.flatimage
 ```
 
 All layer files in `/path/to/layers/` are mounted.
 
-#### Load specific files:
+**Load specific files:**
 ```bash
 FIM_LAYERS=/path/to/layer1.layer:/path/to/layer2.layer ./app.flatimage
 ```
 
 Layers are mounted in the order specified.
 
-#### Mix directories and files:
+i**Mix directories and files:**
 ```bash
 FIM_LAYERS=/path/to/base-layers:/path/to/specific.layer:/another/dir ./app.flatimage
 ```
@@ -385,3 +345,20 @@ Directories and files can be freely mixed in any order.
 - Sharing layers across multiple FlatImages
 - Development: test layers without embedding
 - Layer distribution: download and mount external layers
+
+## Layers and the Package Builder (Merged Build View)
+
+`fim-root builder install` runs flatroot as a host subprocess, outside the sandbox. Layers therefore matter to it differently than to a launch, and the builder handles each source state explicitly:
+
+| Layer state | Builder behavior |
+|---|---|
+| **No layers at all** | flatroot installs directly into the upper (`roots/<name>/`). No mounts, no guard — the upper is the only truth. |
+| **Any layers present** (in-binary, `FIM_LAYERS`, or managed) | The builder first mounts the full layer stack plus a **writable host-side merge** (the configured FUSE backend is kept; a BUILTIN configuration maps to unionfs for the install — the project's standard FUSE fallback — since bwrap's native overlay exists only inside the sandbox), and flatroot installs into `instance/{PID}/mount/<name>` — the merged view. Writes copy-up into `roots/` as usual. |
+| **Layers that fail the DwarFS probe** | Skipped with a warning; if nothing mounts, the install falls back to the bare upper exactly like a layerless image. |
+| **Foreign/bare layers** (content at the top level, no `<root>/` prefix) | Their files merge at the tree root, not under any root name; an install into a named root is unaffected by them. |
+
+The merged view is what makes installs **incremental across commits**: flatroot's install record (`.flatroot/` inside each root) travels into every committed layer, so after `overlay save` prunes the upper, the next install still sees the record through the merge — already-installed packages are skipped, only the delta is downloaded and extracted, and flatroot's same-origin guardrail can again refuse a foreign source into an existing root. Post-install phases (ldconfig, maintainer-script replay) also run against the complete merged tree, so scripts of newly installed packages can execute base binaries that live in committed layers.
+
+Each new install rewrites the cumulative record through the merge (a copy-up into the upper), and the next `overlay save` commits it — so the topmost layer always carries the freshest record, with no extra bookkeeping.
+
+Because the merge shares the upper directory with sandbox sessions — and an overlay's upper must never be modified out-of-band — an `install` on a layered image takes the same single-instance guard a launch takes: it waits up to `FIM_INSTANCE_TIMEOUT` (seconds, default 60) for a running instance on the same data directory, and running instances likewise wait for it.

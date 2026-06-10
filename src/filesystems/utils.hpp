@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "../std/expected.hpp"
+#include "../lib/env.hpp"
 #include "../macro.hpp"
 
 /**
@@ -122,6 +123,22 @@ inline std::string proc_comm(int pid)
 
     std::this_thread::sleep_for(poll_interval);
   }
+}
+
+/**
+ * @brief Waits for other live instances on this data directory, bounded by FIM_INSTANCE_TIMEOUT
+ *
+ * Reads FIM_INSTANCE_TIMEOUT (seconds, default 60, 0 = fail immediately) and delegates to
+ * wait_busy. Shared by the sandbox launch and the builder's merged view — both mount an
+ * overlay whose upper directory must not be modified out-of-band by a concurrent process.
+ *
+ * @param path_dir_work The per-data-dir work/<pid> registry directory
+ * @return Value<void> Nothing on success, or the respective error
+ */
+[[nodiscard]] inline Value<void> wait_busy_env(fs::path const& path_dir_work)
+{
+  uint64_t const timeout = Catch(std::stoull(ns_env::get_expected<"D">("FIM_INSTANCE_TIMEOUT").value_or("60"))).value_or(60);
+  return wait_busy(path_dir_work, std::chrono::seconds(timeout));
 }
 
 /**

@@ -60,37 +60,9 @@ graph LR
     style Container fill:#FFF3E0
 ```
 
-### Three Overlay Modes
+### Overlay Modes
 
-FlatImage supports three overlay implementations. Each handles multi-root identically in principle but differs in how the overlay-to-root mapping works:
-
-#### UNIONFS / OVERLAYFS (FUSE-based)
-
-The FUSE overlay daemon merges the full `roots/` structure:
-
-1. **Lower**: DwarFS layer mount points (contain `<name>/usr/...` at top level)
-2. **Upper**: `host_data/roots/` (writable, same structure)
-3. **Merged at**: `instance/{PID}/mount/`
-
-The merged mount shows all root systems: `mount/debian-bookworm/`, `mount/arch-rolling/`, etc.
-
-bwrap then binds the **subdirectory** of the merged mount as the container root:
-
-```
---bind  instance/{PID}/mount/debian-bookworm  /
-```
-
-#### BUILTIN (native overlay)
-
-bwrap's `--overlay` handles overlay natively. Since `--overlay ... /` replaces the container root entirely, the overlay sources must point at the active root's subdirectory within each layer:
-
-```
---overlay-src  instance/layers/0/debian-bookworm
---overlay-src  instance/layers/1/debian-bookworm
---overlay      roots/debian-bookworm  work/{PID}  /
-```
-
-This overlays only the active root's slice from each DwarFS layer with the active root's writable directory. The container sees `/usr/bin/bash` directly.
+FlatImage supports three overlay backends (UNIONFS, OVERLAYFS, BUILTIN). Each handles multi-root identically in principle but differs in how the merged structure maps onto the active root: the FUSE backends merge the whole `roots/` tree and bind the active subdirectory, while BUILTIN overlays only the active root's slice from each layer. See [Overlays](overlays.md) for the backends and the full mapping.
 
 ## Root Resolution
 
@@ -100,7 +72,7 @@ When FlatImage boots, `resolve_root()` in `sandbox.hpp` determines which filesys
 
 ![](multiroot/root-resolution.drawio)
 
-### Resolution logic (`resolve_root()`)
+### Resolution logic
 
 | Condition | Root path | Why |
 |---|---|---|
@@ -124,13 +96,13 @@ For BUILTIN mode, `resolve_root()` always returns `roots/active_root`. Then `Bwr
 
 This two-stage approach is necessary because BUILTIN mode doesn't mount a FUSE overlay at `mount/`. The `mount/` directory is empty in BUILTIN mode — the sandbox handles overlays natively.
 
-#### Case: root exists in committed layers
+**Case: root exists in committed layers**
 
 `setup()` finds the root's subdirectory in each DwarFS layer, sets `m_overlay` with `--overlay-src` for each layer + `--overlay roots/name work/ /`. The `path_dir_root` from `resolve_root()` is unused — bwrap handles the root via native overlay.
 
 ![](multiroot/builtin-with-layers.drawio)
 
-#### Case: root only in upper directory
+**Case: root only in upper directory**
 
 `setup()` finds no matching layers, leaves `m_overlay` as nullopt. `run()` falls through to `--bind roots/name /`. The path from `resolve_root()` is used directly. This is the case for a newly installed root that hasn't been committed yet.
 
@@ -138,7 +110,7 @@ This two-stage approach is necessary because BUILTIN mode doesn't mount a FUSE o
 
 ## Lifecycle
 
-### 1. Fresh FlatImage (No Roots)
+### Fresh Image
 
 ```mermaid
 flowchart LR
@@ -152,24 +124,40 @@ flowchart LR
 
 On first launch, the reserved space has no root name. The user must run `fim-root builder install` to create one.
 
-### 2. Initializing a Root (`fim-root builder install`)
+### Initializing a Root
 
 ```
 ./app.flatimage fim-root builder --from debian:bookworm install bash firefox
 ```
 
-This runs **outside bwrap** (before sandbox entry):
+This runs **outside bwrap** (before sandbox entry). The install target depends on whether the image carries layers — with layers present, the builder first assembles a **merged build view** so flatroot sees every committed root:
 
 ```mermaid
-flowchart TD
-    Parse["Parse --from\ndebian:bookworm"] --> Name["Derive name:\ndebian-bookworm"]
-    Name --> Create["Create\nroots/debian-bookworm/"]
-    Create --> Run["Run flatroot:\nflatroot --from debian:bookworm install bash firefox\n(FLATROOT_ARG_INSTALL_OUTPUT=roots/debian-bookworm/)"]
-    Run --> PostInstall["flatroot runs postinstall\n(ldconfig, fc-cache, etc.)\nusing FlatImage's static bwrap"]
-    PostInstall --> Check{"First root?\n(reserved space empty)"}
-    Check -->|Yes| AutoSelect["Write 'debian-bookworm'\nto reserved space"]
-    Check -->|No| Done["Done"]
-    AutoSelect --> Done
+sequenceDiagram
+    actor User
+    participant Builder as fim-root builder
+    participant Controller as Filesystem controller
+    participant Flatroot as flatroot
+    participant Upper as Upper dir roots/
+    participant Reserved as Reserved space
+
+    User->>Builder: fim-root builder --from debian:bookworm install bash firefox
+    Builder->>Builder: derive root name debian-bookworm
+    Builder->>Upper: create roots/
+    alt image carries layers
+        Builder->>Builder: single-instance guard (FIM_INSTANCE_TIMEOUT)
+        Builder->>Controller: mount layer stack and writable merge with upper roots/
+        Builder->>Flatroot: spawn with install output instance/PID/mount/debian-bookworm
+    else no layers
+        Builder->>Flatroot: spawn with install output roots/debian-bookworm/
+    end
+    Flatroot->>Upper: resolve, fetch, extract packages (copy-up through the merge when mounted)
+    Flatroot->>Flatroot: postinstall (ldconfig, scripts, hooks) against the full visible tree
+    Flatroot-->>Builder: exit 0
+    opt first root (reserved space empty)
+        Builder->>Reserved: write debian-bookworm
+    end
+    Builder->>Controller: unmount merge (RAII, janitor covers crashes)
 ```
 
 After init:
@@ -184,7 +172,7 @@ roots/
 layers/                    (empty — nothing committed yet)
 ```
 
-### 3. Booting With an Uncommitted Root (No Layers)
+### Booting an Uncommitted Root
 
 When `layers/` is empty, no DwarFS is mounted and no FUSE overlay is created. The controller skips the overlay step entirely.
 
@@ -198,7 +186,7 @@ For **UNIONFS/OVERLAYFS mode**: no FUSE overlay is mounted. bwrap binds the uppe
 
 The container boots directly from the writable `roots/<name>/` directory. All changes are immediate and persistent.
 
-### 4. Saving the Overlay (`fim-layer overlay save`)
+### Saving the Overlay
 
 ```
 ./app.flatimage fim-layer overlay save --to="$FIM_DIR_LAYERS"
@@ -221,9 +209,11 @@ layers/
 └── layer-000.layer        (contains debian-bookworm/usr/...)
 ```
 
+The committed layer also carries each root's `.flatroot/` install record, which is what lets a later `fim-root builder install` into the same root be incremental instead of starting from scratch (see [Installing After a Commit](#installing-after-a-commit)).
+
 **Binary save** (`fim-layer overlay save`, default destination) works the same way but appends the layer to the FlatImage ELF binary itself instead of saving to `layers/`.
 
-### 5. Booting After Commit (With Layers)
+### Booting After a Commit
 
 The overlay now has content:
 
@@ -235,18 +225,37 @@ flowchart LR
     subgraph Upper["Upper Dir (RW)"]
         U["roots/\n(empty after commit)"]
     end
-    subgraph Merged["Merged"]
-        M["mount/\n└── debian-bookworm/usr/bin/bash"]
+    subgraph Merged["Merged view"]
+        M["debian-bookworm/usr/bin/bash\nFUSE: mount/. BUILTIN: assembled by bwrap"]
     end
 
     DwarFS --> Merged
     Upper --> Merged
-    Merged -->|"bwrap --bind mount/debian-bookworm /"| Container["Container: /usr/bin/bash"]
+    Merged -->|"root into debian-bookworm/\nFUSE: bind. BUILTIN: native overlay"| Container["Container: /usr/bin/bash"]
 ```
 
 New changes (installing packages, editing files) go to `roots/debian-bookworm/` through the overlay's copy-on-write mechanism.
 
-### 6. Adding a Second Root
+### Installing After a Commit
+
+Committed layers carry more than file content: flatroot writes its **install record** (`.flatroot/` inside each root — package inventory, per-package file ledgers, the origin it was built from) into the root, and `overlay save` commits it along with everything else. The builder's merged view is what makes that record reachable again after the save pruned the upper:
+
+```
+./app.flatimage fim-root builder --from debian:bookworm install bash        # 69 packages
+./app.flatimage fim-layer overlay save                                      # commit + prune upper
+./app.flatimage fim-root builder --from debian:bookworm install bash jq     # delta install
+```
+
+On the third command the builder mounts the layer stack plus the writable merge, and flatroot — pointed at `instance/{PID}/mount/debian-bookworm` — finds the committed record through the overlay:
+
+- **Already-installed packages are skipped** (`Downloaded 3 packages (69 already current)`): only the genuinely new closure is fetched and extracted, and the copy-ups land in `roots/debian-bookworm/` as a pure delta.
+- **The same-origin guardrail works again**: a request whose source differs from the recorded origin is refused by flatroot instead of being silently accepted into an empty-looking directory.
+- **Post-install runs against the complete tree**: maintainer scripts of new packages execute interpreters and utilities (`bash`, `sed`, `find`, …) that physically live in the committed layers, and `ldconfig` sees every library.
+- **The record stays cumulative**: flatroot merges the prior record with the new packages and rewrites it through the merge — a copy-up into the upper — so the next `overlay save` commits a complete record into the new topmost layer. Overlay precedence (topmost wins per path) then guarantees the freshest record is always the one visible, with no extra bookkeeping.
+
+Because the merge shares `roots/` with sandbox sessions as the overlay upper — which must never be modified out-of-band — a layered install takes the same single-instance guard a launch takes (`FIM_INSTANCE_TIMEOUT` bounds the wait). A layerless install is unaffected and still writes the upper directly.
+
+### Adding a Second Root
 
 ```
 ./app.flatimage fim-root builder --from arch:rolling install bash
@@ -264,10 +273,13 @@ layers/
 ```
 
 The overlay now merges:
+
 - **Lower**: `layer-000.layer` (has `debian-bookworm/`, does NOT have `arch-rolling/`)
 - **Upper**: `roots/` (has `arch-rolling/` — newly installed, not yet committed)
 
-### 7. Switching Roots
+Because the image carries a layer, this install also ran through the merged build view — flatroot wrote into `mount/arch-rolling/`, and since no layer contains that root, every file copied up into `roots/arch-rolling/`. A fresh root through the merge and a fresh root into the bare upper produce the identical on-disk result.
+
+### Switching Roots
 
 ```
 ./app.flatimage fim-root system use arch-rolling
@@ -277,7 +289,7 @@ Writes `arch-rolling` to reserved space. On next boot, bwrap roots into the `arc
 
 Both systems coexist in the overlay — they don't interfere because they live in separate subdirectories.
 
-### 8. Committing Multiple Roots
+### Committing Multiple Roots
 
 After switching and making changes to both roots:
 
@@ -297,7 +309,7 @@ layers/
 
 The overlay stacks both layers. DwarFS deduplication means unchanged files are not stored twice.
 
-### 9. Data Directory Wipe
+### Data Directory Wipe
 
 If the user deletes `.{name}.data/`:
 
@@ -306,13 +318,14 @@ If the user deletes `.{name}.data/`:
 - Binary-committed layers (if any) are still in the ELF binary
 
 On next boot:
+
 - `roots/` is recreated (empty)
 - `roots/arch-rolling/` is recreated (empty directory)
 - Binary layers mount and provide the base content
 - `fim-root system list` shows `arch-rolling` (the recreated dir)
 - Other roots are lost — user must `fim-root builder install` them again
 
-### 10. Listing Roots
+### Listing Roots
 
 ```
 ./app.flatimage fim-root system list
@@ -347,7 +360,7 @@ This field is read at boot to determine which subdirectory to use as the contain
 
 ## Commands
 
-### `fim-root builder <flatroot args...>`
+**`fim-root builder <flatroot args...>`**
 
 Initializes a new root system (or runs any other flatroot verb). All arguments after `builder` are passed directly to flatroot.
 
@@ -366,9 +379,9 @@ The root name is derived from the `--from` argument: `debian:bookworm` → `debi
 
 Run `flatroot remote list` to see all supported distributions.
 
-Runs **outside** the sandboxed environment.
+Runs **outside** the sandboxed environment. An `install` on an image that carries layers first mounts the layer stack plus a writable host-side merge and installs through it, so flatroot sees every committed root — its install record (incremental installs, same-origin guardrail) and the base files its post-install phases execute. See [Installing After a Commit](#installing-after-a-commit) and the [merged build view](layers.md#layers-and-the-package-builder-merged-build-view).
 
-### `fim-root system list`
+**`fim-root system list`**
 
 Lists available root systems from the `roots/` directory.
 
@@ -382,7 +395,7 @@ root.2.active=false
 root.2.name=alpine-v3.21
 ```
 
-### `fim-root system use <name>`
+**`fim-root system use <name>`**
 
 Switches the active root. Takes effect on next launch.
 
@@ -392,22 +405,22 @@ fim-root system use arch-rolling
 
 ## Integration with Existing Features
 
-### `fim-layer overlay save`
+**`fim-layer overlay save`**
 
 Compresses `roots/` (the overlay upper) into a DwarFS layer. All root systems are included in one layer. After save, `roots/` is pruned. Behavior is unchanged from single-root — the save source path (`path_dir_upper`) simply points to `roots/` instead of the old `root/`.
 
-### `fim-layer overlay save` (default destination)
+**`fim-layer overlay save` (default destination)**
 
 Appends the layer to the FlatImage binary. The layer is global (mounted for all roots on all boots). Contains all root systems from `roots/`.
 
-### `fim-boot`
+**`fim-boot`**
 
 The boot command runs inside the active root. If a boot command is set (e.g., `fim-boot set firefox`), it executes within whichever root is active.
 
-### Permissions, bindings, environment
+**Permissions, bindings, environment**
 
 These are stored in reserved space and apply globally — they are not per-root. Permissions like `gpu`, `network`, `audio` affect all root systems equally.
 
-### Desktop integration
+**Desktop integration**
 
 Desktop entries, icons, and MIME types are stored in reserved space and are global. The application name and icon apply regardless of which root is active.

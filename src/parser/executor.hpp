@@ -21,6 +21,8 @@
 #include <print>
 
 #include "../filesystems/roots.hpp"
+#include "../filesystems/controller.hpp"
+#include "../filesystems/utils.hpp"
 #include "../db/env.hpp"
 #include "../db/boot.hpp"
 #include "../macro.hpp"
@@ -105,7 +107,10 @@ using namespace ns_parser::ns_interface;
 
   // fim-root: `builder` delegates to flatroot with FlatImage-specific env
   // injection; `system` manages installed roots in-process.
-  // Runs outside the sandbox — handled before sandbox entry.
+  // Runs outside the sandbox — handled before sandbox entry. An `install` on
+  // a layered image first mounts the committed layers plus a writable host
+  // merge (cmd/root.hpp::config_derive_builder), so the resolver sees every
+  // root the image already carries.
   if ( auto cmd = std::get_if<ns_parser::CmdRoot>(&variant_cmd) )
   {
     fs::path path_dir_roots = fim.path.dir.host_data_roots;
@@ -129,10 +134,40 @@ using namespace ns_parser::ns_interface;
       // Set FLATROOT_ARG_INSTALL_OUTPUT only when the verb is `install` —
       // other verbs (search/query/remote/release) don't write to the roots dir.
       std::optional<fs::path> install_output;
+      // Holds the builder's merged view (layer mounts + writable overlay) for
+      // the lifetime of the flatroot subprocess; disengaged when the verb is
+      // not `install` or the image carries no layers. Declared in this scope
+      // so the RAII unmount runs only after flatroot has exited.
+      std::optional<ns_filesystems::ns_controller::Controller> merge;
       if(std::ranges::find(cmd_builder->args, "install") != cmd_builder->args.end())
       {
+        // An install requires the root name
+        Ensure(not name.empty(), "C::install requires --from (or FLATROOT_ARG_FROM) to name the target root");
         Try(fs::create_directories(path_dir_roots));
-        install_output = name.empty() ? path_dir_roots : path_dir_roots / name;
+        install_output = path_dir_roots / name;
+        if(not fuse.layers.get_layers().empty())
+        {
+          // The merge shares the upper directory with sandbox sessions, and an
+          // overlay's upper must never be modified out-of-band — take the same
+          // single-instance guard a launch takes.
+          Pop(ns_filesystems::ns_utils::wait_busy_env(fuse.path_dir_work.parent_path()));
+          // Mount the committed layers plus a writable host-side merge so the
+          // resolver sees the roots the image already carries: the install
+          // record that makes a repeated install incremental, the origin
+          // record that lets it refuse a foreign source, and the base files
+          // its post-install phases (ldconfig, maintainer scripts) execute.
+          auto fuse_builder = ns_cmd::ns_root::config_derive_builder(fuse);
+          merge.emplace(Pop(ns_filesystems::ns_controller::Controller::create(fim.logs.filesystems, fuse_builder)
+            , "C::Could not assemble the merged view for the install")
+          );
+          // A layer that fails the dwarfs probe mounts nothing; with zero
+          // mounted layers the controller leaves the upper as the only truth,
+          // and the install targets it directly, exactly like a layerless image.
+          if(not ns_filesystems::ns_utils::get_layers_mounted(fuse_builder.path_dir_layers).empty())
+          {
+            install_output = fuse_builder.path_dir_mount / name;
+          }
+        }
       }
 
       // Subprocess is non-movable/non-copyable, so we construct on the stack
@@ -152,9 +187,9 @@ using namespace ns_parser::ns_interface;
       int code = Pop(proc.spawn()->wait());
       return_if(code != 0, Error("C::Package resolver exited with code {}", code));
 
-      // Auto-select: if no root is active and we derived a name on an install,
-      // set it.
-      if(install_output and not name.empty())
+      // Auto-select: if no root is active and an install just succeeded, set
+      // it (install_output implies a derived name — refused above otherwise).
+      if(install_output)
       {
         std::string current = ns_reserved::ns_root::read(fim.path.bin.self).value_or("");
         if(current.empty())
