@@ -91,7 +91,7 @@ class TestFimUnshareDel(UnshareTestBase):
 
     # Verify ipc is still there
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "unshare.0=ipc")
+    self.assertEqual(out.strip(), "unshare.list.0=ipc")
 
   def test_del_from_empty(self):
     """Test deleting from empty unshare options (should succeed)"""

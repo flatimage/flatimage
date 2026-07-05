@@ -23,7 +23,7 @@ Layer directories provide a convenient way to load multiple external layers by s
 FlatImage automatically maintains a **managed layers directory** at `.{BINARY}.data/layers/` (available via `FIM_DIR_LAYERS`). All layers in this directory are **automatically mounted** on every run without needing to specify them in `FIM_LAYERS`.
 
 **Created by:**
-- `fim-layer overlay save --to="$FIM_DIR_LAYERS"` - Saves layers here with auto-increment naming (layer-000.layer, layer-001.layer, etc.)
+- `fim-layer overlay save --to=@layers` - Saves layers here with auto-increment naming (layer-000.layer, layer-001.layer, etc.)
 
 **Benefits:**
 - Always available without manual configuration
@@ -55,7 +55,7 @@ FIM_LAYERS="/opt/shared-layers:/home/user/custom-layers" ./app.flatimage
 2. **Regular files only**: Excludes directories, symlinks, device files, and special files
 3. **Alphabetical order**: Files within each directory are loaded in alphabetical order
 4. **No extension filtering**: All regular files are validated as layer files (DWARFS type)
-5. **Permissive errors**: Invalid files are skipped with a warning; processing continues
+5. **Permissive errors**: Invalid files are skipped and processing continues; the skip warning is visible with `FIM_DEBUG=1`
 
 **Example directory structure:**
 
@@ -227,14 +227,13 @@ FIM_LAYERS="$PWD/layers/base:$PWD/overrides/custom-config.layer" \
 **Layer loading order:**
 
 1. Embedded chain (base layer + committed layers, in binary order)
-2. **FIM_LAYERS** (directories and files, processed left-to-right)
-3. Managed `host_data/layers/` directory (the auto-mounted `<data>/layers/`)
+2. Managed `host_data/layers/` directory (the auto-mounted `<data>/layers/`)
+3. **FIM_LAYERS** (directories and files, processed left-to-right)
 4. Overlay layer (writable)
 
-This allows precise control: use directories for common layers, then files for
-specific overrides. Note the managed `host_data/layers/` directory (documented
-earlier on this page) is mounted **after** `FIM_LAYERS`, just below the writable
-overlay.
+This allows precise control: the managed `host_data/layers/` directory holds the
+layers an image always mounts, and `FIM_LAYERS` stacks on top of them for a single
+launch, so a `FIM_LAYERS` file overrides the same path in the managed directory.
 
 ## Creating Launcher Scripts
 
@@ -291,8 +290,9 @@ chmod +x firefox.sh gimp.sh libreoffice.sh
 ## Learn More
 
 - [External Layer Files](layer-files.md) - Using specific files in FIM_LAYERS
+- [Mount a Layer at a Path](mount-a-layer.md) - Bind a layer at a fixed container path instead of merging it
 - [fim-layer](../../reference/cmd/layer.md) - Complete layer management documentation
 - [Commit Changes](../getting-started/commit-changes.md) - Different commit modes explained
 - [Architecture: Layers](../../architecture/layers.md) - Technical details of layered filesystem
 - [Architecture: Filesystem](../../architecture/filesystem.md) - Filesystem architecture overview
-- [Architecture: Environment](../../architecture/environment.md) - Environment variables reference
+- [Environment Variables](../../reference/environment.md) - Environment variables reference

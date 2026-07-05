@@ -1,0 +1,34 @@
+# Builds the six local FlatImage binaries from the Rust workspace as fully
+# static musl executables. The compile-time constants (tools/meta JSON paths,
+# reserved size, version stamps) are passed as build args -> env so build.rs
+# picks them up. Every one is required: build.rs hard-errors on a missing
+# value, and the guard below fails the build before any compilation.
+FROM rust:1-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git ca-certificates pkg-config musl-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN rustup target add x86_64-unknown-linux-musl
+
+ARG FIM_RESERVED_SIZE
+ARG FIM_FILE_TOOLS
+ARG FIM_FILE_META
+ARG FIM_VERSION
+ARG FIM_COMMIT
+ARG FIM_TIMESTAMP
+
+RUN test -n "${FIM_RESERVED_SIZE}" && test -n "${FIM_FILE_TOOLS}" \
+ && test -n "${FIM_FILE_META}" && test -n "${FIM_VERSION}" \
+ && test -n "${FIM_COMMIT}" && test -n "${FIM_TIMESTAMP}"
+
+ENV FIM_RESERVED_SIZE=${FIM_RESERVED_SIZE} \
+    FIM_FILE_TOOLS=${FIM_FILE_TOOLS} \
+    FIM_FILE_META=${FIM_FILE_META} \
+    FIM_VERSION=${FIM_VERSION} \
+    FIM_COMMIT=${FIM_COMMIT} \
+    FIM_TIMESTAMP=${FIM_TIMESTAMP}
+
+WORKDIR /work
+COPY . .
+RUN cargo build --release --target x86_64-unknown-linux-musl

@@ -22,7 +22,7 @@ class TestFimOverlaySet(OverlayTestBase):
       self.assertEqual(code, 0)
     def check_overlay(name):
       out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
-      self.assertEqual(out, f"overlay={name}")
+      self.assertEqual(out, f"overlay.show={name}")
       self.assertEqual(err, "")
       self.assertEqual(code, 0)
     def check_debug(name):
@@ -66,7 +66,7 @@ class TestFimOverlaySet(OverlayTestBase):
     """Test setting overlay type via environment variable"""
     def check_overlay(name):
       out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
-      self.assertEqual(out, f"overlay={name}")
+      self.assertEqual(out, f"overlay.show={name}")
       self.assertEqual(err, "")
       self.assertEqual(code, 0)
     def check_debug(name):

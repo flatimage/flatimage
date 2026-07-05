@@ -21,10 +21,10 @@ nav:
     - Layers:
       - External Layer Files: howto/layers/layer-files.md
       - External Layer Directories: howto/layers/layer-directories.md
+      - Mount a Layer at a Path: howto/layers/mount-a-layer.md
     - Portal:
       - Commands: howto/portal/commands.md
   - Reference:
-    - CLI: reference/cli.md
     - Environment: reference/environment.md
     - Commands:
       - fim-bind: reference/cmd/bind.md
@@ -45,18 +45,10 @@ nav:
       - User Identity: reference/configuration/user-identity.md
       - Prompt: reference/configuration/prompt.md
       - Compression: reference/configuration/compression.md
-      - Overlays: reference/configuration/overlays.md
   - Architecture:
     - Overview: architecture/overview.md
     - CLI: architecture/cli.md
-    - Boot Sequence: architecture/boot-sequence.md
     - Directories: architecture/directories.md
-    - Layers: architecture/layers.md
-    - Filesystem: architecture/filesystem.md
-    - Portal: architecture/portal.md
-    - Process: architecture/process.md
-    - Multi-Root: architecture/multiroot.md
-    - Reserved Space: architecture/reserved-space.md
 markdown_extensions:
   - pymdownx.superfences:
       custom_fences:
@@ -92,8 +84,6 @@ theme:
     - content.code.copy
     - content.code.select
     - content.code.annotate
-extra_css:
-  - stylesheets/extra.css
 plugins:
   - search
   - tags

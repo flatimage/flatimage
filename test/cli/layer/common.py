@@ -46,13 +46,11 @@ class LayerTestBase(TestBase):
   def get_stack(self):
     """Return the layer stack as a list of dicts {index, offset, size, path}.
 
-    Parses the JSON form of `fim-layer stack list`. Returns [] when the stack
-    is empty (the empty-tree spec emits `{}` from the JSON formatter).
+    Parses the JSON form of `fim-layer stack list` — a bare array of records.
     """
     out, _, code = run_cmd(self.file_image, "fim-layer", "stack", "list",
                             "--format=json")
     assert code == 0, f"fim-layer stack list failed: code={code}"
-    if not out.strip() or out.strip() == "{}":
+    if not out.strip():
       return []
-    data = json.loads(out)
-    return data.get("layer", {}).get("stack", [])
+    return json.loads(out)

@@ -1,0 +1,42 @@
+# Unit-test tier for the Rust workspace: runs `cargo test --workspace` against
+# the real tools. The dwarfs multi-call binary comes from the same REMOTE_TOOLS
+# release the deploy pipeline embeds (fetched here exactly like
+# deploy/flatimage.py::fetch_tools does, symlinked the same way relocation
+# materializes it). Alpine base: the fuse (fusermount) and fuse3 (fusermount3)
+# packages coexist there — libfuse3 tools need the fusermount3 helper even as
+# root for auto_unmount, while the runtime's unmount path calls fusermount —
+# the same pairing the acceptance-tier image uses. Testing on the musl host
+# toolchain also matches the shipped binaries' target.
+#
+# Build (REMOTE_TOOLS is required — there is no stand-in tool set):
+#   docker build . -t flatimage-test -f docker/Dockerfile.rust-test \
+#     --build-arg REMOTE_TOOLS=<tools release URL>
+# Run (FUSE mounts happen for real). build.rs requires every FIM_* value from
+# the environment — there are no fallbacks — so derive the stamps from the
+# host checkout and point the JSON paths at the files a prior
+# deploy/flatimage.py run produced under <repo>/build/:
+#   docker run --privileged --device /dev/fuse --volumes-from <devcontainer> \
+#     --workdir <repo> \
+#     -e FIM_VERSION="$(git describe --tags --abbrev=0)" \
+#     -e FIM_COMMIT="$(git rev-parse --short HEAD)" \
+#     -e FIM_TIMESTAMP="$(date +%Y%m%d%H%M%S)" \
+#     -e FIM_RESERVED_SIZE=4194304 \
+#     -e FIM_FILE_TOOLS=<repo>/build/tools.json \
+#     -e FIM_FILE_META=<repo>/build/meta.json \
+#     flatimage-test
+FROM rust:1-alpine
+
+RUN apk add --no-cache build-base ca-certificates wget fuse fuse3
+
+ARG REMOTE_TOOLS
+RUN test -n "${REMOTE_TOOLS}"
+RUN wget -q -O /usr/local/bin/dwarfs_aio "${REMOTE_TOOLS}/dwarfs-linux-x86_64" \
+    && chmod 0755 /usr/local/bin/dwarfs_aio \
+    && for name in mkdwarfs dwarfs dwarfsck dwarfsextract; do \
+         ln -s dwarfs_aio "/usr/local/bin/${name}"; \
+       done
+RUN wget -q -O /usr/local/bin/unionfs "${REMOTE_TOOLS}/unionfs-linux-x86_64" \
+    && chmod 0755 /usr/local/bin/unionfs
+
+WORKDIR /work
+ENTRYPOINT ["cargo", "test", "--workspace"]

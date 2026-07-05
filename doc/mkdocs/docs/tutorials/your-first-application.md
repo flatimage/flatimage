@@ -97,7 +97,7 @@ Enable both:
 ./steam.flatimage fim-capsule list
 ```
 
-You should see `capsule.0=audio` and `capsule.1=gpu` back (alphabetical).
+You should see `capsule.list.0=audio` and `capsule.list.1=gpu` back (alphabetical).
 
 ??? info "Capsules vs permissions"
     A capsule and its matching permission work as a pair. The `gpu`/`audio` **permissions** (Step 4) open the kernel-side resources — the `/dev/dri` device nodes, the PulseAudio/PipeWire sockets. The `gpu`/`audio` **capsules** supply the matching *userspace* libraries that talk to those resources, captured from the host at launch so they stay in lockstep with your host kernel and drivers. Enable a capsule without its permission and the libraries have nothing to talk to; grant the permission without the capsule and you're back to needing the full driver stack installed inside the root.
@@ -151,7 +151,7 @@ Confirm the four values are stored:
 ./steam.flatimage fim-env list
 ```
 
-You should see four `env.*` lines back. These are read by the boot logic before launching the configured program, so the next time Steam runs it sees a clean, writable home.
+You should see four `env.*` records back (a `name` and a `value` line each). These are read by the boot logic before launching the configured program, so the next time Steam runs it sees a clean, writable home.
 
 ??? info "Why these four"
     `USER` and `HOME` drive the Steam launcher's decision about where to write `Steam/`, `.steampath`, `.steampid`, and the runtime sandbox. `XDG_CONFIG_HOME` and `XDG_DATA_HOME` cover everything else — Vulkan ICDs, dbus session data, freedesktop caches. Inside the sandbox these variables are inherited from the host shell, so by default `HOME` points at a host path (e.g. `/home/<you>`) that the container doesn't expose unless you grant the `home` permission — Steam then tries to write to a directory that doesn't exist inside the FlatImage and bails out. Pinning everything under `/home/steam/` gives Steam a real, writable destination that lives inside the FlatImage's own data directory.
@@ -170,7 +170,7 @@ Confirm:
 ./steam.flatimage fim-boot show
 ```
 
-You should see `boot.program=steam`. Steam will now start the moment you double-click the binary or run it from a shell — no `fim-exec` needed.
+You should see `boot.show.program=steam`. Steam will now start the moment you double-click the binary or run it from a shell — no `fim-exec` needed.
 
 ??? tip "Baking arguments in the boot command"
     `fim-boot set` accepts trailing arguments that get baked in (`fim-boot set steam --silent` would run `steam --silent` on every launch); arguments you pass on the command line at runtime are appended after them. See [`fim-boot`](../reference/cmd/boot.md) for the full grammar.
@@ -229,7 +229,7 @@ Right now Steam and its libraries live in `.steam.flatimage.data/roots/arch-mult
 `mkdwarfs` compresses the live overlay (everything you've installed) into a DwarFS layer and appends it to the binary. Watch for the compression progress on stderr — depending on disk speed this takes a minute or two on the first run.
 
 ??? tip "Control the compression level"
-    `fim-layer overlay save` compresses at mkdwarfs level **7** by default. Override it for a single invocation with the `FIM_COMPRESSION_LEVEL` environment variable — an integer from `0` to `9` (values outside that range are clamped):
+    `fim-layer overlay save` compresses at mkdwarfs level **7** by default. Override it for a single invocation with the `FIM_COMPRESSION_LEVEL` environment variable — an integer from `0` to `9` (anything outside that range is a hard error):
 
     ```bash
     FIM_COMPRESSION_LEVEL=9 ./steam.flatimage fim-layer overlay save

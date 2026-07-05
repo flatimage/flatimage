@@ -1,0 +1,40 @@
+services:
+  # Serve with rebuild-on-change. watchexec watches the workspace manifest and
+  # crate sources (bind-mounted live) and, on any change, restarts the
+  # rebuild+serve command; darkhttpd serves the regenerated html on :8523.
+  #
+  # crates/fim's build.rs requires every FIM_* value from the environment —
+  # there are no fallbacks — so derive the stamps from the checkout:
+  #   FIM_VERSION="$(git describe --tags --abbrev=0)" \
+  #   FIM_COMMIT="$(git rev-parse --short HEAD)" \
+  #   FIM_TIMESTAMP="$(date +%Y%m%d%H%M%S)" \
+  #   docker compose -f docker/docker-compose.rustdoc.yml up
+  # build/tools.json + build/meta.json come from a prior deploy/flatimage.py
+  # run (bind-mounted below so a refreshed tool set is picked up live).
+  rustdoc-serve:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.rustdoc
+    working_dir: /work
+    environment:
+      FIM_VERSION: ${FIM_VERSION:?required — see header comment for derivation}
+      FIM_COMMIT: ${FIM_COMMIT:?required — see header comment for derivation}
+      FIM_TIMESTAMP: ${FIM_TIMESTAMP:?required — see header comment for derivation}
+      FIM_RESERVED_SIZE: "4194304"
+      FIM_FILE_TOOLS: /work/build/tools.json
+      FIM_FILE_META: /work/build/meta.json
+    entrypoint:
+      - watchexec
+    command:
+      - --restart
+      - --watch=/work/crates
+      - --watch=/work/Cargo.toml
+      - --
+      - cargo doc --workspace --no-deps && darkhttpd target/doc --port 8523 --addr 0.0.0.0
+    ports:
+      - "8523:8523"
+    volumes:
+      - ../crates:/work/crates
+      - ../Cargo.toml:/work/Cargo.toml
+      - ../build/tools.json:/work/build/tools.json
+      - ../build/meta.json:/work/build/meta.json

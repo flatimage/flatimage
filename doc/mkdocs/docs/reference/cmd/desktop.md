@@ -6,275 +6,288 @@ tags:
 
 # Desktop Integration
 
-## What is it?
+The desktop integration of FlatImage lets a packaged application show up in the system's start menu, have an icon, and carry type information — what a natively installed application gets from a package manager. It is configured with `fim-desktop`, and it covers three items, each switched on and off on its own:
 
-Desktop integration allows FlatImage applications to behave like native desktop applications by adding:
+- **`entry`** — the application appears in the start menu, under the categories given to it.
+- **`icon`** — one image, drawn beside the application in the menu, and, together with `mimetype`, on the application's file in the file manager.
+- **`mimetype`** — the image file gets a type of its own, so the file manager labels it a FlatImage application instead of a plain executable, and draws the application's icon on it.
 
-- **Menu entries** - Application appears in your desktop's start menu/application launcher
-- **Application icons** - Custom icon displayed in menus and file managers
-- **MIME type associations** - File manager shows FlatImage-specific file types with custom icons
-- **File associations** - Double-click to open files with your FlatImage application
+The configuration is stored inside the FlatImage file, so it travels with the application: copy the file to another machine, run it there, and the same menu entry and icon appear.
 
-**Use Cases:**
+For a walkthrough, see [Desktop Integration](../../howto/getting-started/desktop-integration.md).
 
-- Making portable applications feel native to the desktop environment
-- Creating professional application distributions
-- Allowing users to launch applications from GUI menus instead of terminal
-- Associating file types with your packaged application
-- Improving discoverability of installed FlatImage applications
-
-## Command Shape
-
-`fim-desktop` exposes five sub-nouns, each using the singleton grammar (`set` / `show` / `clear`):
-
-| Sub-noun | What it stores | Slot is populated by |
-|---|---|---|
-| `manifest` | JSON config (`name`, `categories`, `integrations` field) | `manifest set <json-file>` |
-| `integrations` | The active set, stored as a field inside the manifest JSON | `integrations set <items...>` (or by `manifest set`) |
-| `entry` | `.desktop` file body — **user override**, empty by default | `entry set <path>` |
-| `mimetype` | MIME type XML body — **user override**, empty by default | `mimetype set <path>` |
-| `icon` | Icon image bytes (PNG, JPG, or SVG) | `icon set <path>` (or by `manifest set`) |
-
-`entry` and `mimetype` slots are *optional overrides*: when populated, their content is written verbatim to disk; when empty, the corresponding artifact is generated from the manifest's `name` field at boot time.
-
-## How to Use
-
-You can use `./app.flatimage fim-help desktop` to get the full usage details:
-
-```txt
-fim-desktop : Configure the desktop integration
-Usage: fim-desktop manifest <set> <json-file>
-  <manifest> : Manage the JSON config (name, icon, categories, integrations)
-  <set> : Load metadata from a JSON file (also extracts icon to icon slot)
-  <json-file> : Path to the JSON file
-Usage: fim-desktop manifest <show|clear>
-  <show> : Print the stored JSON
-  <clear> : Wipe the stored JSON
-Usage: fim-desktop integrations <set> <items...>
-  <integrations> : Manage which integrations are active on disk
-  <set> : Replace the active set
-  <items...> : One or more of: entry, mimetype, icon
-Usage: fim-desktop integrations <show|clear>
-  <show> : Print the currently active items
-  <clear> : Empty the active set
-Usage: fim-desktop entry <set> <.desktop-file>
-  <entry> : Manage the .desktop file content (override; empty = use generated default)
-  <set> : Replace the stored .desktop content
-  <.desktop-file> : Path to a .desktop file
-Usage: fim-desktop entry <show|clear>
-Usage: fim-desktop mimetype <set> <xml-file>
-  <mimetype> : Manage the MIME type XML content (override; empty = use generated default)
-  <set> : Replace the stored MIME XML
-  <xml-file> : Path to an XML file
-Usage: fim-desktop mimetype <show|clear>
-Usage: fim-desktop icon <set> <png|svg|jpg-file>
-  <icon> : Manage the icon image bytes
-  <set> : Replace the stored icon (PNG, JPG, or SVG)
-  <png|svg|jpg-file> : Path to a PNG, JPG, or SVG file
-Usage: fim-desktop icon <show|clear>
-  <show> : Print the stored icon bytes to stdout (binary)
-  <clear> : Wipe the stored icon
-```
-
-### Setting up via JSON (`manifest set`)
-
-#### Step 1: Create the configuration file
-
-Create a JSON file describing your desktop integration:
-
-**Using a remote icon** (downloaded during `manifest set`):
-
-```json
-{
-  "name": "MyApp",
-  "icon": "https://upload.wikimedia.org/wikipedia/commons/a/a0/Firefox_logo%2C_2019.svg",
-  "categories": ["System", "Audio"],
-  "integrations": ["ENTRY", "MIMETYPE", "ICON"]
-}
-```
-
-**Using a local icon** (read directly from disk):
+## Manifest JSON
 
 ```json
 {
   "name": "MyApp",
   "icon": "./my_app.png",
   "categories": ["System", "Audio"],
-  "integrations": ["ENTRY", "MIMETYPE", "ICON"]
+  "integrations": ["entry", "mimetype", "icon"]
 }
 ```
 
-**Configuration fields:**
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| `name` | string | yes | Rejected when it contains `/`. Appears in menus, and forms every on-disk file name |
+| `icon` | string | yes | A local path, or an `http://` / `https://` URL whose last dot supplies the extension. Consumed into the icon slot; the stored manifest carries the other three fields |
+| `categories` | array of strings | yes | Emitted into the `.desktop` file's `Categories=` line. See the [category registry](https://specifications.freedesktop.org/menu-spec/latest/category-registry.html) |
+| `integrations` | array of strings | optional, empty by default | Any of `entry`, `mimetype`, `icon`, matched case-insensitively, so `"ICON"` and `"Icon"` both load |
 
-- **name** - Application name (shown in menus and file managers)
-- **icon** - Path or URL to icon file (PNG, JPG, or SVG)
-- **categories** - Desktop menu categories (see [valid categories](https://specifications.freedesktop.org/menu-spec/latest/category-registry.html))
-- **integrations** - Which integrations are active on disk (`ENTRY`, `MIMETYPE`, `ICON`)
+## Commands
 
-**Common category combinations:**
+The commands govern the application's desktop identity: the name it is known by, the categories it is filed under, the image used as its icon.
 
-- **Development tools**: `["Development"]`
-- **Graphics applications**: `["Graphics", "2DGraphics"]`
-- **Audio applications**: `["Audio", "AudioVideo"]`
-- **Video applications**: `["Video", "AudioVideo"]`
-- **Internet browsers**: `["Network", "WebBrowser"]`
-- **Games**: `["Game"]`
-- **Office applications**: `["Office"]`
-- **System utilities**: `["System", "Utility"]`
+### Manifest Management
 
-#### Step 2: Apply the manifest
+```txt
+fim-desktop manifest
+├── set <json-file>               Store the desktop configuration
+├── show [--format=<plain|json>]  Print the stored configuration
+└── clear                         Take the desktop files off the host and wipe the configuration
+```
+
+**Setting a Manifest**
+
+It stores `name`, `categories`, and `integrations` in the manifest slot, and the image the `icon` field points at in the icon slot. An image of 1 MiB or more is downscaled to a 256×256 PNG to fit the slot, rasterizing an SVG source in the process.
+
+Storing a manifest also removes the files of the one it replaces, so switching the application's name doesn't leave the old menu entry and icon stranded on the desktop:
+
+- The old files are deleted as the command runs.
+- The new application's files appear on the next launch.
 
 ```bash
 ./app.flatimage fim-desktop manifest set ./desktop.json
 ```
 
-`manifest set` does two things in one shot:
+**Dumping the Manifest**
 
-1. Stores the JSON (minus the `icon` path field) in the **manifest slot**.
-2. Reads the icon bytes (downloading them if `icon` is a URL) and stores them in the **icon slot**.
-
-The `entry` and `mimetype` slots are *not* touched — they remain empty, and `integrate()` will fall back to generating their content from the manifest's `name` at boot time.
-
-#### Step 3: Inspect
+Prints the stored fields, in [Shout](../../architecture/cli.md) form by default and as JSON under `--format=json`. A blank manifest slot prints zero bytes.
 
 ```bash
-# Print the stored JSON
-./app.flatimage fim-desktop manifest show
-
-# Print the active set
-./app.flatimage fim-desktop integrations show
-
-# Inspect the icon (binary stream → file)
-./app.flatimage fim-desktop icon show > /tmp/icon.png
+$ ./app.flatimage fim-desktop manifest show
+desktop.manifest.show.categories.0=Audio
+desktop.manifest.show.categories.1=System
+desktop.manifest.show.integrations.0=entry
+desktop.manifest.show.integrations.1=icon
+desktop.manifest.show.name=MyApp
 ```
 
-#### Step 4: Wipe
+```bash
+$ ./app.flatimage fim-desktop manifest show --format=json
+{
+  "name": "MyApp",
+  "categories": [
+    "Audio",
+    "System"
+  ],
+  "integrations": [
+    "entry",
+    "icon"
+  ]
+}
+```
+
+**Clearing the Manifest**
+
+The command does two things, both when you run it:
+
+- Deletes the desktop files from disk: the menu entry, the MIME package, and the icons under ~/.local/share.
+- Wipes the stored manifest inside the image — its name, categories, and integration list.
+
+The custom icon, entry, and mimetype slots inside the image are left alone; each has its own clear verb.
 
 ```bash
 ./app.flatimage fim-desktop manifest clear
 ```
 
-This empties only the manifest slot. The icon, entry, and mimetype slots are untouched (use their own `clear` verbs to wipe them).
+### Integrations Management
 
-### Enabling / disabling individual integrations
+```txt
+fim-desktop integrations
+├── set <items...>                Replace the list of installed items
+├── show [--format=<plain|json>]  Print the listed items
+└── clear                         Take the desktop files off the host and empty the list
+```
 
-The active set lives inside the manifest JSON. Adjust it without re-running `manifest set`:
+The list names which of `entry`, `mimetype`, and `icon` the host carries. A set item writes it's configuration file(s), and an item dropped from it is deleted, as the command runs.
+
+**Setting the Integrations**
+
+Takes one or more of `entry`, `mimetype`, `icon`, matched case-insensitively, and makes them the whole list. It requires a stored manifest, since the list lives inside the manifest JSON.
 
 ```bash
-# Activate three items
 ./app.flatimage fim-desktop integrations set entry mimetype icon
-
-# Activate just one
 ./app.flatimage fim-desktop integrations set entry
+```
 
-# List currently active
-./app.flatimage fim-desktop integrations show
+**Dumping the Integrations**
 
-# Deactivate all (replaces the legacy 'enable none')
+Prints the listed items, in Shout form by default and as JSON under `--format=json`. An empty list prints zero bytes.
+
+```bash
+$ ./app.flatimage fim-desktop integrations show
+desktop.integrations.show.0=entry
+desktop.integrations.show.1=mimetype
+desktop.integrations.show.2=icon
+```
+
+```bash
+$ ./app.flatimage fim-desktop integrations show --format=json
+[
+  "entry",
+  "mimetype",
+  "icon"
+]
+```
+
+**Clearing the Integrations**
+
+Erases the menu entry, the MIME package, and the icons off the disk, and empties the list. Both halves happen as the command runs, and an image whose manifest slot is blank has nothing to do. The list stays empty until a later `integrations set` or `manifest set` fills it, so the files stay off the desktop.
+
+```bash
 ./app.flatimage fim-desktop integrations clear
 ```
 
-On the next launch, `integrate()` reconciles `$XDG_DATA_HOME` against this set: items in the set get their on-disk artifacts written; items removed from the set get their on-disk artifacts removed. There is no explicit `clean` verb — reconciliation is automatic.
+### Entry Management
 
-### Overriding individual artifacts
+```txt
+fim-desktop entry
+├── set <.desktop-file>   Store a menu entry of your own
+├── show                  Print the stored entry
+└── clear                 Take the installed entry off the host and wipe the stored one
+```
 
-The `entry`, `mimetype`, and `icon` sub-nouns let you replace the auto-generated content with your own bytes. Each follows the same `set` / `show` / `clear` shape.
+The `entry` item writes `applications/flatimage-MyApp.desktop`, from the entry slot when it holds content, and otherwise from this body, generated from the manifest. The file is small, so every launch just rewrites it:
 
-#### Custom `.desktop` file
+```ini
+[Desktop Entry]
+Name=MyApp
+Type=Application
+Comment=FlatImage distribution of "MyApp"
+Exec="/absolute/path/to/app.flatimage" %F
+Icon=flatimage_MyApp
+MimeType=application/flatimage_MyApp;
+Categories=System;Audio;
+```
+
+`Exec=` carries the binary's absolute path as of that launch, so moving or renaming the binary and running it again updates the entry.
+
+**Setting an Entry**
+
+Takes the path to a `.desktop` file and stores its text, up to 4 KiB. While that slot holds content, and `entry` is on the integrations list, every launch writes those bytes verbatim as the menu entry.
 
 ```bash
-# Replace the generated entry with your own
 ./app.flatimage fim-desktop entry set ./my-custom.desktop
+```
 
-# Inspect the stored override
+**Dumping the Entry**
+
+Prints the stored text verbatim. A blank slot prints zero bytes.
+
+```bash
 ./app.flatimage fim-desktop entry show
+```
 
-# Wipe the override (boot-time generator takes over again)
+**Clearing the Entry**
+
+Takes the installed menu entry off the desktop, and blanks the entry slot. The next launch puts back an entry generated from the manifest.
+
+```bash
 ./app.flatimage fim-desktop entry clear
 ```
 
-While the entry slot is non-empty, its content is written verbatim to `$XDG_DATA_HOME/applications/flatimage-<name>.desktop` on every boot. While empty, `integrate()` generates a default entry from the manifest's `name`.
+### Mimetype Management
 
-#### Custom MIME XML
+```txt
+fim-desktop mimetype
+├── set <xml-file>   Store a MIME package of your own
+├── show             Print the stored package
+└── clear            Take the installed package off the host and wipe the stored one
+```
 
-Same shape:
+The `mimetype` item writes two MIME packages. This image's own, `mime/packages/flatimage-MyApp.xml`, comes from the mimetype slot when it holds content, and otherwise from a generated package whose `glob` pattern is the binary's current file name. The generic `mime/packages/flatimage.xml` matches any `*.flatimage` file and the FlatImage magic bytes, covers every FlatImage on the host, and stays registered once written. Each package is written only when its content on disk differs from what the current configuration produces, so `update-mime-database` is not run on every launch.
+
+**Setting a Mimetype**
+
+Takes the path to an XML file and stores its text, up to 4 KiB. While that slot holds content, and `mimetype` is on the integrations list, every launch installs those bytes as this image's MIME package.
 
 ```bash
 ./app.flatimage fim-desktop mimetype set ./my-custom.xml
+```
+
+**Dumping the Mimetype**
+
+Prints the stored XML verbatim. A blank slot prints zero bytes.
+
+```bash
 ./app.flatimage fim-desktop mimetype show
+```
+
+**Clearing the Mimetype**
+
+Takes this image's installed MIME package off the desktop, refreshes the MIME database, and blanks the mimetype slot. The next launch puts back a package generated from the manifest.
+
+```bash
 ./app.flatimage fim-desktop mimetype clear
 ```
 
-#### Replacing the icon
+### Icon Management
+
+```txt
+fim-desktop icon
+├── set <png|svg|jpg-file>   Store the image
+├── show                     Print the stored image bytes
+└── clear                    Take the installed icons off the host and wipe the stored image
+```
+
+The `icon` item installs the stored image into the host's hicolor theme, along with the FlatImage brand icon. An SVG is copied to the `scalable` destination; a PNG or JPG is scaled into each of the nine sizes (16, 22, 24, 32, 48, 64, 96, 128, 256). A launch that finds an icon already installed keeps it, rather than scaling the image again, so the image on the desktop is replaced by `icon set` rather than by a launch.
+
+**Setting an Icon**
+
+Takes the path to a `.png`, `.svg`, `.jpg`, or `.jpeg` file and stores the image, tagging a `.jpeg` source as `jpg`. An image of 1 MiB or more is downscaled to a 256×256 PNG to fit the slot, rasterizing an SVG source in the process. The icons installed from the previous image come off the desktop as the command runs, which is what lets the next launch install this one in their place.
 
 ```bash
 ./app.flatimage fim-desktop icon set ./new-icon.png
-./app.flatimage fim-desktop icon show > /tmp/snapshot.png
+```
+
+**Dumping the Icon**
+
+Prints the stored image bytes on stdout, in the format they were stored in. Redirect them to a file to view them.
+
+```bash
+./app.flatimage fim-desktop icon show > /tmp/icon.png
+```
+
+**Clearing the Icon**
+
+Takes the installed icons off the desktop, and blanks the icon slot. Both halves happen as the command runs.
+
+```bash
 ./app.flatimage fim-desktop icon clear
 ```
 
-`icon show` writes raw bytes to stdout — redirect to a file to inspect. Unlike entry/mimetype, the icon slot is **required**: when `ICON` is in the active set but the slot is empty, the boot-time integrator logs a warning and skips icon installation.
+## File locations
 
-### Integration file locations
+`$XDG_DATA_HOME` defaults to `~/.local/share`. For a manifest with `"name": "MyApp"`:
 
-Desktop integration writes files into standard XDG locations:
+| File | Written for |
+|---|---|
+| `applications/flatimage-MyApp.desktop` | `entry` |
+| `mime/packages/flatimage-MyApp.xml` | `mimetype` |
+| `mime/packages/flatimage.xml` | `mimetype`, the generic FlatImage type |
+| `icons/hicolor/<size>x<size>/apps/flatimage_MyApp.png` | `icon`, PNG and JPG sources |
+| `icons/hicolor/<size>x<size>/mimetypes/application-flatimage_MyApp.png` | `icon`, PNG and JPG sources |
+| `icons/hicolor/scalable/apps/flatimage_MyApp.svg` | `icon`, SVG sources |
+| `icons/hicolor/scalable/mimetypes/application-flatimage_MyApp.svg` | `icon`, SVG sources |
+| `icons/hicolor/scalable/apps/flatimage.svg` | `icon`, the brand icon |
+| `icons/hicolor/scalable/mimetypes/application-flatimage.svg` | `icon`, the brand icon |
 
-**Base directory:**
+Where `<size>` is one of 16, 22, 24, 32, 48, 64, 96, 128, 256.
 
-- `$XDG_DATA_HOME` (defaults to `~/.local/share` if undefined)
+The `notify` option of [`fim-options`](./options.md) reads these icons: with it enabled, each launch sends a desktop notification carrying the installed 64px PNG, falling back to the scalable SVG.
 
-**Desktop entry:**
-
-- `$XDG_DATA_HOME/applications/flatimage-<name>.desktop`
-
-**MIME type definitions:**
-
-- `$XDG_DATA_HOME/mime/packages/flatimage-<name>.xml` (application-specific)
-- `$XDG_DATA_HOME/mime/packages/flatimage.xml` (generic FlatImage type, written when `MIMETYPE` is active)
-
-**Application icons (SVG):**
-
-- `$XDG_DATA_HOME/icons/hicolor/scalable/apps/flatimage_<name>.svg`
-- `$XDG_DATA_HOME/icons/hicolor/scalable/mimetypes/application-flatimage_<name>.svg`
-
-**Application icons (PNG):**
-
-- `$XDG_DATA_HOME/icons/hicolor/<size>/apps/flatimage_<name>.png`
-- `$XDG_DATA_HOME/icons/hicolor/<size>/mimetypes/application-flatimage_<name>.png`
-
-Where `<size>` = 16, 22, 24, 32, 48, 64, 96, 128, 256.
-
-## How it Works
-
-### Storage model
-
-Four slots live in the FlatImage binary's reserved space:
-
-| Slot | Type | Required for the integration to fire |
-|---|---|---|
-| manifest | JSON string (UTF-8) | yes — provides `name`, `categories`, and the active set |
-| icon | byte buffer + 4-char extension | only if `ICON` is in the active set |
-| entry | `.desktop` body (UTF-8) | optional override |
-| mimetype | MIME XML body (UTF-8) | optional override |
-
-The active set is a field inside the manifest JSON, not a separate slot. `integrations set/show/clear` deserialize the manifest, mutate the field, and re-serialize.
-
-### Boot-time reconciliation
-
-On every launch, `integrate()` runs against the active set. For each `IntegrationItem` in `{ENTRY, MIMETYPE, ICON}`:
-
-- **If the item is active**:
-  - For `ENTRY` and `MIMETYPE`: read the corresponding override slot. If non-empty, write the slot content directly to the on-disk path. If empty, generate the default body from the manifest's `name` and write that.
-  - For `ICON`: read the icon slot. If empty, log a warning and skip (no fallback). Otherwise install the bytes at the appropriate hicolor paths (PNG: scaled to 16/22/24/32/48/64/96/128/256; SVG: copied as scalable).
-- **If the item is not active**: remove the corresponding on-disk file if present. For `MIMETYPE`, also call `update-mime-database` after removal so the desktop environment's MIME cache reflects the change.
-
-This means there is no explicit "clean" verb — clearing the active set (`integrations clear` or `integrations set` without the relevant item) removes the on-disk artifacts on the next boot.
-
-### Auto-update of the binary path
-
-The desktop entry's `Exec=` field embeds the absolute path to the FlatImage binary. When the binary is moved or renamed, the next boot regenerates the entry (and the MIME glob pattern) automatically — `is_update_mime_database()` detects the filename change and forces a rewrite + cache refresh.
-
-### Specifications
+## Specifications
 
 - [Desktop Entry Specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/)
 - [Shared MIME Info Specification](https://specifications.freedesktop.org/shared-mime-info-spec/latest/)

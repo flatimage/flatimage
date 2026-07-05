@@ -34,9 +34,9 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     self.assertEqual(sorted(out.strip().splitlines()), [
-      "desktop.integrations.0=entry",
-      "desktop.integrations.1=mimetype",
-      "desktop.integrations.2=icon",
+      "desktop.integrations.show.0=entry",
+      "desktop.integrations.show.1=mimetype",
+      "desktop.integrations.show.2=icon",
     ])
 
   def test_integrations_set_replaces(self):
@@ -56,16 +56,16 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "show")
     self.assertEqual(sorted(out.strip().splitlines()), [
-      "desktop.integrations.0=entry",
-      "desktop.integrations.1=mimetype",
-      "desktop.integrations.2=icon",
+      "desktop.integrations.show.0=entry",
+      "desktop.integrations.show.1=mimetype",
+      "desktop.integrations.show.2=icon",
     ])
     self.assertEqual(code, 0)
     # Replace with just one
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "set", "entry")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "show")
-    self.assertEqual(out.strip().splitlines(), ["desktop.integrations.0=entry"])
+    self.assertEqual(out.strip().splitlines(), ["desktop.integrations.show.0=entry"])
     self.assertEqual(code, 0)
 
   def test_integrations_clear(self):
@@ -141,7 +141,7 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     self.assertEqual(code, 0)
     # Second run detects it is already integrated
     out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
-    self.assertIn("Skipping mime database update", err)
+    self.assertNotIn("Updating mime database", err)
     self.assertEqual(code, 0)
     self.check_entry(self.file_image, name, path_dir_xdg, self.assertTrue)
     # Copy binary to another path
@@ -154,7 +154,7 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     self.assertEqual(code, 0)
     self.check_entry(file_image, name, path_dir_xdg, self.assertTrue)
     out, err, code = run_cmd(str(file_image), "fim-exec", "echo")
-    self.assertIn("Skipping mime database update", err)
+    self.assertNotIn("Updating mime database", err)
     self.assertEqual(code, 0)
     os.environ["FIM_DEBUG"] = "0"
 
@@ -169,8 +169,8 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     self.assertEqual(code, 0)
     self.check_enabled_options(name, self.assertTrue, self.assertTrue, self.assertTrue)
 
-  def test_clear_removes_disk_artifacts(self):
-    """integrations clear followed by boot triggers removal of all on-disk artifacts"""
+  def test_clear_erases_disk_artifacts(self):
+    """integrations clear takes every on-disk artifact off the host as it runs"""
     name = "MyApp"
     path_dir_xdg = self.setup_xdg_data_home()
     self.make_json_setup(r'''"ENTRY","MIMETYPE","ICON"''', name)
@@ -182,12 +182,38 @@ class TestFimDesktopIntegrations(DesktopTestBase):
     self.check_mime(name, path_dir_xdg, self.assertTrue)
     self.check_icons(name, path_dir_xdg, "png", self.assertTrue)
     self.check_entry(self.file_image, name, path_dir_xdg, self.assertTrue)
-    # Clear active set
+    # The artifacts are gone when the command returns, with no boot in between
     out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "clear")
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    # Second boot reconciles by removing everything
+    self.check_mime(name, path_dir_xdg, self.assertFalse)
+    self.check_icons(name, path_dir_xdg, "png", self.assertFalse)
+    self.check_entry(self.file_image, name, path_dir_xdg, self.assertFalse)
+    # And a boot with an empty set leaves the host as it is
     out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
     self.assertEqual(code, 0)
     self.check_mime(name, path_dir_xdg, self.assertFalse)
     self.check_icons(name, path_dir_xdg, "png", self.assertFalse)
     self.check_entry(self.file_image, name, path_dir_xdg, self.assertFalse)
+
+  def test_set_erases_the_dropped_items(self):
+    """integrations set takes the artifacts of the items it drops off the host, and keeps the ones it names"""
+    name = "MyApp"
+    path_dir_xdg = self.setup_xdg_data_home()
+    self.make_json_setup(r'''"ENTRY","MIMETYPE","ICON"''', name)
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "manifest", "set", str(self.file_desktop))
+    self.assertEqual(code, 0)
+    out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    self.check_mime(name, path_dir_xdg, self.assertTrue)
+    self.check_icons(name, path_dir_xdg, "png", self.assertTrue)
+    self.check_entry(self.file_image, name, path_dir_xdg, self.assertTrue)
+    # Dropping mimetype and icon erases theirs, and leaves the entry installed
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "integrations", "set", "entry")
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    self.check_mime(name, path_dir_xdg, self.assertFalse)
+    self.check_icons(name, path_dir_xdg, "png", self.assertFalse)
+    self.check_entry(self.file_image, name, path_dir_xdg, self.assertTrue)

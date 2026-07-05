@@ -48,7 +48,9 @@ class TestFimEnvAdd(EnvTestBase):
     runtime_env["SOMETHING"] = "ELSE"
     out,err,code = run_cmd(self.file_image, "fim-env", "list", env=runtime_env)
     lines = out.splitlines()
-    self.assertEqual(lines[0], "env.NAME=WORLD")
-    self.assertEqual(lines[1], "env.TEST=ELSE")
+    self.assertEqual(lines[0], "env.list.0.name=NAME")
+    self.assertEqual(lines[1], "env.list.0.value=WORLD")
+    self.assertEqual(lines[2], "env.list.1.name=TEST")
+    self.assertEqual(lines[3], "env.list.1.value=ELSE")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

@@ -4,130 +4,99 @@ tags:
   - options
 ---
 
-# Configure Runtime Options
+# Configure Options
 
-## What is it?
+Options are additional FlatImage features to enable.
 
-The `fim-options` command toggles boolean runtime behaviors stored as a single bitfield in the binary's reserved space. The active set is read at boot to decide whether to mount CIOPFS (case-insensitive paths) and whether to fire `notify-send` on container start.
+## Options
 
-## Available Options
+**`casefold`** — the container's paths are matched case-insensitively, through CIOPFS.
 
-### casefold
+**`notify`** — each launch sends a desktop notification announcing the application, carrying the icon that [`fim-desktop`](./desktop.md) installed.
 
-Enable case-insensitive path lookup (CIOPFS) inside the container. Critical for Wine / Proton compatibility.
+**`all`** — every option above. It stands alone in a command, and cannot be combined with the others.
 
-**Effects:**
+## Commands
 
-- A CIOPFS layer is stacked on top of the container filesystem at boot.
-- Cannot be combined with the `builtin` overlay backend. There is no automatic fallback: enabling `casefold` while the overlay is `builtin` makes boot fail with `E::casefold is incompatible with builtin overlay`. Set a FUSE backend first with `fim-overlay set unionfs` (or `overlayfs`).
-
-**Example:**
-
-```bash
-./app.flatimage fim-options add casefold
-```
-
----
-
-### notify
-
-Fire a `notify-send` desktop notification when the container starts.
-
-**Effects:**
-
-- A `notify-send` invocation is run with the application's icon and name on container boot.
-- Requires `notify-send` to be available on the host.
-
-**Example:**
-
-```bash
-./app.flatimage fim-options add notify
-```
-
----
-
-### all
-
-Special value that enables every option. Cannot be combined with others.
-
-**Example:**
-
-```bash
-./app.flatimage fim-options add all
-```
-
-## How to Use
-
-Use `./app.flatimage fim-help options` to print the usage:
+The commands govern which options the image launches with.
 
 ```txt
-fim-options : Toggle runtime options (casefold filesystem, startup notification)
-Note: Options: casefold, notify, all
-Usage: fim-options <add|del|set> <options...>
-  <add> : Enable one or more options
-  <del> : Disable one or more options
-  <set> : Replace all enabled options with the specified set
-  <options...> : One or more options
-Example: fim-options add casefold notify
-Example: fim-options set casefold
-Note: The 'all' option enables every option and cannot be combined with others
-Usage: fim-options <list|clear>
-  <list> : Lists the currently enabled options
-  <clear> : Disable all options
+fim-options
+├── add <options...>              Enable options, keeping the enabled ones
+├── del <options...>              Disable options
+├── set <options...>              Enable exactly these options
+├── list [--format=<plain|json>]  Print the enabled options
+└── clear                         Disable every option
 ```
 
-### Add
+**Adding Options**
+
+Enables the named options, and leaves the ones already enabled as they are.
 
 ```bash
 ./app.flatimage fim-options add casefold
 ./app.flatimage fim-options add casefold notify
 ```
 
-Existing options are preserved.
+**Deleting Options**
 
-### Set (replace)
-
-```bash
-./app.flatimage fim-options set casefold
-```
-
-All previous options are removed; only the specified ones remain.
-
-### Delete
+Disables the named options.
 
 ```bash
 ./app.flatimage fim-options del notify
 ```
 
-### List
+**Setting the Options**
+
+Enables exactly the named options, so an option left out of the command ends up disabled.
 
 ```bash
-./app.flatimage fim-options list
+./app.flatimage fim-options set casefold
 ```
 
-### Clear
+**Listing the Options**
+
+Prints the enabled options in [Shout](../../architecture/cli.md) form by default, and as JSON under `--format=json`. An image with no option enabled prints zero bytes.
+
+```bash
+$ ./app.flatimage fim-options list
+options.list.0=casefold
+options.list.1=notify
+```
+
+```bash
+$ ./app.flatimage fim-options list --format=json
+[
+  "casefold",
+  "notify"
+]
+```
+
+**Clearing the Options**
+
+Disables every option.
 
 ```bash
 ./app.flatimage fim-options clear
 ```
 
-## Per-invocation Override
+## Ephemeral options
 
-The `FIM_OPTIONS` environment variable overrides the persistent slot for one invocation:
+`FIM_OPTIONS` overrides the stored set, it is a colon-separated list.
 
 ```bash
-# Force casefold on for this run only
-FIM_OPTIONS=casefold ./app.flatimage
-
-# Both options
 FIM_OPTIONS=casefold:notify ./app.flatimage
-
-# Explicit empty set (disable both)
-FIM_OPTIONS= ./app.flatimage
+FIM_OPTIONS= ./app.flatimage                  # this launch enables no option at all
 ```
 
-When `FIM_OPTIONS` is set, the persistent slot is ignored. Tokens are case-insensitive; unknown tokens are silently ignored. The persistent slot is unchanged by env-var overrides.
+## Examples
 
-## How it Works
+**Announcing the Application on Launch**
 
-The active set is stored as a `uint64_t` bitfield in reserved space (`casefold` = bit 0, `notify` = bit 1). At boot, `Flags::create()` calls `Options::contains(Option::CASEFOLD)` and `Options::contains(Option::NOTIFY)` to populate the runtime flags; `contains` is env-aware and consults `FIM_OPTIONS` before falling back to the bitfield.
+```bash
+./app.flatimage fim-desktop manifest set ./desktop.json
+# Temporary
+FIM_OPTIONS=casefold ./app.flatimage
+# Permanent (option is baked into the FlatImage)
+./app.flatimage fim-options add notify
+```

@@ -4,13 +4,13 @@
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
-                <mxCell id="title" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b&gt;BUILTIN overlay: root only in upper directory&lt;/b&gt;&lt;/font&gt;&lt;br&gt;&lt;i&gt;Bwrap::setup() + Bwrap::run() — bwrap.hpp&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontSize=11;" parent="1" vertex="1">
+                <mxCell id="title" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b&gt;BUILTIN overlay: root only in upper directory&lt;/b&gt;&lt;/font&gt;&lt;br&gt;&lt;i&gt;Launch::native_overlay() + Launch::assemble() — sandbox/launch.rs&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontSize=11;" parent="1" vertex="1">
                     <mxGeometry x="160" y="-10" width="450" height="40" as="geometry"/>
                 </mxCell>
-                <mxCell id="resolve" value="&lt;b&gt;resolve_root()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;returns roots/alpine-v3.21&lt;br&gt;(always upper for BUILTIN)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="resolve" value="&lt;b&gt;root_view()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;returns roots/alpine-v3.21&lt;br&gt;(always upper for BUILTIN)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="10" y="42.5" width="180" height="50" as="geometry"/>
                 </mxCell>
-                <mxCell id="scan" value="&lt;b&gt;setup(): scan layers&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;for each mounted layer:&lt;br&gt;check layers/N/alpine-v3.21 exists&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="scan" value="&lt;b&gt;native_overlay(): scan layers&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;for each mounted layer:&lt;br&gt;check layers/N/alpine-v3.21 exists&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="220" y="42.5" width="200" height="50" as="geometry"/>
                 </mxCell>
                 <mxCell id="e1" style="html=1;" parent="1" source="resolve" target="scan" edge="1">
@@ -28,7 +28,7 @@
                 <mxCell id="e3" style="html=1;" parent="1" source="notfound" target="check_upper" edge="1">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="nullopt" value="&lt;b&gt;m_overlay = nullopt&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;root_layers empty, no --overlay&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="nullopt" value="&lt;b&gt;overlay = None&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;root_layers empty, no --overlay&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="510" y="210" width="160" height="45" as="geometry"/>
                 </mxCell>
                 <mxCell id="e4" value="yes" style="html=1;fontSize=9;" parent="1" source="check_upper" target="nullopt" edge="1">
@@ -40,13 +40,13 @@
                 <mxCell id="e4b" value="no" style="html=1;fontSize=9;" parent="1" source="check_upper" target="error" edge="1">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="run_check" value="&lt;b&gt;run(): m_overlay?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="run_check" value="&lt;b&gt;assemble(): overlay set?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="510" y="280" width="160" height="60" as="geometry"/>
                 </mxCell>
                 <mxCell id="e5" style="html=1;" parent="1" source="nullopt" target="run_check" edge="1">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="bind" value="&lt;b&gt;--bind roots/alpine-v3.21 /&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;Uses path_dir_root from resolve_root()&lt;br&gt;directly as the container root&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="bind" value="&lt;b&gt;--bind roots/alpine-v3.21 /&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;Uses path_dir_root from root_view()&lt;br&gt;directly as the container root&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="460" y="370" width="260" height="50" as="geometry"/>
                 </mxCell>
                 <mxCell id="e6" value="no" style="html=1;fontSize=9;" parent="1" source="run_check" target="bind" edge="1">

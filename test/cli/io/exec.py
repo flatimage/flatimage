@@ -12,7 +12,7 @@ from cli.test_runner import run_cmd_raw
 from cli.io.common import assert_parser_error
 
 
-# Verbatim text printed by executor.hpp:79-90 when no root is configured.
+# Verbatim text printed by parser/executor.rs when no root is configured.
 NO_ROOT_STDERR = (
   "No root system configured.\n"
   "Initialize one with:\n"

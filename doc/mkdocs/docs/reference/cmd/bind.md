@@ -6,275 +6,167 @@ tags:
 
 # Bind Host Paths
 
-## What is it?
+A binding makes one path from the host — a directory, a file, or a device — visible inside the container, at a path of your choosing and with the access you grant it. Bindings are stored inside the FlatImage file, so they travel with the application, and they are applied to the container on every launch.
 
-The `fim-bind` command allows you to make specific files, directories, or devices from your host system available inside the FlatImage container. This is useful when you need access to specific resources that aren't covered by the standard [permission system](./perms.md).
+## Binding Token
 
-**Use Cases:**
+One binding is one token, `<src>:<dst>:<mode>`, with exactly two colons and no empty part.
 
-- Mount external storage or specific directories
-- Access hardware devices not covered by standard permissions
-- Share configuration files between host and container
-- Provide read-only access to data
+| Part | Meaning |
+|---|---|
+| `<src>` | The path on the host |
+| `<dst>` | The path it appears at inside the container.
+| `<mode>` | `ro`, `rw`, or `dev`, matched case-insensitively |
 
-## How to Use
+The three modes:
 
-You can use `./app.flatimage fim-help bind` to get the following usage details:
+- **`ro`** — the application reads the path, and writes to it fail.
+- **`rw`** — the application reads and writes the path, and what it writes lands on the host. A deletion inside the container deletes the host's file.
+- **`dev`** — the path is a device node, and the application drives the device behind it.
 
-```txt
-fim-bind : Bind paths from the host to inside the container
-Usage: fim-bind <add> <src>:<dst>:<mode>...
-  <add> : Add one or more bindings
-  <src:dst:mode> : Host path : container path : ro|rw|dev
-Usage: fim-bind <set> <src>:<dst>:<mode>...
-  <set> : Replace all bindings with one or more new ones
-  <src:dst:mode> : Host path : container path : ro|rw|dev
-Usage: fim-bind <del> <index>
-  <del> : Deletes a binding with the specified index
-  <index> : Index of the binding to erase
-Usage: fim-bind <list>
-  <list> : Lists current bindings
-Usage: fim-bind <clear>
-  <clear> : Removes all bindings
-Note: Source / destination paths containing literal ':' are not supported
-```
-
-**Binding Token:**
-
-Each binding is encoded as a single colon-separated token: `<src>:<dst>:<mode>`.
-
-- `<src>` — host path
-- `<dst>` — container path
-- `<mode>` — one of `ro` (read-only), `rw` (read-write), `dev` (device)
-
-`add` and `set` are variadic: pass any number of `<src>:<dst>:<mode>` tokens in one call.
-
-### Bind a Device
-
-Make hardware devices available inside the container:
+Both paths are shell-expanded at launch, so `$HOME` in a token resolves to the home directory of whoever runs the application, on whichever machine they run it. Quote the token when configuring it, so that the configuring shell leaves the variable intact:
 
 ```bash
-# Bind a specific device
-./app.flatimage fim-bind add /dev/video0:/dev/video0:dev
-```
-
-This makes `/dev/video0` (typically a webcam) accessible inside the container at the same path.
-
-**Example: Access a custom USB device**
-
-```bash
-# Bind a USB device
-./app.flatimage fim-bind add /dev/ttyUSB0:/dev/ttyUSB0:dev
-```
-
-### Bind a Read-Only Directory
-
-Mount directories as read-only when you want to access files without risking modification:
-
-```bash
-# Bind your Music directory as read-only
 ./app.flatimage fim-bind add '$HOME/Music:/Music:ro'
 ```
 
-**Important:** The single quotes around the token prevent immediate shell expansion. The `$HOME` variable will be expanded when the FlatImage runs, meaning:
-- Each user gets their own Music directory mounted
-- The binding adapts to different user environments automatically
+A source that is absent at launch is skipped, and the container starts without it. A path with a literal `:` in it has no representation in this token, which follows Docker's convention.
 
-**Example: Share a read-only data directory**
+## Commands
 
-```bash
-# Mount a shared data directory
-./app.flatimage fim-bind add /mnt/shared-data:/data:ro
+The commands govern the list of bindings the container is launched with: which host paths it carries, where they land, and their operation mode.
 
-# Access it from the container
-./app.flatimage fim-exec ls /data
+```txt
+fim-bind
+├── add <src:dst:mode>...          Append bindings to the list
+├── set <src:dst:mode>...          Replace the list with these bindings
+├── del <index>                    Remove the binding at an index
+├── list [--format=<plain|json>]   Print the configured bindings
+└── clear                          Empty the list
 ```
 
-### Bind a Read-Write Directory
+**Adding Bindings**
 
-Use read-write bindings when the container needs to modify host files:
+Takes one or more arguments and appends them to the list, keeping the previous ones. Each new binding lands at the end, which is where its index comes from.
 
 ```bash
-# Bind your Documents folder with write access
-./app.flatimage fim-bind add '$HOME/Documents:/Documents:rw'
+./app.flatimage fim-bind add /dev/video0:/dev/video0:dev
+./app.flatimage fim-bind add '$HOME/Music:/Music:ro' '$HOME/Documents:/Documents:rw'
 ```
 
-The container can now read from and write to `~/Documents` through the `/Documents` path.
+**Replacing the Bindings**
 
-**Example: Working with project files**
+Takes one or more arguments and makes them the whole list, so the bindings configured before it are gone.
 
 ```bash
-# Mount your project directory
+./app.flatimage fim-bind set /etc/resolv.conf:/etc/resolv.conf:ro '$HOME:/home:rw'
+```
+
+**Deleting a Binding**
+
+Takes the index of one binding, as printed by `list`, and removes it. The bindings after it move up to fill the gap, so their indices change. An index past the end of the list is an error: `No element with index '<index>' found`.
+
+```bash
+./app.flatimage fim-bind del 1
+```
+
+**Listing the Bindings**
+
+Prints the bindings in [Shout](../../architecture/cli.md) form by default, and as JSON under `--format=json`. An empty list prints zero bytes. The index in each key is the one `del` takes.
+
+```bash
+$ ./app.flatimage fim-bind list
+bind.list.0.dst=/dev/video0
+bind.list.0.src=/dev/video0
+bind.list.0.type=dev
+bind.list.1.dst=/Music
+bind.list.1.src=$HOME/Music
+bind.list.1.type=ro
+```
+
+`--format=json` carries the same bindings as an array of records:
+
+```bash
+$ ./app.flatimage fim-bind list --format=json
+[
+  {
+    "src": "/dev/video0",
+    "dst": "/dev/video0",
+    "type": "dev"
+  },
+  {
+    "src": "$HOME/Music",
+    "dst": "/Music",
+    "type": "ro"
+  }
+]
+```
+
+The stored source is printed as it was configured, unexpanded: `$HOME/Music` is what the container expands at launch.
+
+**Clearing the Bindings**
+
+Empties the list, so the container is launched with the permissions alone.
+
+```bash
+./app.flatimage fim-bind clear
+```
+
+## Examples
+
+**A Webcam**
+
+The device node the application opens, at the same path it expects it on:
+
+```bash
+./app.flatimage fim-bind add /dev/video0:/dev/video0:dev
+```
+
+**A Read-Only Music Library**
+
+The library is readable inside the container, and writes to it fail. The token is quoted so that `$HOME` reaches the FlatImage intact, and expands to the home directory at runtime:
+
+```bash
+./app.flatimage fim-bind add '$HOME/Music:/Music:ro'
+./app.flatimage fim-exec ls /Music
+```
+
+**A Read-Write Project Directory**
+
+The editor inside the container writes to the project on the host:
+
+```bash
 ./app.flatimage fim-bind add '$HOME/projects/myapp:/workspace:rw'
-
-# Edit files from the container
 ./app.flatimage fim-exec vim /workspace/main.cpp
 ```
 
-**Warning:** Be cautious with read-write bindings. The container has full access to modify or delete files in the bound directory.
+**Several Bindings at Once**
 
-### Add Multiple Bindings at Once
-
-Both `add` and `set` accept multiple tokens in one invocation:
+`add` and `set` both take as many tokens as you pass them:
 
 ```bash
-# Add three bindings at once
 ./app.flatimage fim-bind add \
   '$HOME/Music:/Music:ro' \
   '$HOME/Documents:/Documents:rw' \
   /dev/video0:/dev/video0:dev
 ```
 
-### Replace the Whole Set
+**Removing One Binding**
 
-Use `set` to overwrite the existing list with a new one (existing bindings are removed first):
-
-```bash
-# Replace all bindings with these two
-./app.flatimage fim-bind set \
-  /etc/resolv.conf:/etc/resolv.conf:ro \
-  '$HOME:/home:rw'
-```
-
-### List Current Bindings
-
-View all configured bindings:
+The index comes from `list`, and the list closes the gap afterwards:
 
 ```bash
-./app.flatimage fim-bind list
+$ ./app.flatimage fim-bind list
+bind.list.0.dst=/dev/video0
+bind.list.0.src=/dev/video0
+bind.list.0.type=dev
+bind.list.1.dst=/Music
+bind.list.1.src=$HOME/Music
+bind.list.1.type=ro
+
+$ ./app.flatimage fim-bind del 1
+$ ./app.flatimage fim-bind list
+bind.list.0.dst=/dev/video0
+bind.list.0.src=/dev/video0
+bind.list.0.type=dev
 ```
-
-**Example output** (default `plain` format — dotted `KEY=VALUE` under the `bind` namespace, keys lex-sorted):
-
-```
-bind.0.dst=/dev/video0
-bind.0.src=/dev/video0
-bind.0.type=dev
-bind.1.dst=/Music
-bind.1.src=$HOME/Music
-bind.1.type=ro
-bind.2.dst=/Documents
-bind.2.src=$HOME/Documents
-bind.2.type=rw
-```
-
-Pass `--format=json` for the namespaced JSON form (`{"bind":[{…}]}`, an array).
-
-The output shows, for each binding:
-
-- **Index** - The position (`bind.<N>.`) used to reference this binding (for deletion)
-- **src** - The host path being bound
-- **dst** - Where it appears in the container
-- **type** - The binding type (ro, rw, or dev)
-
-### Delete a Binding
-
-Remove a binding using its index:
-
-```bash
-# Delete binding at index 1
-./app.flatimage fim-bind del 1
-
-# Verify it's removed
-./app.flatimage fim-bind list
-```
-
-**Example:**
-
-```bash
-# Before deletion
-./app.flatimage fim-bind list
-bind.0.dst=/dev/video0
-bind.0.src=/dev/video0
-bind.0.type=dev
-bind.1.dst=/Music
-bind.1.src=$HOME/Music
-bind.1.type=ro
-
-# Delete the Music binding
-./app.flatimage fim-bind del 1
-
-# After deletion
-./app.flatimage fim-bind list
-bind.0.dst=/dev/video0
-bind.0.src=/dev/video0
-bind.0.type=dev
-```
-
-### Clear All Bindings
-
-Remove every binding at once:
-
-```bash
-./app.flatimage fim-bind clear
-
-# Verify
-./app.flatimage fim-bind list
-```
-
-### Bindings vs Permissions
-
-**When to use bindings:**
-
-- Need access to specific paths not covered by permissions
-- Want fine-grained control over what's accessible
-- Need to mount paths at custom locations in the container
-- Working with specific hardware devices
-
-**When to use permissions:**
-
-- Need common functionality (display, audio, network, etc.)
-- Want simple, predefined access patterns
-- Prefer standard behavior across different systems
-
-**Example:** Instead of binding `/run/user/1000/pulse/native` manually, use the `audio` permission which handles this automatically.
-
-### Tips and Best Practices
-
-**Use Variable Expansion for Portability**
-
-```bash
-# Good - adapts to different users
-./app.flatimage fim-bind add '$HOME/data:/data:ro'
-
-# Less portable - hardcoded to specific user
-./app.flatimage fim-bind add /home/john/data:/data:ro
-```
-
-**Prefer Read-Only When Possible**
-
-```bash
-# If you only need to read, use ro
-./app.flatimage fim-bind add '$HOME/photos:/photos:ro'
-```
-
-This prevents accidental modification and improves security.
-
-**Bind Only What You Need**
-
-```bash
-# Good - specific access
-./app.flatimage fim-bind add '$HOME/Documents/work:/work-docs:ro'
-
-# Overly broad - exposes everything
-./app.flatimage fim-bind add '$HOME:/home:rw'
-```
-
-**Limitation: Colons in Paths**
-
-Source or destination paths containing a literal `:` cannot be expressed in this token format. This matches docker's convention. If you have such a path, rename or symlink it first.
-
-## How it Works
-
-FlatImage uses [bubblewrap's](https://github.com/containers/bubblewrap) bind mount mechanisms to make host resources available in the container. When you create a binding:
-
-1. The binding configuration is saved to the FlatImage binary
-2. On startup, FlatImage passes the binding to bubblewrap
-3. Bubblewrap creates the bind mount using Linux kernel facilities
-4. The resource appears at the specified path inside the container
-
-**Technical Details:**
-- Read-only bindings use `--ro-bind`
-- Read-write bindings use `--bind`
-- Device bindings use `--dev-bind` which also sets up device nodes properly
-- All bindings respect existing container security boundaries

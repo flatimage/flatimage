@@ -19,8 +19,8 @@ class TestMultipleInstances(unittest.TestCase):
   """One live instance per *data dir*, regardless of overlay backend.
 
   A second instance that shares a data dir with a live one is refused by the startup busy-check
-  (filesystems/utils.hpp::wait_busy scans the per-data-dir work/<pid> registry); on a different
-  FIM_DIR_DATA it runs concurrently. Both are verified across the full backend matrix
+  (filesystems/registry.rs::Registry::wait_idle scans the per-data-dir work/<pid> registry); on a
+  different FIM_DIR_DATA it runs concurrently. Both are verified across the full backend matrix
   (holder backend x launcher backend), since the guard is backend-agnostic.
   """
 

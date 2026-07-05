@@ -29,18 +29,18 @@ Inside the container, use `fim_portal` to run host commands:
 ./app.flatimage
 
 # Inside container - check if host has a command
-[flatimage] / > fim_portal sh -c 'command -v firefox'
+[debian-bookworm] / > fim_portal sh -c 'command -v firefox'
 # Output: /usr/bin/firefox
 
 # The return code is also forwarded
-[flatimage] / > echo $?
+[debian-bookworm] / > echo $?
 # Output: 0
 
 # Run host application
-[flatimage] / > fim_portal firefox
+[debian-bookworm] / > fim_portal firefox
 
 # Run with arguments
-[flatimage] / > fim_portal firefox https://example.com
+[debian-bookworm] / > fim_portal firefox https://example.com
 ```
 
 ### Host-to-Guest: Running Container Commands from Host
@@ -66,13 +66,13 @@ one already running for the current data directory (one instance per data dir).
 
 ```bash
 # Inside container
-[flatimage] / > fim_portal whoami
+[debian-bookworm] / > fim_portal whoami
 # Output: user
 
-[flatimage] / > fim_portal uname -r
+[debian-bookworm] / > fim_portal uname -r
 # Output: 6.1.0-40-amd64
 
-[flatimage] / > fim_portal sh -c 'cat /etc/*-release'
+[debian-bookworm] / > fim_portal sh -c 'cat /etc/*-release'
 # Output:
 # NAME="Arch Linux"
 # PRETTY_NAME="Arch Linux"
@@ -86,13 +86,13 @@ Edit container files with host editor:
 
 ```bash
 # Edit container file with host vim
-[flatimage] / > fim_portal vim /tmp/container-file.txt
+[debian-bookworm] / > fim_portal vim /tmp/container-file.txt
 
 # Use host VS Code
-[flatimage] / > fim_portal code /workspace/project
+[debian-bookworm] / > fim_portal code /workspace/project
 
 # Open host browser
-[flatimage] / > fim_portal xdg-open https://example.com
+[debian-bookworm] / > fim_portal xdg-open https://example.com
 ```
 
 ### Host-to-Guest Examples
@@ -137,17 +137,17 @@ Both portal directions support standard I/O redirection:
 
 ```bash
 # Pipe to host command
-[flatimage] / > echo "test" | fim_portal cat
+[debian-bookworm] / > echo "test" | fim_portal cat
 test
 
 # Redirect output
-[flatimage] / > fim_portal echo "data" > /tmp/output.txt
+[debian-bookworm] / > fim_portal echo "data" > /tmp/output.txt
 
 # Redirect error
-[flatimage] / > fim_portal some-command 2> /tmp/errors.txt
+[debian-bookworm] / > fim_portal some-command 2> /tmp/errors.txt
 
 # Pipe between container and host
-[flatimage] / > cat /container/data.txt | fim_portal grep pattern
+[debian-bookworm] / > cat /container/data.txt | fim_portal grep pattern
 ```
 
 ### Host-to-Guest I/O
@@ -175,13 +175,13 @@ Both mechanisms preserve exit codes from executed commands:
 
 ```bash
 # Successful command
-[flatimage] / > fim_portal true
-[flatimage] / > echo $?
+[debian-bookworm] / > fim_portal true
+[debian-bookworm] / > echo $?
 0
 
 # Failed command
-[flatimage] / > fim_portal false
-[flatimage] / > echo $?
+[debian-bookworm] / > fim_portal false
+[debian-bookworm] / > echo $?
 1
 ```
 

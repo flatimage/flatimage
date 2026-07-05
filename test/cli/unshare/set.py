@@ -23,7 +23,7 @@ class TestFimUnshareSet(UnshareTestBase):
     self.assertEqual(code, 0)
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "unshare.0=pid")
+    self.assertEqual(out.strip(), "unshare.list.0=pid")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -144,6 +144,6 @@ class TestFimUnshareSet(UnshareTestBase):
 
     # Verify only ipc is set
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "unshare.0=ipc")
+    self.assertEqual(out.strip(), "unshare.list.0=ipc")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)

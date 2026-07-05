@@ -8,7 +8,7 @@ parser error paths. flatroot delegation tests live under test/cli/root/.
 
 from cli.test_base import TestBase
 from cli.test_runner import run_cmd_raw
-from cli.io.common import assert_silent_success, assert_parser_error
+from cli.io.common import assert_silent_success, assert_parser_error, assert_runtime_error
 
 
 class TestIoFimRoot(TestBase):
@@ -26,7 +26,7 @@ class TestIoFimRoot(TestBase):
     out, err, code = run_cmd_raw(
       self.file_image, "fim-root", "system", "list", "--format=json"
     )
-    self.assertEqual(out, '{\n  "root": []\n}\n')
+    self.assertEqual(out, '[]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -42,7 +42,7 @@ class TestIoFimRoot(TestBase):
     out, err, code = run_cmd_raw(
       self.file_image, "fim-root", "system", "show", "--format=json"
     )
-    self.assertEqual(out, '{}\n')
+    self.assertEqual(out, 'null\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -53,11 +53,7 @@ class TestIoFimRoot(TestBase):
     out, err, code = run_cmd_raw(
       self.file_image, "fim-root", "system", "use", "nonexistent"
     )
-    self.assertEqual(out, "")
-    self.assertEqual(code, 125)
-    self.assertRegex(err,
-      r"^C::executor\.hpp::\d+::Root 'nonexistent' does not exist\n"
-      r"C::boot\.cpp::\d+::The program exited with an error\n$")
+    assert_runtime_error(self, out, err, code, "Root 'nonexistent' does not exist")
 
   # ----------------------------------------------------------- error paths
 

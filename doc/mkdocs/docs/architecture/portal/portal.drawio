@@ -16,31 +16,31 @@
                 <mxCell id="fork_child" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=2;" parent="1" vertex="1">
                     <mxGeometry x="40" y="540" width="520" height="430" as="geometry"/>
                 </mxCell>
-                <mxCell id="fork_child_label" value="&lt;b&gt;Fork Child&lt;/b&gt; (one per fim_portal invocation)&lt;br&gt;&lt;i&gt;child.hpp :: spawn()&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;forked by daemon on each message, runs on HOST&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="1" vertex="1">
+                <mxCell id="fork_child_label" value="&lt;b&gt;Fork Child&lt;/b&gt; (one per fim_portal invocation)&lt;br&gt;&lt;i&gt;portal/child.rs :: Runner::run()&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;forked by daemon on each message, runs on HOST&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="1" vertex="1">
                     <mxGeometry x="40" y="543" width="520" height="45" as="geometry"/>
                 </mxCell>
-                <mxCell id="grandchild" value="&lt;b&gt;Grandchild (the command)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;e.g. bash, vlc — via Subprocess::spawn()&lt;br&gt;PR_SET_PDEATHSIG → dies with fork child&lt;br&gt;&lt;br&gt;stdin  = stdin.fifo (O_RDONLY, dup2)&lt;br&gt;stdout = stdout.fifo (O_WRONLY, dup2)&lt;br&gt;stderr = stderr.fifo (O_WRONLY, dup2)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="grandchild" value="&lt;b&gt;Grandchild (the command)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;e.g. bash, vlc — hand-rolled fork + execve&lt;br&gt;PR_SET_PDEATHSIG → dies with fork child&lt;br&gt;&lt;br&gt;stdin  = stdin.fifo (O_RDONLY, dup2)&lt;br&gt;stdout = stdout.fifo (O_WRONLY, dup2)&lt;br&gt;stderr = stderr.fifo (O_WRONLY, dup2)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="60" y="600" width="240" height="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="write_pid" value="&lt;b&gt;write_fifo(pid, pid.fifo)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;grandchild's HOST PID&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="write_pid" value="&lt;b&gt;Fifo::write_i32(pid.fifo, pid)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;grandchild's HOST PID&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="60" y="735" width="240" height="35" as="geometry"/>
                 </mxCell>
-                <mxCell id="cmd_hb_writer" value="&lt;b&gt;Heartbeat Writer Thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;jthread(stop_token)&lt;br&gt;writes 1 byte / 100ms to heartbeat.fifo&lt;br&gt;stopped explicitly after wait() returns&lt;br&gt;→ sentinel gets EOF → exits&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="cmd_hb_writer" value="&lt;b&gt;Heartbeat Writer&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;heartbeat.rs :: Heartbeat::start_blocking()&lt;br&gt;writes 1 byte / 100ms to heartbeat.fifo&lt;br&gt;dropped after waitpid() returns&lt;br&gt;→ sentinel gets EOF → exits&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="324" y="715" width="220" height="80" as="geometry"/>
                 </mxCell>
-                <mxCell id="cmd_sig_monitor" value="&lt;b&gt;Signal Monitor Thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;jthread — read(signal.fifo)&lt;br&gt;reads int sig → kill(grandchild, sig)&lt;br&gt;works because both on HOST&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6d0de;strokeColor=#996185;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="cmd_sig_monitor" value="&lt;b&gt;Signal Monitor Thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;Runner::forward_signals() — read(signal.fifo)&lt;br&gt;reads int sig → kill(grandchild, sig)&lt;br&gt;works because both on HOST&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6d0de;strokeColor=#996185;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="328" y="803.5" width="220" height="70" as="geometry"/>
                 </mxCell>
-                <mxCell id="fork_wait" value="&lt;b&gt;child→wait()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;blocks until grandchild exits&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="fork_wait" value="&lt;b&gt;waitpid(grandchild)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;blocks until grandchild exits&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="60" y="785" width="240" height="35" as="geometry"/>
                 </mxCell>
-                <mxCell id="stop_hb" value="&lt;font style=&quot;font-size:9px;&quot;&gt;&lt;b&gt;thread_heartbeat = {};&lt;/b&gt;&lt;br&gt;stops heartbeat → sentinel EOF&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="stop_hb" value="&lt;font style=&quot;font-size:9px;&quot;&gt;&lt;b&gt;drop(heartbeat)&lt;/b&gt;&lt;br&gt;stops heartbeat → sentinel EOF&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="60" y="835" width="240" height="30" as="geometry"/>
                 </mxCell>
-                <mxCell id="write_exit" value="&lt;b&gt;write_fifo(code, exit.fifo)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="write_exit" value="&lt;b&gt;Fifo::write_i32(exit.fifo, code)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="60" y="880" width="240" height="30" as="geometry"/>
                 </mxCell>
-                <mxCell id="fork_exit" value="&lt;font style=&quot;font-size:9px;&quot;&gt;&lt;b&gt;_exit(0)&lt;/b&gt; — portal_daemon.cpp:166&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="fork_exit" value="&lt;font style=&quot;font-size:9px;&quot;&gt;&lt;b&gt;_exit(0)&lt;/b&gt; — fim_portal_daemon request fork&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="60" y="925" width="240" height="25" as="geometry"/>
                 </mxCell>
                 <mxCell id="seq1" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" parent="1" source="grandchild" target="write_pid" edge="1">
@@ -70,40 +70,40 @@
                 <mxCell id="dispatcher" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=2;" parent="1" vertex="1">
                     <mxGeometry x="950" y="286" width="520" height="681" as="geometry"/>
                 </mxCell>
-                <mxCell id="dispatcher_label" value="&lt;b&gt;Dispatcher (fim_portal)&lt;/b&gt;&lt;br&gt;&lt;i&gt;portal_dispatcher.cpp&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;reads FIM_DISPATCHER_CFG from env vars&lt;br&gt;sends message to HOST daemon's listen FIFO&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="1" vertex="1">
+                <mxCell id="dispatcher_label" value="&lt;b&gt;Dispatcher (fim_portal)&lt;/b&gt;&lt;br&gt;&lt;i&gt;bins/fim_portal&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;reads FIM_DISPATCHER_CFG from env vars&lt;br&gt;sends message to HOST daemon's listen FIFO&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="1" vertex="1">
                     <mxGeometry x="950" y="289" width="520" height="55" as="geometry"/>
                 </mxCell>
-                <mxCell id="proc_req" value="&lt;b&gt;process_request()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;1. Build Message(getpid(), cmd, fifo_dir, env)&lt;br&gt;2. fifo_create() — creates 7 FIFOs&lt;br&gt;3. send_message() → daemon listen FIFO&lt;br&gt;4. process_wait()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="proc_req" value="&lt;b&gt;Dispatcher::dispatch()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;1. Request::new() — builds Message(cmd, fifos, env)&lt;br&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;and creates the 7 FIFOs&lt;br&gt;2. Request::send() → daemon listen FIFO&lt;br&gt;3. Request::wait()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="970" y="351" width="260" height="75" as="geometry"/>
                 </mxCell>
                 <mxCell id="sig_handler" value="&lt;b&gt;signal_handler(sig)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;write(G_SIGNAL_FD, &amp;amp;sig, sizeof(sig))&lt;br&gt;async-signal-safe (POSIX)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6d0de;strokeColor=#996185;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="964" y="785" width="200" height="55" as="geometry"/>
                 </mxCell>
-                <mxCell id="proc_wait" value="&lt;b&gt;process_wait()&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;fontStyle=1;" parent="1" vertex="1">
+                <mxCell id="proc_wait" value="&lt;b&gt;Request::wait()&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;fontStyle=1;" parent="1" vertex="1">
                     <mxGeometry x="970" y="432" width="200" height="20" as="geometry"/>
                 </mxCell>
                 <mxCell id="read_pid" value="&lt;font style=&quot;font-size:9px;&quot;&gt;1. read pid.fifo → host PID (logging only)&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=middle;fillColor=none;strokeColor=none;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="980" y="452" width="260" height="20" as="geometry"/>
                 </mxCell>
-                <mxCell id="open_sig" value="&lt;font style=&quot;font-size:9px;&quot;&gt;2. open(signal.fifo, O_WRONLY) → G_SIGNAL_FD&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=middle;fillColor=none;strokeColor=none;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="open_sig" value="&lt;font style=&quot;font-size:9px;&quot;&gt;2. SignalBridge::connect(signal.fifo) → G_SIGNAL_FD&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=middle;fillColor=none;strokeColor=none;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="980" y="472" width="280" height="20" as="geometry"/>
                 </mxCell>
-                <mxCell id="sentinel" value="&lt;b&gt;Sentinel Process&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;3. fork() — same PID namespace&lt;br&gt;open(heartbeat.fifo, O_RDONLY)&lt;br&gt;while(read() &amp;gt; 0) {} — blocks on heartbeat&lt;br&gt;EOF → _exit(0)&lt;br&gt;&lt;br&gt;kill(sentinel_pid, 0) works from redirect threads&lt;br&gt;alive while grandchild alive&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="sentinel" value="&lt;b&gt;Sentinel Process&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;3. Sentinel::spawn() — fork(), same PID namespace&lt;br&gt;open(heartbeat.fifo, O_RDONLY)&lt;br&gt;while(read() &amp;gt; 0) {} — blocks on heartbeat&lt;br&gt;EOF → _exit(0)&lt;br&gt;&lt;br&gt;kill(sentinel_pid, 0) works from redirect threads&lt;br&gt;alive while grandchild alive&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="1250" y="446" width="200" height="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="redir_threads" value="&lt;b&gt;Redirect Threads&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;4. Three jthreads using sentinel_pid:&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="redir_threads" value="&lt;b&gt;Redirect Threads&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;4. Three threads using sentinel_pid:&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="970" y="495" width="260" height="30" as="geometry"/>
                 </mxCell>
-                <mxCell id="thread_stdin" value="&lt;b&gt;stdin thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;redirect_fd_to_file(sentinel_pid,&lt;br&gt;STDIN_FILENO, stdin.fifo)&lt;br&gt;terminal → stdin.fifo&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="thread_stdin" value="&lt;b&gt;stdin thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;Pump::new(sentinel_pid)&lt;br&gt;.fd_to_file(0, stdin.fifo)&lt;br&gt;terminal → stdin.fifo&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="970" y="535" width="160" height="65" as="geometry"/>
                 </mxCell>
-                <mxCell id="thread_stdout" value="&lt;b&gt;stdout thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;redirect_file_to_fd(sentinel_pid,&lt;br&gt;stdout.fifo, STDOUT_FILENO)&lt;br&gt;stdout.fifo → terminal&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="thread_stdout" value="&lt;b&gt;stdout thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;Pump::new(sentinel_pid)&lt;br&gt;.file_to_fd(stdout.fifo, 1)&lt;br&gt;stdout.fifo → terminal&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="970" y="608" width="160" height="65" as="geometry"/>
                 </mxCell>
-                <mxCell id="thread_stderr" value="&lt;b&gt;stderr thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;redirect_file_to_fd(sentinel_pid,&lt;br&gt;stderr.fifo, STDERR_FILENO)&lt;br&gt;stderr.fifo → terminal&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="thread_stderr" value="&lt;b&gt;stderr thread&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;Pump::new(sentinel_pid)&lt;br&gt;.file_to_fd(stderr.fifo, 2)&lt;br&gt;stderr.fifo → terminal&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="970" y="686" width="160" height="65" as="geometry"/>
                 </mxCell>
-                <mxCell id="kill_loop" value="&lt;b&gt;fd.hpp :: redirect_fd_to_fd()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;while(kill(sentinel_pid, 0) == 0&lt;br&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;and f_rw(fd_src, fd_dst))&lt;br&gt;{ sleep(50ms); }&lt;br&gt;&lt;br&gt;sentinel alive → loop runs&lt;br&gt;sentinel dead → loop exits&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="kill_loop" value="&lt;b&gt;internal/pump.rs :: Pump::fd_to_fd()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;while kill(sentinel_pid, 0) == 0:&lt;br&gt;&amp;nbsp;&amp;nbsp;poll(fd_src, 100ms) → pump bytes&lt;br&gt;then poll(0ms)-gated drain of buffered bytes&lt;br&gt;&lt;br&gt;sentinel alive → loop runs&lt;br&gt;sentinel dead → loop exits&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="1265" y="590.5" width="200" height="100" as="geometry"/>
                 </mxCell>
                 <mxCell id="cleanup" value="&lt;font style=&quot;font-size:9px;&quot;&gt;5. waitpid(sentinel_pid) — cleanup zombie&lt;br&gt;6. close(G_SIGNAL_FD)&lt;br&gt;7. read(exit.fifo) → exit code&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=middle;fillColor=none;strokeColor=none;fontSize=10;" parent="1" vertex="1">
@@ -256,19 +256,19 @@
                 <mxCell id="flatimage" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;" parent="3" vertex="1">
                     <mxGeometry width="520" height="200" as="geometry"/>
                 </mxCell>
-                <mxCell id="flatimage_label" value="&lt;b&gt;flatimage process&lt;/b&gt;&lt;br&gt;&lt;i&gt;sandbox.hpp :: start()&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=12;" parent="3" vertex="1">
+                <mxCell id="flatimage_label" value="&lt;b&gt;FlatImage process&lt;/b&gt;&lt;br&gt;&lt;i&gt;Launch::start() — sandbox/launch.rs&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=12;" parent="3" vertex="1">
                     <mxGeometry y="5" width="520" height="30" as="geometry"/>
                 </mxCell>
-                <mxCell id="hb_host_writer" value="&lt;b&gt;Heartbeat Writer&lt;/b&gt;&lt;br&gt;(host daemon)&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;jthread, 1 byte / 100ms&lt;br&gt;portal.hpp :: heartbeat_start()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="3" vertex="1">
+                <mxCell id="hb_host_writer" value="&lt;b&gt;Heartbeat Writer&lt;/b&gt;&lt;br&gt;(host daemon)&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;thread, 1 byte / 100ms&lt;br&gt;portal/heartbeat.rs :: Heartbeat::start()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="3" vertex="1">
                     <mxGeometry x="20" y="122.5" width="170" height="65" as="geometry"/>
                 </mxCell>
-                <mxCell id="hb_guest_writer" value="&lt;b&gt;Heartbeat Writer&lt;/b&gt;&lt;br&gt;(guest daemon)&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;jthread, 1 byte / 100ms&lt;br&gt;portal.hpp :: heartbeat_start()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="3" vertex="1">
+                <mxCell id="hb_guest_writer" value="&lt;b&gt;Heartbeat Writer&lt;/b&gt;&lt;br&gt;(guest daemon)&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;thread, 1 byte / 100ms&lt;br&gt;portal/heartbeat.rs :: Heartbeat::start()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="3" vertex="1">
                     <mxGeometry x="280" y="122.5" width="170" height="65" as="geometry"/>
                 </mxCell>
-                <mxCell id="portal_spawn" value="&lt;b&gt;ns_portal::spawn()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;portal.hpp — double-forks HOST daemon&lt;br&gt;via .with_daemon()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="3" vertex="1">
+                <mxCell id="portal_spawn" value="&lt;b&gt;Daemon::spawn()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;portal/daemon.rs — double-forks HOST daemon&lt;br&gt;via spawn_detached()&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="3" vertex="1">
                     <mxGeometry x="5" y="45" width="200" height="55" as="geometry"/>
                 </mxCell>
-                <mxCell id="setup_portal" value="&lt;b&gt;setup_portal()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;sandbox.hpp — sets env vars:&lt;br&gt;FIM_DISPATCHER_CFG (→ HOST daemon FIFO)&lt;br&gt;FIM_DAEMON_CFG (guest daemon config)&lt;br&gt;FIM_DAEMON_LOG (guest daemon logs)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="3" vertex="1">
+                <mxCell id="setup_portal" value="&lt;b&gt;setup_portal()&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;sandbox/launch.rs — sets env vars:&lt;br&gt;FIM_DISPATCHER_CFG (→ HOST daemon FIFO)&lt;br&gt;FIM_DAEMON_CFG (guest daemon config)&lt;br&gt;FIM_DAEMON_LOG (guest daemon logs)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="3" vertex="1">
                     <mxGeometry x="235" y="45" width="260" height="70" as="geometry"/>
                 </mxCell>
                 <mxCell id="e_hb_host_w" value="write" style="html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;fontSize=8;strokeColor=#d6b656;" parent="1" source="hb_host_writer" target="fifo_hb_host" edge="1">
@@ -292,7 +292,7 @@
                 <mxCell id="guest_daemon" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;" parent="5" vertex="1">
                     <mxGeometry width="250" height="180" as="geometry"/>
                 </mxCell>
-                <mxCell id="guest_daemon_label" value="&lt;b&gt;GUEST Daemon&lt;/b&gt;&lt;br&gt;&lt;i&gt;portal_daemon.cpp&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;launched inside bwrap via:&lt;br&gt;nohup fim_portal_daemon &amp;amp; disown&lt;br&gt;reads FIM_DAEMON_CFG from env vars&lt;br&gt;(set by setup_portal())&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="5" vertex="1">
+                <mxCell id="guest_daemon_label" value="&lt;b&gt;GUEST Daemon&lt;/b&gt;&lt;br&gt;&lt;i&gt;bins/fim_portal_daemon&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;launched inside bwrap via:&lt;br&gt;nohup fim_portal_daemon &amp;amp; disown&lt;br&gt;reads FIM_DAEMON_CFG from env vars&lt;br&gt;(set by setup_portal())&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="5" vertex="1">
                     <mxGeometry y="3" width="250" height="80" as="geometry"/>
                 </mxCell>
                 <mxCell id="hb_guest_monitor" value="&lt;b&gt;Heartbeat Monitor&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;poll(500ms) on guest.heartbeat.fifo&lt;br&gt;EOF/timeout → SIGTERM self&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="5" vertex="1">
@@ -320,13 +320,13 @@
                 <mxCell id="host_daemon" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;" parent="7" vertex="1">
                     <mxGeometry width="250" height="230" as="geometry"/>
                 </mxCell>
-                <mxCell id="host_daemon_label" value="&lt;b&gt;HOST Daemon&lt;/b&gt;&lt;br&gt;&lt;i&gt;portal_daemon.cpp&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;double-forked, detached from terminal&lt;br&gt;reads FIM_DAEMON_CFG, FIM_DAEMON_LOG&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="7" vertex="1">
+                <mxCell id="host_daemon_label" value="&lt;b&gt;HOST Daemon&lt;/b&gt;&lt;br&gt;&lt;i&gt;bins/fim_portal_daemon&lt;/i&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;double-forked, detached from terminal&lt;br&gt;reads FIM_DAEMON_CFG, FIM_DAEMON_LOG&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=top;fillColor=none;strokeColor=none;fontSize=11;" parent="7" vertex="1">
                     <mxGeometry y="3" width="250" height="60" as="geometry"/>
                 </mxCell>
-                <mxCell id="hb_host_monitor" value="&lt;b&gt;Heartbeat Monitor&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;jthread — poll(500ms timeout)&lt;br&gt;on {mode}.heartbeat.fifo&lt;br&gt;EOF/timeout → SIGTERM self&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="7" vertex="1">
+                <mxCell id="hb_host_monitor" value="&lt;b&gt;Heartbeat Monitor&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;thread — poll(500ms timeout)&lt;br&gt;on {mode}.heartbeat.fifo&lt;br&gt;EOF/timeout → SIGTERM self&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="7" vertex="1">
                     <mxGeometry x="15" y="70" width="220" height="60" as="geometry"/>
                 </mxCell>
-                <mxCell id="daemon_listen" value="&lt;b&gt;Listen Loop&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;read(host.fifo, O_RDONLY|O_NONBLOCK)&lt;br&gt;+ dummy O_WRONLY fd to keep FIFO open&lt;br&gt;deserialize JSON message&lt;br&gt;fork() → child::spawn() → _exit(0)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="7" vertex="1">
+                <mxCell id="daemon_listen" value="&lt;b&gt;Listen Loop&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;read(host.fifo, O_RDONLY|O_NONBLOCK)&lt;br&gt;+ dummy O_WRONLY fd to keep FIFO open&lt;br&gt;deserialize JSON message&lt;br&gt;fork() → child::Runner::run_logged() → _exit(0)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="7" vertex="1">
                     <mxGeometry x="15" y="140" width="220" height="75" as="geometry"/>
                 </mxCell>
                 <mxCell id="e_hb_host_r" value="poll/read" style="html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;fontSize=8;strokeColor=#d6b656;exitDx=0;exitDy=0;entryDx=0;entryDy=0;entryPerimeter=0;" parent="1" source="hb_host_monitor" target="fifo_hb_host" edge="1">
@@ -356,7 +356,7 @@
                 <mxCell id="leg1" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" parent="11" vertex="1">
                     <mxGeometry x="10" y="30" width="20" height="15" as="geometry"/>
                 </mxCell>
-                <mxCell id="leg1t" value="&lt;font style=&quot;font-size:9px;&quot;&gt;Flatimage / User process&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=middle;fillColor=none;strokeColor=none;" parent="11" vertex="1">
+                <mxCell id="leg1t" value="&lt;font style=&quot;font-size:9px;&quot;&gt;FlatImage / User process&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=middle;fillColor=none;strokeColor=none;" parent="11" vertex="1">
                     <mxGeometry x="35" y="28" width="150" height="20" as="geometry"/>
                 </mxCell>
                 <mxCell id="leg2" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="11" vertex="1">

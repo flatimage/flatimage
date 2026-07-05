@@ -117,4 +117,4 @@ install the app + its vendor-neutral client libraries
   → run it
 ```
 
-Bundling drivers into the root (the way [Your First Application](your-first-application.md) installs Mesa and Vulkan) still works and keeps an image fully self-contained. Capsules are the alternative when you'd rather track the host — most importantly for NVIDIA, whose userspace must match the running kernel module exactly.
+Bundling drivers into the root (installing Mesa, the Vulkan drivers, and their `lib32-*` counterparts from the distro's repositories instead of excluding them) still works and keeps an image fully self-contained. Capsules are the alternative when you'd rather track the host — most importantly for NVIDIA, whose userspace must match the running kernel module exactly. [Your First Application](your-first-application.md) applies the same capsule pattern to a full Steam image.

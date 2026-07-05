@@ -34,7 +34,7 @@ class TestFimBindClear(BindTestBase):
     run_cmd(self.file_image, "fim-bind", "add", f"{test_file_1}:/host/a:ro")
     run_cmd(self.file_image, "fim-bind", "add", f"{test_file_2}:/host/b:rw")
     out, err, code = run_cmd(self.file_image, "fim-bind", "list", "--format=json")
-    parsed = json.loads(out)["bind"]
+    parsed = json.loads(out)
     self.assertEqual(len(parsed), 2)
     # Clear
     out, err, code = run_cmd(self.file_image, "fim-bind", "clear")

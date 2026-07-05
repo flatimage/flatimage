@@ -2,6 +2,7 @@
 
 import unittest
 from cli.test_runner import run_cmd, run_cmd_raw
+from cli.test_helpers import init_debian
 from .common import DesktopTestBase
 
 class TestFimDesktopEntry(DesktopTestBase):
@@ -49,6 +50,38 @@ class TestFimDesktopEntry(DesktopTestBase):
     out, err, code = run_cmd(self.file_image, "fim-desktop", "entry", "show")
     self.assertEqual(out, "")
     self.assertEqual(code, 0)
+
+  def test_entry_clear_erases_the_installed_entry(self):
+    """entry clear takes the installed .desktop file off the host; the generated one returns on the next boot"""
+    name = "MyApp"
+    path_dir_xdg = self.setup_xdg_data_home()
+    init_debian(self.file_image)
+    self.make_json_setup(r'''"ENTRY"''', name)
+    _, _, code = run_cmd(self.file_image, "fim-desktop", "manifest", "set", str(self.file_desktop))
+    self.assertEqual(code, 0)
+    content = (
+      "[Desktop Entry]\n"
+      "Name=Custom\n"
+      "Type=Application\n"
+      "Exec=/bin/true\n"
+    )
+    path = self._write_desktop_file(content)
+    _, _, code = run_cmd(self.file_image, "fim-desktop", "entry", "set", str(path))
+    self.assertEqual(code, 0)
+    _, _, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    path_file_entry = path_dir_xdg / "applications" / f"flatimage-{name}.desktop"
+    self.assertEqual(path_file_entry.read_text(), content)
+    # The override is off the host when the command returns
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "entry", "clear")
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    self.assertFalse(path_file_entry.exists())
+    # The generated entry takes its place on the next boot
+    _, _, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    self.check_entry(self.file_image, name, path_dir_xdg, self.assertTrue)
 
   def test_entry_set_missing_file(self):
     """entry set fails when the source file does not exist"""

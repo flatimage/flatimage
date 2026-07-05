@@ -27,15 +27,15 @@ graph TB
     Boot --> Config[Config Module]
     Config --> FS[Filesystems Module]
     Config --> Portal[Portal Module]
-    Config --> DB[DB Module]
+    Config --> Reserved[Reserved-Space Module]
 
     FS --> Janitor[Janitor Module]
-    Portal --> Subprocess[Subprocess Module]
+    Portal --> Process[Process Helpers]
 
     Config --> Sandbox[Sandbox Module]
     Sandbox --> Container[Sandboxed Container]
 
-    DB -.reads/writes.-> Reserved[Reserved Space]
+    Reserved -.reads/writes.-> Binary[FlatImage Binary]
 
     style Boot fill:#90EE90
     style Config fill:#87CEEB
@@ -48,12 +48,12 @@ The boot module is the **entry point** for FlatImage execution. It handles initi
 
 ```mermaid
 flowchart LR
-    A[User executes<br/>FlatImage] --> B{Appended<br/>data present?}
-    B -->|Yes| C[Extract tools to /tmp<br/>exec fim_boot]
-    B -->|No, already fim_boot| D[Set metadata<br/>env vars]
-    C --> D
-    D --> F[Initialize<br/>configuration]
-    F --> G[Continue to<br/>main boot]
+    A[User executes<br/>FlatImage] --> D[Set metadata<br/>env vars]
+    D --> B{Appended<br/>data present?}
+    B -->|Yes| C[Extract tools]
+    C -. Relocate .-> A
+    B -->|No| F[Initialize<br/>configuration]
+    F --> G[Parse and run<br/>the command]
 
     style A fill:#90EE90
     style G fill:#87CEEB
@@ -63,67 +63,50 @@ flowchart LR
 
 - Initialize logging system
 - Set version/commit metadata
-- Extract embedded tools and re-exec `fim_boot` when appended data is present
-  (gated on file size vs. ELF size, **not** on the binary's location)
-- Calculate filesystem offsets in binary
+- Extract the embedded tools
+- Create symlinks
+- Relocate the main binary
+- Export `FIM_OFFSET`
 
 ## 2. Config Module
 
-The config module is the **central configuration object** that contains all runtime settings. Every other module depends on this.
-
-```mermaid
-graph LR
-    Config[Config Module] --> Path[Path]
-    Config --> Logs[Logs]
-    Config --> Flags[Flags]
-    Config --> ModuleConfig[Module Configs]
-
-    Path --> Dirs[Directories<br/>/tmp/fim/...]
-    Path --> Files[Files<br/>bashrc, passwd]
-    Path --> Bins[Binaries<br/>bash, portal, janitor]
-
-    Logs --> BootLog[boot.log]
-    Logs --> FuseLogs[fuse/*.log]
-    Logs --> PortalLogs[daemon/*.log]
-
-    Flags --> Casefold[Casefold<br/>on/off]
-    Flags --> Overlay[Overlay Type<br/>unionfs/overlayfs/builtin]
-
-    ModuleConfig --> FSConfig[Filesystem<br/>Controller Config]
-    ModuleConfig --> PortalConfig[Portal<br/>Daemon Config]
-
-    style Config fill:#FFD700
-```
+The config module is the **central configuration object** that contains all runtime settings. Every other module depends on it.
 
 **Responsibilities:**
 
-- Define all filesystem paths (`FIM_DIR_*`)
+- Define all filesystem paths
 - Configure logging for all subsystems
-- Read flags from reserved space (casefold, overlay type)
-- Set up module configurations
-- Extract embedded binaries to `/tmp/fim/.../bin/`
-- Set environment variables
+- Read flags from reserved space
+- Resolve the overlay backend
+- Gather the layer stack
+- Materialize the directory skeleton
 
 ## 3. Reserved Space Module
 
 Reserved space is a **configuration storage area** embedded in the ELF binary. This enables post-build reconfiguration.
 
-```mermaid
-graph TD
-
-    Binary[FlatImage Binary] --> ELF[ELF Header<br/>+ Code]
-    ELF --> Reserved[Reserved Space<br/>~4 MB]
-    Reserved --> DwarFS[DwarFS<br/>Layers]
-
-    Reserved --> Perms[Permissions]
-    Reserved --> Boot[Boot Command]
-    Reserved --> Env[Environment]
-    Reserved --> Bind[Bind Mounts]
-    Reserved --> Desktop[Desktop Config]
-    Reserved --> Icon[Icon]
-    Reserved --> Other[Options, Overlay,<br/>Unshare, Capsules, Root]
-
-    style Reserved fill:#FFA500
+```
+FlatImage Binary (one file)
+┌──────────────────────────────┐
+│ ELF Header + Code            │ ← the boot binary
+├──────────────────────────────┤
+│ Embedded Tools               │ ← size-prefixed static binaries
+├──────────────────────────────┤
+│ Reserved Space (4 MiB)       │ ← configuration storage, in field order:
+│ ├─ Permissions               │
+│ ├─ Options                   │
+│ ├─ Overlay                   │
+│ ├─ Boot Command              │
+│ ├─ Environment               │
+│ ├─ Bind Mounts               │
+│ ├─ Unshare                   │
+│ ├─ Root                      │
+│ ├─ Desktop                   │
+│ ├─ Capsules                  │
+│ └─ Layer Kinds               │
+├──────────────────────────────┤
+│ DwarFS Layers                │ ← the appended layer chain
+└──────────────────────────────┘
 ```
 
 **Responsibilities:**
@@ -131,53 +114,8 @@ graph TD
 - Store configuration data in the binary
 - Provide read/write functions for configuration
 - Validate space constraints at compile-time
-- Enable `fim-*` commands to modify binary
 
-**Configuration Components:**
-
-- **Permissions** - Permission bitfield
-- **Boot Command** - Default command
-- **Environment** - Custom env vars
-- **Bind Mounts** - Host-guest mounts
-- **Icon** - PNG icon data
-- **Desktop** - Desktop integration
-- **Options** - Runtime options bitfield (casefold, notify)
-- **Overlay** - Overlay backend selector (builtin/overlayfs/unionfs)
-- **Unshare** - Namespace unshare bitfield (user, ipc, pid, net, uts, cgroup)
-- **Capsules** - Host driver capsule bitfield (gpu, audio)
-- **Root** - Active root system name (e.g., "debian-bookworm")
-
-## 4. DB Module
-
-The DB module provides safe wrappers around reserved space for complex configurations stored as JSON.
-
-```mermaid
-graph TB
-    Commands[fim-* Commands] --> DB[DB Module]
-
-    DB --> BootDB[db/boot.hpp]
-    DB --> EnvDB[db/env.hpp]
-    DB --> BindDB[db/bind.hpp]
-    DB --> DesktopDB[db/desktop.hpp]
-    DB --> CapsuleDB[db/capsule.hpp]
-    DB --> PortalDB[db/portal/]
-
-    BootDB -.reads/writes.-> Reserved[Reserved Space]
-    EnvDB -.reads/writes.-> Reserved
-    BindDB -.reads/writes.-> Reserved
-    DesktopDB -.reads/writes.-> Reserved
-
-    style DB fill:#87CEEB
-```
-
-**Responsibilities:**
-
-- Serialize/deserialize configuration to JSON
-- Provide high-level APIs for configuration management
-- Abstract away reserved space offsets
-- Validate configuration data
-
-## 5. Filesystems Module
+## 4. Filesystems Module
 
 The filesystems module **mounts and manages** the layered filesystem stack that provides the container's root.
 
@@ -188,9 +126,9 @@ graph TB
     Controller --> Mount3[Mount CIOPFS<br/>optional]
     Controller --> Spawn[Spawn Janitor]
 
-    Mount1 --> Layer0[Layer 0<br/>Base]
-    Mount1 --> Layer1[Layer 1<br/>Committed]
-    Mount1 --> LayerN[Layer N<br/>External]
+    Mount1 --> Layer0[Layer 0]
+    Mount1 --> Layer1[Layer 1]
+    Mount1 --> LayerN[Layer N]
 
     Mount2 --> Union{Overlay Type?}
     Union -->|unionfs| UnionFS[UnionFS-FUSE]
@@ -226,13 +164,15 @@ graph TB
 ├─────────────────────┤
 │ Overlay (writable)  │ ← Changes go here
 ├─────────────────────┤
-│ Layer N             │ ← External/committed
-│ Layer 1             │ ← Committed
-│ Layer 0             │ ← Base
+│ Layer N             │
+│ Layer 1             │
+│ Layer 0             │
 └─────────────────────┘
 ```
 
-## 6. Janitor Module
+Layers are gathered in a fixed source order — the in-binary chain, then the data directory's `layers/`, then `FIM_LAYERS`
+
+## 5. Janitor Module
 
 The janitor is a **cleanup daemon** that ensures filesystems are properly unmounted if the parent process crashes.
 
@@ -242,7 +182,7 @@ sequenceDiagram
     participant Janitor as Janitor Daemon
     participant FS as Mounted Filesystems
 
-    Parent->>Janitor: spawn(parent_pid, mountpoints)
+    Parent->>Janitor: spawn(parent_pid, log, work_dir, mountpoints)
     Janitor->>Janitor: Store parent PID
 
     loop Monitor
@@ -257,15 +197,16 @@ sequenceDiagram
 
     Janitor->>FS: Unmount all filesystems
     FS-->>Janitor: Unmounted
+    Janitor->>Janitor: Remove work/{pid} (bounded backoff)
     Janitor->>Janitor: Exit
 ```
 
 **Responsibilities:**
 
 - Monitor parent process health
-- Unmount filesystems on parent death
+- Un-mount filesystems on parent death
+- Remove the instance's mount piont work directory
 - Prevent stale FUSE mounts
-- Log cleanup operations
 
 **Why It's Needed:**
 
@@ -273,15 +214,15 @@ sequenceDiagram
 - Stale mounts can cause system issues
 - Janitor ensures clean cleanup
 
-## 7. Portal Module
+## 6. Portal Module
 
 The portal module provides **IPC between host and container** using FIFO-based message passing. It is designed to work across PID namespaces (`--unshare-pid`) using heartbeat FIFOs for liveness detection and signal FIFOs for cross-namespace signal forwarding.
 
 ```mermaid
 graph TB
     subgraph HostDaemon["Portal Daemon (Host Mode)"]
-        HostHB["Heartbeat Monitor<br/>poll host.heartbeat.fifo"]
-        HostLoop["Loop: Poll daemon.host.fifo<br/>for JSON requests"]
+        HostHB["Heartbeat Monitor<br/>poll daemon/host.heartbeat.fifo"]
+        HostLoop["Loop: Poll daemon/host.fifo<br/>for JSON requests"]
         HostFork["Fork child process"]
         HostExec["Execute on host<br/>with I/O via FIFOs"]
 
@@ -292,8 +233,8 @@ graph TB
     end
 
     subgraph GuestDaemon["Portal Daemon (Guest Mode)"]
-        GuestHB["Heartbeat Monitor<br/>poll guest.heartbeat.fifo"]
-        GuestLoop["Loop: Poll daemon.guest.fifo<br/>for JSON requests"]
+        GuestHB["Heartbeat Monitor<br/>poll daemon/guest.heartbeat.fifo"]
+        GuestLoop["Loop: Poll daemon/guest.fifo<br/>for JSON requests"]
         GuestFork["Fork child process"]
         GuestExec["Execute in container<br/>with I/O via FIFOs"]
 
@@ -322,14 +263,13 @@ graph TB
 
 - Enable host-container command execution
 - Redirect stdin/stdout/stderr between processes
-- Forward signals via signal FIFO (works across PID namespaces)
-- Monitor daemon liveness via heartbeat FIFOs
-- Fork sentinel process for redirect thread liveness checks
+- Forward signals
+- Fork sentinel process for liveness checks
 
 **How It Works:**
 
-1. **Daemon** listens on FIFO for requests, monitored by heartbeat
-2. **Dispatcher** sends JSON request with 7 FIFO paths to daemon
+1. **Daemon** listens on its FIFO for requests, alive while the launcher's heartbeat ticks
+2. **Dispatcher** sends JSON request with FIFOs to daemon
 3. **Daemon** forks child process to execute command
 4. **Child** redirects I/O through FIFOs, writes heartbeat, monitors signal FIFO
 5. **Dispatcher** forks sentinel (monitors heartbeat), starts redirect threads
@@ -338,134 +278,23 @@ graph TB
 **Use Cases:**
 
 - Execute host commands from container (`fim_portal`)
-- Execute container commands from host (`fim-instance exec`)
-- Multi-instance communication
+- Execute container commands from host (`fim-instance exec`, when using the same data directory)
 
-## 8. Subprocess Module
+## 7. Sandbox Module
 
-The subprocess module provides **process management utilities** for spawning and controlling child processes.
-
-```mermaid
-graph LR
-    Subprocess[Subprocess Builder] --> Args[with_args]
-    Subprocess --> Env[with_var]
-    Subprocess --> Log[with_log_file]
-    Subprocess --> Cwd[with_cwd]
-
-    Args --> Spawn{spawn}
-    Env --> Spawn
-    Log --> Spawn
-    Cwd --> Spawn
-
-    Spawn --> Child[Child Process<br/>Handle]
-
-    Child --> PID[get_pid]
-    Child --> Wait[wait]
-    Child --> Kill[kill]
-    Child --> Running[is_running]
-
-    style Subprocess fill:#87CEEB
-    style Child fill:#90EE90
-```
+The sandbox module **assembles and runs the isolated process**. It composes the settings stored in reserved space, the root filesystem mounted by the filesystems module, the resolved user identity, and the capsule manifest into a single bubblewrap invocation whose exit code becomes the image's exit code.
 
 **Responsibilities:**
 
-- Build process execution configuration
-- Fork and exec child processes
-- Manage process lifetime
-- Provide process control (kill, wait, status)
-
-**Key Features:**
-
-- Builder pattern for configuration
-- RAII process management
-- Signal handling
-- Log file redirection
-
-**Used By:**
-
-- Portal daemon (spawning commands)
-- Filesystem controller (spawning janitor)
-- FUSE mounts (spawning dwarfs, overlayfs, etc.)
-
-## 9. Sandbox Module
-
-The sandbox module provides an **abstract base class** with a Bubblewrap backend that creates the sandboxed container environment. The `Sandbox` base class defines shared lifecycle (`start()`) and virtual primitives. The `Bwrap` backend implements these using bubblewrap CLI arguments.
-
-```mermaid
-graph TB
-    subgraph Input["Input Configuration"]
-        Perms[Permissions Bitfield<br/>HOME, GPU, NETWORK, etc.]
-        User[User Data<br/>uid/gid, name, home, shell]
-        Binds[Bind Mounts<br/>RO/RW/DEV]
-        Env[Environment Variables]
-        Overlay[Overlay Config<br/>layers, upper, work]
-    end
-
-    subgraph SandboxClass["Sandbox::start()"]
-        direction TB
-        MountFS["Mount Filesystems<br/>DwarFS + Overlay"]
-        ConfigUser["Configure User<br/>uid/gid, home, shell"]
-        ApplyEnv["Apply Environment"]
-        BackendSetup["Backend setup()<br/>system binds, portal config"]
-        ApplyPerms["Apply Permissions<br/>Loop through bitfield"]
-        ApplyBinds["Apply Custom Bindings"]
-        ApplyUnshares["Apply Unshares<br/>pid, net, ipc, etc."]
-        StartHeartbeat["Start Heartbeats<br/>host + guest daemon"]
-        StartPortal["Start Host Portal<br/>Daemon"]
-        BackendRun["Backend run()<br/>launch bwrap"]
-
-        MountFS --> ConfigUser
-        ConfigUser --> ApplyEnv
-        ApplyEnv --> BackendSetup
-        BackendSetup --> ApplyPerms
-        ApplyPerms --> ApplyBinds
-        ApplyBinds --> ApplyUnshares
-        ApplyUnshares --> StartHeartbeat
-        StartHeartbeat --> StartPortal
-        StartPortal --> BackendRun
-    end
-
-    subgraph BwrapBackend["Bwrap Backend"]
-        direction TB
-        BuildArgs["Build bwrap CLI args<br/>--bind, --dev-bind, --ro-bind<br/>--setenv, --uid, --gid"]
-
-        SpawnPortal["Spawn Guest Daemon:<br/>nohup daemon & disown"]
-
-        ExecCommand["Execute Command:<br/>bash -c 'program args'"]
-
-        BuildArgs --> SpawnPortal
-        SpawnPortal --> ExecCommand
-    end
-
-    Perms --> ApplyPerms
-    User --> ConfigUser
-    Binds --> ApplyBinds
-    Env --> ApplyEnv
-    Overlay --> BackendSetup
-
-    BackendRun --> BwrapBackend
-
-    style SandboxClass fill:#FFE4B5
-    style BwrapBackend fill:#E8F5E9
-    style Input fill:#E3F2FD
-```
-
-**Responsibilities:**
-
-- Abstract sandbox lifecycle (`start()` → `setup()` → `run()`)
+- Drive the startup sequence
+- Refuse a concurrent instance on the same data directory (work-registry guard)
 - Apply permission-based filesystem binds
-- Configure container namespaces (including PID unshare)
+- Configure symlinks with flatcapsule
+- Configure container namespaces
 - Set user/group identity
 - Apply environment variables
 - Start portal heartbeats and host daemon
-- Execute command in sandbox via backend
-
-**Isolation:**
-
-- Default: Full isolation, no host access
-- Opt-in: Each permission grants specific access
-- Namespaces: Separate mount, IPC, network, and optionally PID spaces
+- Run the sandboxed environment
 
 ## Module Interaction Flow
 
@@ -477,7 +306,7 @@ sequenceDiagram
     participant Boot
     participant Config
     participant Reserved
-    participant DB
+    participant Parser
     participant FS as Filesystems
     participant Janitor
     participant Portal
@@ -485,98 +314,44 @@ sequenceDiagram
     participant Container
 
     User->>Boot: Execute FlatImage
-    Boot->>Boot: Relocate to /tmp
+    Boot->>Boot: Relocate to /tmp (extract tools, re-exec)
     Boot->>Config: Create configuration
 
-    Config->>Reserved: Read flags (casefold, overlay)
-    Reserved-->>Config: Return flags
+    Config->>Reserved: Read flags (casefold, notify), overlay type, active root
+    Reserved-->>Config: Return settings
 
-    Config->>Config: Extract binaries to /tmp/fim
+    Config->>Config: Gather layer stack, create data-dir skeleton
     Config->>Config: Set environment variables
 
-    Boot->>DB: Parse command (fim-perms, fim-exec, etc.)
+    Boot->>Parser: Parse command (fim-perms, fim-exec, etc.)
 
     alt Configuration Command
-        DB->>Reserved: Write configuration
-        Reserved-->>DB: Updated
-        DB-->>User: Configuration saved
+        Parser->>Reserved: Write configuration
+        Reserved-->>Parser: Updated
+        Parser-->>User: Configuration saved
     else Container Command
-        DB->>Sandbox: Sandbox::start()
+        Parser->>Sandbox: Launch::start()
 
         Sandbox->>FS: Initialize filesystem controller
         FS->>FS: Mount DwarFS layers
-        FS->>FS: Mount overlay (unionfs/overlayfs/builtin)
+        FS->>FS: Mount overlay (unionfs/overlayfs — builtin defers to bwrap)
         FS->>FS: Mount CIOPFS (if casefold)
         FS->>Janitor: Spawn janitor daemon
         Janitor-->>FS: Running
 
-        Sandbox->>Sandbox: Configure user, environment, permissions
-        Sandbox->>Sandbox: Backend setup() (system binds, portal config)
+        Sandbox->>Sandbox: Configure user, environment, permissions, capsules
+        Sandbox->>Sandbox: setup() (system binds, portal config)
 
         Sandbox->>Portal: Start heartbeats + spawn host daemon
         Portal-->>Sandbox: Running
 
-        Sandbox->>Container: Backend run() (launch bwrap)
+        Sandbox->>Container: run() (execute bwrap)
         Container->>Portal: (Optional) Execute host commands
         Portal-->>Container: Command results
         Container-->>User: Exit code
 
-        Sandbox->>FS: Destroy controller
-        FS->>Janitor: Terminate
+        Sandbox->>FS: Drop controller
+        FS->>Janitor: SIGTERM (janitor removes the work dir, init reaps it)
         FS->>FS: Unmount filesystems
     end
 ```
-
-## Key Architectural Patterns
-
-### 1. Central Configuration Object
-
-The `FlatImage` struct in `config.hpp` acts as a **single source of truth** for all runtime configuration. Every module receives its configuration from this central object.
-
-**Benefits:**
-
-- Predictable initialization order
-- No global state scattered across modules
-- Easy to understand dependencies
-
-### 2. Reserved Space for Persistence
-
-Configuration is stored **inside the binary** rather than external files. This enables single-file portability while maintaining configurability.
-
-**Benefits:**
-
-- No external configuration files
-- Configuration travels with binary
-- Post-build reconfiguration
-
-### 3. Layered Filesystem
-
-Multiple **read-only compressed layers** with a **writable overlay** on top provides efficiency and flexibility.
-
-**Benefits:**
-
-- High compression ratios
-- Incremental updates via layer commits
-- Shared base layers
-- Fast decompression
-
-### 4. Process Isolation via Namespaces
-
-Uses Linux **user namespaces** and **Bubblewrap** for unprivileged sandboxing with granular permissions.
-
-**Benefits:**
-
-- No root required
-- Fine-grained access control
-- Standard Linux isolation
-
-### 5. FIFO-based IPC
-
-The portal system uses **named pipes (FIFOs)** for simple, reliable host-container communication.
-
-**Benefits:**
-
-- Standard Unix IPC
-- Full I/O redirection
-- Signal forwarding
-- No complex protocols

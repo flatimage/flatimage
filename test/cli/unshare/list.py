@@ -30,7 +30,7 @@ class TestFimUnshareList(UnshareTestBase):
     run_cmd(self.file_image, "fim-unshare", "add", "ipc")
 
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "unshare.0=ipc")
+    self.assertEqual(out.strip(), "unshare.list.0=ipc")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     self.assertEqual(len(out.strip().splitlines()), 1)
@@ -104,7 +104,7 @@ class TestFimUnshareList(UnshareTestBase):
     # Add first set
     run_cmd(self.file_image, "fim-unshare", "add", "ipc")
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out.strip(), "unshare.0=ipc")
+    self.assertEqual(out.strip(), "unshare.list.0=ipc")
 
     # Add more
     run_cmd(self.file_image, "fim-unshare", "add", "pid", "uts")

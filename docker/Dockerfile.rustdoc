@@ -1,0 +1,18 @@
+# Developer API documentation for the Rust workspace (rustdoc).
+#
+# The image carries the toolchain and a source snapshot; `cargo doc` runs at
+# container start, not at image build, because crates/fim's build.rs requires
+# every FIM_* stamp (version, commit, timestamp, reserved size, tools/meta
+# JSON paths) from the environment with no fallbacks — the same pattern as
+# Dockerfile.rust-test. docker-compose.rustdoc.yml shows the invocation.
+FROM rust:1-alpine
+
+# build-base for build scripts; watchexec rebuilds on change, darkhttpd
+# serves the generated html
+RUN apk add --no-cache build-base watchexec darkhttpd
+
+# Copy project directory
+COPY . /work
+WORKDIR /work
+
+ENTRYPOINT ["cargo", "doc", "--workspace", "--no-deps"]

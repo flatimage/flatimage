@@ -16,19 +16,19 @@ class TestIoFimBoot(TestBase):
 
   def test_show_default(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-boot", "show")
-    self.assertEqual(out, "boot.program=bash\n")
+    self.assertEqual(out, "boot.show.program=bash\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_show_default_format_plain(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-boot", "show", "--format=plain")
-    self.assertEqual(out, "boot.program=bash\n")
+    self.assertEqual(out, "boot.show.program=bash\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_show_default_format_json(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-boot", "show", "--format=json")
-    self.assertEqual(out, '{\n  "boot": {\n    "program": "bash"\n  }\n}\n')
+    self.assertEqual(out, '{\n  "program": "bash"\n}\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -45,14 +45,14 @@ class TestIoFimBoot(TestBase):
   def test_show_after_set_program_only(self):
     run_cmd_raw(self.file_image, "fim-boot", "set", "/bin/sh")
     out, err, code = run_cmd_raw(self.file_image, "fim-boot", "show")
-    self.assertEqual(out, "boot.program=/bin/sh\n")
+    self.assertEqual(out, "boot.show.program=/bin/sh\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_show_after_set_with_args(self):
     run_cmd_raw(self.file_image, "fim-boot", "set", "/bin/sh", "-c", "echo hi")
     out, err, code = run_cmd_raw(self.file_image, "fim-boot", "show")
-    self.assertEqual(out, "boot.args.0=-c\nboot.args.1=echo hi\nboot.program=/bin/sh\n")
+    self.assertEqual(out, "boot.show.args.0=-c\nboot.show.args.1=echo hi\nboot.show.program=/bin/sh\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -61,13 +61,11 @@ class TestIoFimBoot(TestBase):
     out, err, code = run_cmd_raw(self.file_image, "fim-boot", "show", "--format=json")
     expected = (
       '{\n'
-      '  "boot": {\n'
-      '    "args": [\n'
-      '      "-c",\n'
-      '      "echo hi"\n'
-      '    ],\n'
-      '    "program": "/bin/sh"\n'
-      '  }\n'
+      '  "args": [\n'
+      '    "-c",\n'
+      '    "echo hi"\n'
+      '  ],\n'
+      '  "program": "/bin/sh"\n'
       '}\n'
     )
     self.assertEqual(out, expected)
@@ -85,7 +83,7 @@ class TestIoFimBoot(TestBase):
     run_cmd_raw(self.file_image, "fim-boot", "set", "/bin/sh", "-c", "echo hi")
     run_cmd_raw(self.file_image, "fim-boot", "clear")
     out, err, code = run_cmd_raw(self.file_image, "fim-boot", "show")
-    self.assertEqual(out, "boot.program=bash\n")
+    self.assertEqual(out, "boot.show.program=bash\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

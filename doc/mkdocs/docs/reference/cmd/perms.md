@@ -6,539 +6,104 @@ tags:
 
 # Configure Permissions
 
-## What is it?
+A permission opens one of the host's resources to the application: the display server, the sound card, the home directory, the GPU. A FlatImage grants none of them, so an application starts unable to reach anything of the host's, and each permission is granted on its own.
 
-The `fim-perms` command provides granular control over which host system resources are accessible to applications running inside the FlatImage container. By default, FlatImage runs in a sandboxed environment with no access to host resources.
+## Permissions
 
-The permission system allows you to:
+| Permission | What the application reaches |
+|---|---|
+| `home` | The host's `$HOME`, read-write, at the same path. |
+| `media` | The removable-media directories, read-write: `/media`, `/run/media`, `/mnt` |
+| `audio` | The PulseAudio and PipeWire sockets, plus `/dev/snd`, `/dev/dsp` and `/proc/asound` |
+| `wayland` | The Wayland compositor's socket, named by `WAYLAND_DISPLAY` |
+| `xorg` | The X11 display, through the authority file `XAUTHORITY` names |
+| `dbus_user` | The session bus, named by `DBUS_SESSION_BUS_ADDRESS` |
+| `dbus_system` | The system bus, at `/run/dbus/system_bus_socket` |
+| `udev` | The udev runtime directory, `/run/udev` |
+| `input` | The input devices, `/dev/input` and `/dev/uinput` |
+| `usb` | The USB devices, `/dev/bus/usb` and `/dev/usb` |
+| `gpu` | The GPU device nodes: `/dev/dri`, and the host's NVIDIA nodes |
+| `network` | The host's name resolution, read-only: `/etc/host.conf`, `/etc/hosts`, `/etc/nsswitch.conf`, `/etc/resolv.conf` |
+| `dev` | The whole of the host's `/dev` |
+| `shm` | POSIX shared memory, `/dev/shm` |
+| `optical` | The CD and DVD drives, `/dev/sr*` with their `/dev/sg*` pairs |
+| `all` | Every permission above. It stands alone in a command, and cannot be combined with the others |
 
-- **Grant only necessary access** - Applications get exactly what they need, nothing more
-- **Enable functionality** - GUI apps need display access, network apps need connectivity
-- **Customize isolation** - Different applications need different resource access
+## Commands
 
-## Available Permissions
+The commands govern which of the host's resources the container may reach.
 
-### all
-
-**Special Permission**: Grants all available permissions at once.
-
-**Behavior:**
-
-- Enables all individual permissions simultaneously
-- Cannot be combined with other permissions
-- Provides complete host system access within sandboxing constraints
-
-**Example:**
-
-```bash
-# Grant all permissions at once
-./app.flatimage fim-perms add all
-# Or use set
-./app.flatimage fim-perms set all
+```txt
+fim-perms
+├── add <perms...>                Grant permissions, keeping the granted ones
+├── del <perms...>                Revoke permissions
+├── set <perms...>                Grant exactly these permissions
+├── list [--format=<plain|json>]  Print the granted permissions
+└── clear                         Revoke every permission
 ```
 
----
+**Adding Permissions**
 
-### home
-Access to the host `$HOME` directory.
-
-**Binds:**
-
-- `[rw]` `$HOME` → `$HOME`
-
-**When to use:**
-
-- Applications that work with user documents
-- Text editors, office applications
-- File managers
-- Media players accessing user libraries
-- Development tools needing project access
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add home
-./app.flatimage fim-exec ls ~/Documents
-```
-
----
-
-### media
-
-Access to external storage devices and mount points.
-
-**Binds:**
-
-- `[rw]` `/media` → `/media`
-- `[rw]` `/run/media` → `/run/media`
-- `[rw]` `/mnt` → `/mnt`
-
-**When to use:**
-
-- Applications that work with external drives
-- Backup utilities
-- Media management software
-- File transfer applications
-- Data recovery tools
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add media
-./app.flatimage fim-exec ls /media/usb-drive
-```
-
----
-
-### audio
-
-Access to audio subsystem for sound input/output.
-
-**Binds:**
-
-- `[rw]` `$XDG_RUNTIME_DIR/pulse/native` → `$XDG_RUNTIME_DIR/pulse/native`
-- `[rw]` `$XDG_RUNTIME_DIR/pipewire-0` → `$XDG_RUNTIME_DIR/pipewire-0`
-- `[dev]` `/dev/dsp` → `/dev/dsp`
-- `[rw]` `/dev/snd` → `/dev/snd` (ALSA devices)
-- `[rw]` `/proc/asound` → `/proc/asound`
-
-It also exports `PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native` into the container.
-
-**When to use:**
-
-- Media players and music applications
-- Video conferencing software
-- Games with sound
-- Audio editing tools
-- Screen recording with audio
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add audio
-./app.flatimage fim-exec mpv music.mp3
-```
-
----
-
-### wayland
-
-Access to Wayland display server.
-
-**Binds:**
-
-- `[rw]` `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` → `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY`
-
-**Requirements:**
-
-- `WAYLAND_DISPLAY` environment variable must be set on host
-
-**When to use:**
-
-- GUI applications on Wayland desktop
-- Modern desktop environments (GNOME, KDE Plasma 6+)
-- Applications that create windows
-- Graphics applications
-
-**Example:**
+Grants the named permissions, and leaves the ones already granted as they are.
 
 ```bash
 ./app.flatimage fim-perms add wayland
-./app.flatimage fim-exec firefox
+./app.flatimage fim-perms add wayland audio gpu
 ```
 
----
+**Deleting Permissions**
 
-### xorg
-Access to X11 display server.
-
-**Binds:**
-
-- `[ro]` `$XAUTHORITY` → `$XAUTHORITY`
-
-**Requirements:**
-
-- `XAUTHORITY` and `DISPLAY` environment variables must be set on host
-
-**When to use:**
-
-- GUI applications on X11 desktop
-- Legacy desktop environments
-- Applications requiring X11 features
-- Remote X11 sessions
-
-**Example:**
-```bash
-./app.flatimage fim-perms add xorg
-./app.flatimage fim-exec gimp
-```
-
----
-
-### dbus_user
-
-Access to D-Bus session bus for inter-application communication.
-
-**Binds:**
-
-- `[rw]` `$DBUS_SESSION_BUS_ADDRESS` → `$DBUS_SESSION_BUS_ADDRESS`
-
-**Requirements:**
-
-- `DBUS_SESSION_BUS_ADDRESS` environment variable must be set on host
-
-**When to use:**
-
-- Applications that communicate with other apps
-- Desktop integration features
-- Firefox (for multiple instance communication)
-- Notification support
-- Desktop environment integration
-
-**Example:**
+Revokes the named permissions.
 
 ```bash
-./app.flatimage fim-perms add dbus_user
-./app.flatimage fim-exec firefox
+./app.flatimage fim-perms del network
 ```
 
----
+The `all` token stands for every permission at once, in the verb's direction: `add all` and `set all` grant them all, and `del all` revokes them all — the same as `clear`.
 
-### dbus_system
+**Setting the Permissions**
 
-Access to D-Bus system bus for system-level communication.
-
-**Binds:**
-
-- `[rw]` `/run/dbus/system_bus_socket` → `/run/dbus/system_bus_socket`
-
-**When to use:**
-
-- System monitoring tools
-- Power management applications
-- Network management utilities
-- Hardware control applications
-
-**Example:**
+Grants exactly the named permissions, so a permission left out of the command ends up revoked.
 
 ```bash
-./app.flatimage fim-perms add dbus_system
-./app.flatimage fim-exec system-monitor
+./app.flatimage fim-perms set home media network wayland xorg audio gpu
 ```
 
----
+**Listing the Permissions**
 
-### udev
-
-Monitor device events and detect hardware changes.
-
-**Binds:**
-
-- `[rw]` `/run/udev` → `/run/udev`
-
-**When to use:**
-
-- Hardware detection applications
-- Device management tools
-- Applications that respond to device insertion/removal
-- System utilities
-
-**Example:**
+Prints the granted permissions in [Shout](../../architecture/cli.md) form by default, and as JSON under `--format=json`. An image that grants nothing prints zero bytes.
 
 ```bash
-./app.flatimage fim-perms add udev
-./app.flatimage fim-exec hardware-manager
+$ ./app.flatimage fim-perms list
+perms.list.0=audio
+perms.list.1=gpu
+perms.list.2=wayland
 ```
-
----
-
-### usb
-
-Access to USB devices.
-
-**Binds:**
-
-- `[dev]` `/dev/usb` → `/dev/usb`
-- `[dev]` `/dev/bus/usb` → `/dev/bus/usb`
-
-**When to use:**
-
-- USB device communication
-- Hardware programming tools
-- Device firmware updates
-- USB peripheral access
-
-**Example:**
 
 ```bash
-./app.flatimage fim-perms add usb
-./app.flatimage fim-exec usb-tool
+$ ./app.flatimage fim-perms list --format=json
+[
+  "audio",
+  "gpu",
+  "wayland"
+]
 ```
 
----
+**Clearing the Permissions**
 
-### input
-
-Access to input devices (keyboard, mouse, joysticks, etc.).
-
-**Binds:**
-
-- `[dev]` `/dev/input` → `/dev/input`
-- `[dev]` `/dev/uinput` → `/dev/uinput`
-
-**When to use:**
-
-- Games requiring gamepad input
-- Input device configuration tools
-- Emulators
-- Accessibility applications
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add input
-./app.flatimage fim-exec game
-```
-
----
-
-### gpu
-
-Access to GPU hardware acceleration.
-
-**Binds:**
-
-- `[dev]` `/dev/dri` → `/dev/dri`
-- Symlinks NVIDIA drivers from host to container
-
-**When to use:**
-
-- Games requiring 3D acceleration
-- Video editing applications
-- 3D modeling software
-- GPU-accelerated computation
-- Hardware-accelerated video playback
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add gpu
-./app.flatimage fim-exec blender
-```
-
----
-
-### network
-
-Configure network access for internet connectivity.
-
-**Binds:**
-
-- `[ro]` `/etc/host.conf` → `/etc/host.conf`
-- `[ro]` `/etc/hosts` → `/etc/hosts`
-- `[ro]` `/etc/nsswitch.conf` → `/etc/nsswitch.conf`
-- `[ro]` `/etc/resolv.conf` → `/etc/resolv.conf`
-
-**When to use:**
-
-- Web browsers
-- Download managers
-- Network utilities
-- Online games
-- Update mechanisms
-- Any application requiring internet
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add network
-./app.flatimage fim-exec curl https://example.com
-```
-
----
-
-### shm
-
-Access to POSIX shared memory.
-
-**Binds:**
-
-- `[dev]` `/dev/shm` → `/dev/shm`
-
-**When to use:**
-
-- Applications using shared memory IPC
-- Performance-critical applications
-- Multi-process applications
-- Some database systems
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add shm
-./app.flatimage fim-exec database-server
-```
-
----
-
-### optical
-
-Access to optical drives (CD/DVD/Blu-ray).
-
-**Binds:**
-
-- `[dev]` `/dev/sr[0-255]` → `/dev/sr[0-255]`
-- `[dev]` `/dev/sg[0-255]` → `/dev/sg[0-255]`
-
-**When to use:**
-
-- CD/DVD burning applications
-- Media ripping tools
-- Disc backup software
-- Disc verification utilities
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add optical
-./app.flatimage fim-exec k3b
-```
-
----
-
-### dev
-
-Access to all devices in `/dev` directory.
-
-**Binds:**
-
-- `[dev]` `/dev` → `/dev`
-
-**When to use:**
-
-- System administration tools
-- Hardware diagnostic utilities
-- Low-level device access
-- When specific device permissions are insufficient.
-
-**Example:**
-
-```bash
-./app.flatimage fim-perms add dev
-./app.flatimage fim-exec hardware-diagnostic
-```
-
----
-
-**Environment Variable Defaults:**
-
-If `XDG_RUNTIME_DIR` is undefined, it defaults to `/run/user/$(id -u)`.
-
-**Bind Type Legend:**
-
-- `[ro]` - Read-only: Container can read but not modify
-- `[rw]` - Read-write: Container can read and modify
-- `[dev]` - Device: Special device node binding
-
-## How to Use
-
-You can use `./app.flatimage fim-help perms` to get the following usage details:
-
-```txt
-fim-perms : Edit current permissions for the flatimage
-Note: Permissions: all,audio,dbus_system,dbus_user,dev,gpu,home,input,media,network,optical,shm,udev,usb,wayland,xorg
-Usage: fim-perms <add|del|set> <perms...>
-  <add> : Allow one or more permissions
-  <del> : Delete one or more permissions
-  <set> : Replace all permissions with the specified set
-  <perms...> : One or more permissions
-Example: fim-perms add home network gpu
-Example: fim-perms set wayland audio network
-Note: The 'all' permission sets all available permissions and cannot be combined with other permissions
-Usage: fim-perms <list|clear>
-  <list> : Lists the current permissions
-  <clear> : Clears all permissions
-```
-
-### Add Permissions
-
-Grant one or more permissions to the container:
-
-```bash
-# Add single permission
-./app.flatimage fim-perms add home
-
-# Add multiple permissions
-./app.flatimage fim-perms add home network audio
-```
-
-Existing permissions are preserved; new ones are added to the list.
-
-### Set Permissions
-
-Replace all permissions with a specific set:
-
-```bash
-# Reset to only these permissions
-./app.flatimage fim-perms set wayland audio network
-```
-
-All previous permissions are removed; only the specified ones remain.
-
-**Difference between add and set:**
-
-```bash
-# Current: home, network
-./app.flatimage fim-perms add audio
-# Result: home, network, audio
-
-# Current: home, network, audio
-./app.flatimage fim-perms set wayland gpu
-# Result: wayland, gpu (home, network, audio removed)
-```
-
-### List Permissions
-
-Display currently configured permissions:
-
-```bash
-./app.flatimage fim-perms list
-```
-
-**Example output** (default `plain` format — dotted `KEY=VALUE` under the `perms` namespace, values lex-sorted):
-```
-perms.0=audio
-perms.1=home
-perms.2=network
-perms.3=wayland
-```
-
-Pass `--format=json` for the namespaced JSON form (`{"perms":[…]}`).
-
-### Remove Permissions
-
-Delete one or more specific permissions:
-
-```bash
-# Remove single permission
-./app.flatimage fim-perms del home
-
-# Remove multiple permissions
-./app.flatimage fim-perms del home network
-```
-
-Other permissions remain unchanged.
-
-### Clear All Permissions
-
-Remove all permissions, returning to fully isolated state:
+Revokes every permission.
 
 ```bash
 ./app.flatimage fim-perms clear
 ```
 
-After clearing, the container has no access to host resources.
+## Examples
 
-## How it Works
+**A Desktop Application**
 
-FlatImage uses [bubblewrap's](https://github.com/containers/bubblewrap) bind mount mechanism to selectively expose host resources to the container. Each permission translates to one or more bind mounts or device bindings.
+The display server, sound, and the GPU nodes with the host's driver libraries behind them:
+
+```bash
+./app.flatimage fim-perms add wayland xorg audio gpu network
+./app.flatimage fim-capsule add gpu audio
+```

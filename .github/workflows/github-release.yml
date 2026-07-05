@@ -48,22 +48,30 @@ jobs:
         with:
           architecture: ${{ matrix.arch }}
           remote-tools: ${{ vars.REMOTE_TOOLS }}
-          remote-recipes: ${{ vars.REMOTE_RECIPES }}
 
   #
   # Test
   #
-  test-doctest:
+  test-cargo:
     runs-on: ubuntu-latest
     needs: [build]
+    strategy:
+      matrix:
+        arch: [x86_64]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Run DocTest
-        uses: ./.github/actions/test-doctest
+      - name: Install build tools
+        uses: ./.github/actions/install-build-tools
+
+      - name: Run Cargo Test
+        uses: ./.github/actions/test-cargo
+        with:
+          architecture: ${{ matrix.arch }}
+          remote-tools: ${{ vars.REMOTE_TOOLS }}
 
   test-unittest:
     runs-on: ubuntu-latest
@@ -93,7 +101,7 @@ jobs:
   #
   release:
     runs-on: ubuntu-latest
-    needs: [build, test-doctest, test-unittest]
+    needs: [build, test-cargo, test-unittest]
     permissions:
       contents: write
     steps:

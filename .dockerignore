@@ -1,19 +1,13 @@
-# Ignore everything
-*
-build/
-test/
-
-# Except the Dockerfile and the necessary directories/files
-!build/meta
-!build/tools.json
-!build/meta.json
-!doc
-!cmake
-!CMakeLists.txt
-!sources/
-!src/
-!docker/
-!bin/
-!mime/
-!.git/
-!README.md
+# Keep the build context small: ship sources + build/{tools,meta}.json only.
+target
+.cargo-home
+.docker-cargo-registry
+.docker-cargo-target
+build/bin
+build/meta
+build/dist
+build/magic
+build/src
+.git
+**/*.rs.bk
+test/data

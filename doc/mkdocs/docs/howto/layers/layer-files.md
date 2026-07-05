@@ -179,6 +179,7 @@ chmod +x firefox.sh gimp.sh
 ## Learn More
 
 - [fim-layer](../../reference/cmd/layer.md) - Complete layer management documentation
+- [Mount a Layer at a Path](mount-a-layer.md) - Bind a layer at a fixed container path instead of merging it
 - [Commit Changes](../getting-started/commit-changes.md) - Different commit modes explained
 - [Architecture: Layers](../../architecture/layers.md) - Technical details of layered filesystem
 - [Architecture: Filesystem](../../architecture/filesystem.md) - Filesystem architecture overview

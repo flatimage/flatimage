@@ -26,7 +26,7 @@ class TestFimBootShow(BootTestBase):
     def boot_show():
       # No arguments to show
       out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
-      self.assertEqual(out, """{\n  "boot": {\n    "program": "bash"\n  }\n}""")
+      self.assertEqual(out, """{\n  "program": "bash"\n}""")
       self.assertEqual(err, "")
       self.assertEqual(code, 0)
     # No arguments to show
@@ -39,7 +39,7 @@ class TestFimBootShow(BootTestBase):
     out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)["boot"]
+    boot = json.loads(out)
     self.assertEqual(boot["program"], "bash")
     self.assertEqual(boot["args"], ["-c", """echo "hello" "world\""""])
     # Clear argument
@@ -62,7 +62,7 @@ class TestFimBootShow(BootTestBase):
     out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)["boot"]
+    boot = json.loads(out)
     self.assertEqual(boot["program"], "echo")
     self.assertEqual(boot["args"], ["hello", "world"])
 
@@ -76,7 +76,7 @@ class TestFimBootShow(BootTestBase):
     out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)["boot"]
+    boot = json.loads(out)
     self.assertEqual(boot["program"], "firefox")
     self.assertEqual(boot["args"], ["--no-remote", "--private-window"])
 
@@ -90,6 +90,6 @@ class TestFimBootShow(BootTestBase):
     out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)["boot"]
+    boot = json.loads(out)
     self.assertEqual(boot["program"], "bash")
     self.assertEqual(boot.get("args", []), [])

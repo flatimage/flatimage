@@ -6,270 +6,234 @@ tags:
 
 # Manage FlatImage Layers
 
-## What is it?
+A FlatImage's filesystem is a stack of read-only layers with one writable overlay on top. Everything the application writes at runtime lands in the overlay; saving the overlay compresses it into a layer and stacks it, which is how software installed once becomes part of the image. Layers stack newest-over-oldest, so a later layer's version of a file is the one the application sees.
 
-`fim-layer` manages the filesystem layers of a FlatImage. Layers allow you to incrementally add software and configurations without rebuilding from scratch — each layer stacks on top of the previous ones, with newer layers taking precedence over older ones.
+## Layer Kinds
 
-The command groups two sub-resources of different grammar types:
+Every layer the image carries is one of two kinds, and the kind decides where its files land.
 
-| Sub-resource | Grammar | Holds |
-|--------------|---------|-------|
-| `overlay` | Item | The live runtime state — the writable working layer that accumulates changes during a container session |
-| `stack` | Collection | The committed layer stack — the ordered list of read-only layers mounted under the overlay |
+**`committed`** — what `overlay save` produces. It carries the root filesystem's own tree, joins the writable overlay at `/`, and shows up as a root system in [`fim-root system list`](./root.md).
 
-## How to Use
+**`included`** — what `stack add` brings in from a `.layer` file. It joins the overlay at `/` like a committed layer, unless it carries a **mountpoint**, in which case the layer is grafted under the active root at that absolute path. A layer with a mountpoint distribution-agnostic.
 
-You can use `./app.flatimage fim-help layer` to get the following usage details:
+## Commands
+
+The commands govern the image's filesystem: what the overlay becomes, which layers the image carries, and where each one lands in the container.
+
+### Overlay Management
 
 ```txt
-fim-layer : Manage the layer stack and save the live overlay
-Usage: fim-layer overlay save [--from=<dir>] [--to=<dst>]
-  <overlay> : Operates on the live runtime overlay
-  <save> : Save the overlay (or any directory) to a destination
-  <--from> : Source directory; defaults to the live overlay
-  <--to> : Destination; defaults to the FlatImage binary. When the path is an
-           existing directory, an auto-numbered layer-NNN.layer is written
-           inside it; otherwise it's used as a literal file path
-Example: fim-layer overlay save
-Example: fim-layer overlay save --to="$FIM_DIR_LAYERS"
-Example: fim-layer overlay save --to=./out.layer
-Example: fim-layer overlay save --from=./mydir --to=./out.layer
-Usage: fim-layer stack <add|list>
-  <stack> : Operates on the committed layer stack
-  <add> : Append an existing layer file to the stack
-  <list> : Print embedded and external layers (fields: index, offset, size, path)
+fim-layer overlay
+└── save [--from=<dir>] [--to=<dst>]   Compress a directory into a layer
 ```
 
-### `fim-layer overlay save`
+**Saving the Overlay**
 
-Produce a layer artifact and write it to a destination.
+Compresses a source directory into a DwarFS layer and puts it where `--to` says.
 
-| Flag | Default | Forms |
-|------|---------|-------|
-| `--from` | live overlay state | a directory path |
-| `--to` | the FlatImage binary | a literal file path; or shell-expand an env var (e.g. `--to="$FIM_DIR_LAYERS"`) to point at a managed directory |
+| Flag | Without it | With it |
+|---|---|---|
+| `--from` | The live overlay — everything written since the last save | The directory you name, left on disk untouched |
+| `--to` | The FlatImage itself: the layer is appended to the image and recorded `committed` | A directory, which takes an auto-numbered `layer-NNN.layer` inside it; or a file path, which is written as that file |
 
-When the resolved `--to` path is an existing directory, `save` writes a new auto-numbered file inside it (`layer-NNN.layer`); otherwise the path is used as a literal file destination. If `--to` points at a path that already exists as a regular file, `save` rejects the operation rather than overwriting.
+A save of the live overlay removes the files it compressed from the overlay afterwards, since the layer now carries them. A save from an explicit `--from` directory is a read of that directory, and leaves it as it is.
 
-When `--from` is unset (the default — the live overlay), the source files referenced by the produced layer are pruned from the overlay after a successful save. When `--from` is explicit, the source directory is left untouched.
+A `--to` file path that already exists is refused, rather than overwritten. A `--to` directory numbers its layers from `layer-000.layer` upward, to a limit of 999.
 
-#### Append the live overlay to the binary stack (default)
+A `--to` value beginning with `@` names a runtime location instead of a path. The one location is `@layers`, the managed layers directory (`{FIM_DIR_DATA}/layers/`), created if it does not exist. Only a leading `@` is a directive, so a real path may carry `@` elsewhere (`./a@b.layer`).
 
 ```bash
-# Allow network access
+./app.flatimage fim-layer overlay save
+./app.flatimage fim-layer overlay save --to=@layers
+./app.flatimage fim-layer overlay save --from=./assets --to=./game.layer
+```
+
+### Stack Management
+
+```txt
+fim-layer stack
+├── add [--mount=<path>] <file.layer>   Append a layer file to the image
+└── list [--format=<plain|json>]        Print the layers the image mounts
+```
+
+**Adding a Layer**
+
+Appends a `.layer` file's bytes to the image and records it `included`. With `--mount=<path>` the layer is grafted at that path inside the container on every launch, and the path must be absolute.
+
+```bash
+./app.flatimage fim-layer stack add ./hello.layer
+./app.flatimage fim-layer stack add --mount=/opt/game ./game.layer
+```
+
+**Listing the Stack**
+
+Prints every layer the image mounts, in [Shout](../../architecture/cli.md) form by default and as JSON under `--format=json`. The order is the stacking order:
+
+1. The layers inside the image first
+2. The ones in the data directory's `layers/`
+3. The ones named by `FIM_LAYERS`, which override the rest for that launch.
+
+Each record carries:
+
+- The layer's `index` in the stack
+- The layer's content `hash`
+- The `offset` and `size` of its bytes
+- The `path` of the file that holds them
+- Its `kind`, and its `dst` — the mountpoint, empty for a layer that joins the overlay at `/`.
+
+```bash
+$ ./app.flatimage fim-layer stack list
+layer.stack.list.0.dst=
+layer.stack.list.0.hash=9f2b…
+layer.stack.list.0.index=0
+layer.stack.list.0.kind=committed
+layer.stack.list.0.offset=4194304
+layer.stack.list.0.path=/path/to/app.flatimage
+layer.stack.list.0.size=62914560
+layer.stack.list.1.dst=/opt/game
+layer.stack.list.1.hash=1c07…
+layer.stack.list.1.index=1
+layer.stack.list.1.kind=included
+layer.stack.list.1.offset=67108864
+layer.stack.list.1.path=/path/to/app.flatimage
+layer.stack.list.1.size=5242880
+```
+
+```bash
+$ ./app.flatimage fim-layer stack list --format=json
+[
+  {
+    "dst": "",
+    "hash": "9f2b…",
+    "index": 0,
+    "kind": "committed",
+    "offset": 4194304,
+    "path": "/path/to/app.flatimage",
+    "size": 62914560
+  },
+  {
+    "dst": "/opt/game",
+    "hash": "1c07…",
+    "index": 1,
+    "kind": "included",
+    "offset": 67108864,
+    "path": "/path/to/app.flatimage",
+    "size": 5242880
+  }
+]
+```
+
+### Mount Management
+
+```txt
+fim-layer mount
+├── set <hash> <path>             Graft a layer at an absolute container path
+├── del <hash>                    Remove a layer's mountpoint
+├── list [--format=<plain|json>]  Print the layers that carry a mountpoint
+└── clear                         Remove every mountpoint
+```
+
+**Setting a Mountpoint**
+
+Takes a layer's content hash, as printed by `stack list`, and an absolute container path, and grafts the layer there on every launch. A hash the image already carries is re-pointed. A hash it does not carry is registered as a mountpoint for a layer supplied at launch through `FIM_LAYERS`, which the launch matches by content hash — so the same layer file grafts at the same path without being baked into the image.
+
+A committed layer is refused, as only externally-included layers can be mounted in custom mount points.
+
+```bash
+./app.flatimage fim-layer mount set 9f2b…c41d /opt/game
+```
+
+**Deleting a Mountpoint**
+
+Takes a hash and removes its mountpoint, so an included layer inside the image joins the overlay at `/` again. A registration for an external layer is dropped altogether, since its mountpoint was all the image held of it. A hash no layer carries is an error: `No layer entry with hash '<hash>'`.
+
+```bash
+./app.flatimage fim-layer mount del 9f2b…c41d
+```
+
+**Listing the Mountpoints**
+
+Prints the layers that carry a mountpoint, with the hash and the path. An image with no mountpoints prints zero bytes.
+
+```bash
+$ ./app.flatimage fim-layer mount list
+layer.mount.list.0.dst=/opt/game
+layer.mount.list.0.hash=9f2b…c41d
+```
+
+```bash
+$ ./app.flatimage fim-layer mount list --format=json
+[
+  {
+    "dst": "/opt/game",
+    "hash": "9f2b…c41d"
+  }
+]
+```
+
+**Clearing the Mountpoints**
+
+Removes every mountpoint, so every layer joins the overlay at `/`.
+
+```bash
+./app.flatimage fim-layer mount clear
+```
+
+## Examples
+
+**Committing an Installation Into the Image**
+
+The installation lands in the overlay; the save turns it into a layer inside the FlatImage, and the file carries Firefox from then on:
+
+```bash
 ./app.flatimage fim-perms add network wayland xorg audio
-
-# Initialize an Arch root with Firefox
 ./app.flatimage fim-root builder --from arch:rolling install firefox
-
-# Compress and append the overlay to the binary
 ./app.flatimage fim-layer overlay save
 ```
 
-After this, the Firefox installation is permanently embedded in the FlatImage.
+**Keeping the Layer Beside the Image**
 
-**Use cases:**
-
-- Permanent installations that should always be available
-- Self-contained portable binaries
-- Simple deployments where everything is in one file
-
-#### Save to the managed layers directory
+The managed layers directory takes an auto-numbered file, and the launch mounts what it finds there:
 
 ```bash
-# Initialize root with development tools
 ./app.flatimage fim-root builder --from arch:rolling install vim git gcc
-
-# Save to the managed layers directory (auto-numbered)
-./app.flatimage fim-layer overlay save --to="$FIM_DIR_LAYERS"
+./app.flatimage fim-layer overlay save --to=@layers
 ```
 
-The layer is saved as `.app.flatimage.data/layers/layer-000.layer` (and `layer-001.layer`, `layer-002.layer`, etc. on subsequent saves) and is auto-mounted at boot.
+**Building a Layer From a Directory**
 
-**Use cases:**
-
-- Organizing layers in a standard location
-- Building modular layer collections without manual naming
-- Easy layer management
-
-#### Save to a custom file path
+The directory mirrors the container's filesystem, so the script lands on `PATH`:
 
 ```bash
-# Add more packages to the existing root
-./app.flatimage fim-root builder --from arch:rolling install nodejs npm
-
-# Save to an explicit location
-./app.flatimage fim-layer overlay save --to=./layers/nodejs-layer.layer
-```
-
-**Use cases:**
-
-- Reusable layer packages for distribution
-- Sharing layers between users or systems
-- Version control of individual layers
-
-#### Save from an explicit directory
-
-When `--from` is given, the source is the directory you provide rather than the live overlay. The overlay is left untouched.
-
-```bash
-# Create the directory structure that mirrors the FlatImage filesystem
 mkdir -p ./root/usr/bin
-
-# Create a custom script
 cat > ./root/usr/bin/hello-world.sh << 'EOF'
 #!/bin/bash
 echo "hello world"
 EOF
 chmod +x ./root/usr/bin/hello-world.sh
 
-# Compress the directory into a layer file
 ./app.flatimage fim-layer overlay save --from=./root --to=./hello.layer
-```
-
-This is the path for layers built outside the live overlay (custom scripts, configuration bundles, etc.).
-
----
-
-### `fim-layer stack add`
-
-Append an existing layer file to the binary's stack.
-
-```bash
-# Add a layer file to the FlatImage
 ./app.flatimage fim-layer stack add ./hello.layer
-
-# Run the script from the new layer
 ./app.flatimage fim-exec hello-world.sh
-hello world
 ```
 
----
+**Grafting Content at a Path**
 
-### `fim-layer stack list`
-
-Print all active layers in the FlatImage, including both embedded layers (stored in the binary) and external layers (loaded from files).
+The layer's top level is the content itself, so the graft decides where it appears — and the same layer file grafts onto whatever distribution the image runs:
 
 ```bash
-./app.flatimage fim-layer stack list
+./app.flatimage fim-layer overlay save --from=./game-assets --to=./game.layer
+./app.flatimage fim-layer stack add --mount=/opt/game ./game.layer
+
+./app.flatimage fim-exec ls /opt/game
+./app.flatimage fim-exec touch /opt/game/save.dat
 ```
 
-**Output format:** default `plain` — dotted `KEY=VALUE` under the `layer.stack` namespace, one record per layer with fields `index`, `offset`, `size`, `path`:
+**Keeping a Big Layer Out of the Image**
 
-- **index** — Sequential layer number (0-based), indicating stacking order
-- **offset** — Byte offset within the file (0 for standalone files; non-zero for embedded layers)
-- **size** — Size of the layer in bytes
-- **path** — Filesystem path to the layer file
+The layer file stays on disk and travels beside the image; the image holds its mountpoint alone, and matches the file by content hash at launch:
 
-**Example output:**
-
-```txt
-layer.stack.0.index=0
-layer.stack.0.offset=4194304
-layer.stack.0.size=62914560
-layer.stack.0.path=/path/to/app.flatimage
-layer.stack.1.index=1
-layer.stack.1.offset=67108864
-layer.stack.1.size=31457280
-layer.stack.1.path=/path/to/app.flatimage
-layer.stack.2.index=2
-layer.stack.2.offset=0
-layer.stack.2.size=10485760
-layer.stack.2.path=/home/user/.app.flatimage.data/layers/layer-000.layer
-layer.stack.3.index=3
-layer.stack.3.offset=0
-layer.stack.3.size=5242880
-layer.stack.3.path=/custom/layers/dev-tools.layer
+```bash
+$ ./app.flatimage fim-layer mount set 9f2b…c41d /opt/game
+$ FIM_LAYERS=./game.layer ./app.flatimage fim-exec ls /opt/game
 ```
-
-Pass `--format=json` for the namespaced JSON form (`{"layer":{"stack":[…]}}`).
-
-In this example:
-
-- Layers 0 and 1 are embedded in the binary at different offsets
-- Layer 2 is a managed external layer
-- Layer 3 is an external layer loaded via `FIM_LAYERS`
-
-**Use cases:**
-
-- Inspecting which layers are currently active
-- Verifying layer loading order
-- Debugging layer-related issues
-- Understanding the composition of a FlatImage
-
-## How it Works
-
-FlatImage uses a layered filesystem architecture where each layer is a compressed filesystem that overlays the previous ones.
-
-```mermaid
-flowchart TD
-    subgraph T1["Clean Image"]
-        direction LR
-        subgraph Binary1["app.flatimage"]
-            L0_1["layer-0: base system"]
-        end
-        subgraph Config1[".app.flatimage.data"]
-            Empty1["(empty)"]
-        end
-    end
-
-    subgraph T2["After Installing Firefox"]
-        direction LR
-        subgraph Binary2["app.flatimage"]
-            L0_2["layer-0: base system"]
-        end
-        subgraph Config2[".app.flatimage.data"]
-            Firefox2["firefox (overlay)"]
-        end
-    end
-
-    subgraph T3["overlay save - Stage 1: compress overlay"]
-        direction LR
-        subgraph Binary3["app.flatimage"]
-            L0_3["layer-0: base system"]
-        end
-        subgraph Config3[".app.flatimage.data"]
-            direction TB
-            Layer3["layer-1: firefox (tmp)"]
-            Firefox3["firefox (overlay)"]
-        end
-    end
-
-    subgraph T4["overlay save - Stage 2: append + prune overlay"]
-        direction LR
-        subgraph Binary4["app.flatimage"]
-            Layers4["layer-1: firefox<br/>────────────────<br/>layer-0: base system"]
-        end
-        subgraph Config4[".app.flatimage.data"]
-            Empty4["(empty)"]
-        end
-    end
-
-    T1 --> T2
-    T2 --> T3
-    T3 --> T4
-
-    style L0_1 fill:#e1f5ff
-    style L0_2 fill:#e1f5ff
-    style L0_3 fill:#e1f5ff
-    style Layers4 fill:#e8f7ff
-    style Firefox2 fill:#ffe6e6
-    style Firefox3 fill:#ffe6e6
-    style Layer3 fill:#fff9e6
-    style Empty1 fill:#f0f0f0,stroke-dasharray: 5 5
-    style Empty4 fill:#f0f0f0,stroke-dasharray: 5 5
-```
-
-**Layer stacking:**
-
-- Layers are stacked from bottom to top (oldest to newest)
-- Files in newer layers override files in older layers
-- The `.app.flatimage.data` directory holds uncommitted changes (the live overlay)
-- `fim-layer overlay save` (default destination) compresses the overlay into a new layer, appends it to the binary, and prunes the overlay's source files
-
-**Key concepts:**
-
-1. **Initial state** — Only the base system layer exists
-2. **During use** — Changes accumulate in the overlay (the live runtime state)
-3. **After save** — Overlay state is compressed into a layer; appended to the binary (or written elsewhere via `--to`)
-4. **Stack management** — `stack add` appends a pre-built layer file; `stack list` enumerates all active layers

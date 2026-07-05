@@ -6,142 +6,104 @@ tags:
 
 # Manage Root Systems
 
-## What is it?
+The root system is the Linux distribution the container runs on — the filesystem behind `/`. A FlatImage starts with none, and one is installed into it from an upstream distribution: Debian, Alpine, Arch, Fedora, and the others FlatRoot supports. An image may carry several root systems side by side, and one of them is active at a time. Switching the active one swaps the distribution under the application, layers and configuration untouched.
 
-The `fim-root` command manages root systems inside a FlatImage. A root system is a Linux distribution filesystem (e.g., Debian Bookworm, Arch Linux, Alpine) that provides the container's `/` directory. Multiple root systems can coexist in a single FlatImage binary, and you can switch between them.
+## Commands
 
-`fim-root` exposes two top-level subcommands:
+The commands govern the image's root systems: installing one from a distribution, and choosing the one the container runs on.
 
-- `fim-root builder <args...>` — passthrough to [flatroot](https://github.com/flatimage/flatroot). Used for installing, searching, querying, and listing remotes/releases. Args are forwarded verbatim.
-- `fim-root system <list|use|show>` — runs in-process and manages the roots already installed in the binary.
-
-**Use Cases:**
-
-- Initialize a new root system from any supported distribution (`builder install`)
-- List available root systems (`system list`)
-- Switch between root systems (`system use`)
-- Run different distributions side by side in the same FlatImage
-
-**Supported Distributions:**
-
-Root systems are bootstrapped at runtime using [flatroot](https://github.com/flatimage/flatroot), which supports:
-
-- **Debian** (e.g., `debian:bookworm`)
-- **Alpine Linux** (e.g., `alpine:v3.21`)
-- **Fedora** (e.g., `fedora:42`)
-- and more — run `fim-root builder remote list` to see all supported distributions
-
-## How to Use
-
-You can use `./app.flatimage fim-help root` to get the following usage details:
+### Builder
 
 ```txt
-fim-root : Manage root systems
-Usage: fim-root builder <args>...
-  <builder> : Delegate to the package resolver. Args are passed verbatim.
-  <args...> : Arguments forwarded to the package resolver (install/search/query/remote/release)
-Example: fim-root builder --from debian:bookworm install bash firefox
-Example: fim-root builder --from alpine:v3.21 search 'busybox*'
-Example: fim-root builder remote list
-Usage: fim-root system list
-  <system> : Manage roots already installed on this image
-  <list> : List installed root systems with the active marker
-Usage: fim-root system use <name>
-  <use> : Switch the active root system to <name>
-  <name> : Name of an installed root (see system list)
-Example: fim-root system use arch-rolling
-Usage: fim-root system show
-  <show> : Print the active root system name (or empty stdout when none is configured)
-Note: Pass --help to fim-root builder for the package resolver's full grammar.
+fim-root builder <args...>   Run the package resolver against the image's roots
 ```
 
-### Initialize a Root System
+**Running the Builder**
 
-Create a new root system with packages via `builder install`:
+Hands its arguments to the embedded [FlatRoot](https://github.com/flatimage/flatroot) resolver, verbatim, and points it at the image's own roots directory. This is what installs a distribution, searches its packages, and lists the remotes it can install from. `fim-root builder --help` prints the resolver's own grammar.
+
+The `install` command names the distribution to install with the `--from` argument; the root's name is derived from it. The argument `--from debian:bookworm` installs the root `debian-bookworm`.
 
 ```bash
-# Debian with bash and firefox
 ./app.flatimage fim-root builder --from debian:bookworm install bash firefox ca-certificates
-
-# Alpine with busybox
-./app.flatimage fim-root builder --from alpine:v3.21 install busybox
-
-# Fedora with bash
-./app.flatimage fim-root builder --from fedora:42 install bash
+./app.flatimage fim-root builder --from alpine:v3.21 search 'busybox*'
+./app.flatimage fim-root builder remote list
 ```
 
-The root name is derived from the `--from` argument: `debian:bookworm` → `debian-bookworm`.
+An install into an image that already carries layers is incremental: the resolver is given a view of the roots the image already has, so it adds to a distribution rather than rebuilding it.
 
-If this is the first root system, it is automatically set as the active root.
+### System Management
 
-### List Root Systems
+```txt
+fim-root system
+├── list [--format=<plain|json>]   Print the installed root systems
+├── use <name>                     Make a root system the active one
+└── show [--format=<plain|json>]   Print the active root system
+```
 
-View all available root systems:
+**Listing the Root Systems**
+
+Prints every root the image carries — the ones in the layers and the ones in the overlay — in [Shout](../../architecture/cli.md) form by default and as JSON under `--format=json`. Each record carries the root's `name` and whether it is the `active` one.
 
 ```bash
 $ ./app.flatimage fim-root system list
-root.0.active=true
-root.0.name=debian-bookworm
-root.1.active=false
-root.1.name=arch-rolling
-root.2.active=false
-root.2.name=alpine-v3.21
+root.system.list.0.active=false
+root.system.list.0.name=alpine-v3.21
+root.system.list.1.active=true
+root.system.list.1.name=debian-bookworm
 ```
-
-Output is the default `plain` format — dotted `KEY=VALUE` under the `root` namespace,
-one record per root with `name` and `active` fields (keys lex-sorted). Pass
-`--format=json` for `{"root":[…]}`. The record whose `active=true` is the currently
-selected root. Root systems are discovered from:
-
-1. Subdirectories in the host data directory (`roots/`)
-2. Top-level directories in committed DwarFS layers (via `dwarfsck`)
-
-### Switch Root Systems
-
-Change the active root (takes effect on next launch):
 
 ```bash
-./app.flatimage fim-root system use arch-rolling
+$ ./app.flatimage fim-root system list --format=json
+[
+  {
+    "active": false,
+    "name": "alpine-v3.21"
+  },
+  {
+    "active": true,
+    "name": "debian-bookworm"
+  }
+]
 ```
 
-### Show the Active Root
+**Using a Root System**
+
+Takes the name of an installed root, as printed by `list`, and makes it the active one, so the next launch runs the container on it. A name the image does not carry is refused: `Root '<name>' does not exist`.
 
 ```bash
-./app.flatimage fim-root system show
-# root=debian-bookworm
+./app.flatimage fim-root system use alpine-v3.21
 ```
 
-`system show` prints a single dotted line `root=<name>` (default `plain` format).
-When no root is configured it emits zero bytes on stdout (per the empty-Tree rule of
-the CLI output spec). Use the exit code (always `0`) plus the absence of output to
-detect the empty state.
+**Dumping the Active Root System**
 
-## How it Works
+Prints the active root's name. An image with no root selected prints zero bytes.
 
-Root systems are stored as subdirectories under `{FIM_DIR_DATA}/roots/`. Each subdirectory contains a complete Linux filesystem:
-
-```
-.app.flatimage.data/
-└── roots/
-    ├── debian-bookworm/
-    │   ├── usr/
-    │   ├── bin/
-    │   ├── etc/
-    │   └── ...
-    └── arch-rolling/
-        ├── usr/
-        ├── bin/
-        └── ...
+```bash
+$ ./app.flatimage fim-root system show
+root.system.show=debian-bookworm
 ```
 
-**Technical Details:**
+```bash
+$ ./app.flatimage fim-root system show --format=json
+"debian-bookworm"
+```
 
-- **`fim-root builder install`** runs outside the sandbox (before bwrap). It invokes flatroot with `--from <distro:release> install <packages>` (install directory set via `FLATROOT_ARG_INSTALL_OUTPUT`). Flatroot handles package resolution, downloading, extraction, and post-install hooks (ldconfig, etc.) using FlatImage's embedded static bwrap.
+## Examples
 
-- **The active root name** is stored in the binary's reserved space (256-byte field). It determines which `roots/<name>/` subdirectory bwrap mounts as the container's `/`.
+**Two Distributions in One File**
 
-- **All roots share the same overlay and layers.** When you save with `fim-layer overlay save`, the entire `roots/` directory is compressed — all root systems are included in one layer. After save, the overlay provides the saved content for all roots.
+Each install produces a root of its own, and the active one is what the container runs on:
 
-- **Root discovery** scans both the `roots/` directory on disk and committed DwarFS layers (using `dwarfsck --image-size`), so roots remain visible after commits.
+```bash
+$ ./app.flatimage fim-root builder --from debian:bookworm install bash
+$ ./app.flatimage fim-root builder --from alpine:v3.21 install busybox
+$ ./app.flatimage fim-root system list
+root.system.list.0.active=false
+root.system.list.0.name=alpine-v3.21
+root.system.list.1.active=true
+root.system.list.1.name=debian-bookworm
 
-For the full architectural details, see [Multi-Root Architecture](../../architecture/multiroot.md).
+$ ./app.flatimage fim-root system use alpine-v3.21
+$ ./app.flatimage fim-exec cat /etc/os-release
+```

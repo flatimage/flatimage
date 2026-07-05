@@ -38,3 +38,17 @@ class TestFimPermsDel(PermsTestBase):
     self.assertIn("Invalid permission 'NONE'", err)
     self.assertEqual(out, "")
     self.assertEqual(code, 125)
+
+  def test_del_all_revokes_everything(self):
+    """del all disables every permission, in the verb's direction"""
+    run_cmd(self.file_image, "fim-perms", "set", "all")
+    out, _, _ = run_cmd(self.file_image, "fim-perms", "list")
+    self.assertNotEqual(out, "", "set all should grant permissions")
+    # del all clears them, rather than re-granting everything.
+    out, err, code = run_cmd(self.file_image, "fim-perms", "del", "all")
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    out, err, code = run_cmd(self.file_image, "fim-perms", "list")
+    self.assertEqual(out, "")
+    self.assertEqual(code, 0)

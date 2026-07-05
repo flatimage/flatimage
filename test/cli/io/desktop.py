@@ -11,7 +11,7 @@ from pathlib import Path
 
 from cli.test_base import TestBase
 from cli.test_runner import run_cmd_raw, run_cmd_bytes
-from cli.io.common import assert_silent_success, assert_parser_error
+from cli.io.common import assert_silent_success, assert_parser_error, assert_runtime_error
 
 
 # Tiny PNG file content produced once and reused across icon tests.
@@ -33,7 +33,8 @@ class TestIoFimDesktop(TestBase):
     self.path_file_entry = self.dir_data / "test.desktop"
     self.path_file_mime = self.dir_data / "test.xml"
     self.path_file_icon = self.dir_data / "test.png"
-    self.path_file_manifest_icon = self.dir_data / "icon.png"
+    # Scratch icon for _write_manifest.
+    self.path_file_manifest_icon = self.dir_data / "manifest.png"
 
   def _write_manifest(self):
     """Write a manifest JSON. manifest_set is a combined manifest+icon write,
@@ -65,6 +66,14 @@ class TestIoFimDesktop(TestBase):
   def _write_icon(self):
     self.path_file_icon.write_bytes(_PNG_HEADER_1x1)
 
+  def _apply_manifest(self):
+    """Give the image a stored manifest. integrations set/clear operate on the
+    integrations field inside it, so a manifest must exist first."""
+    self._write_manifest()
+    run_cmd_raw(
+      self.file_image, "fim-desktop", "manifest", "set", str(self.path_file_manifest)
+    )
+
   # ===================================================== manifest
 
   def test_manifest_set_silent(self):
@@ -87,11 +96,11 @@ class TestIoFimDesktop(TestBase):
     )
     out, err, code = run_cmd_raw(self.file_image, "fim-desktop", "manifest", "show")
     expected = (
-      "desktop.manifest.categories.0=Network\n"
-      "desktop.manifest.categories.1=Utility\n"
-      "desktop.manifest.integrations.0=entry\n"
-      "desktop.manifest.integrations.1=mimetype\n"
-      "desktop.manifest.name=test\n"
+      "desktop.manifest.show.categories.0=Network\n"
+      "desktop.manifest.show.categories.1=Utility\n"
+      "desktop.manifest.show.integrations.0=entry\n"
+      "desktop.manifest.show.integrations.1=mimetype\n"
+      "desktop.manifest.show.name=test\n"
     )
     self.assertEqual(out, expected)
     self.assertEqual(err, "")
@@ -107,19 +116,15 @@ class TestIoFimDesktop(TestBase):
     )
     expected = (
       '{\n'
-      '  "desktop": {\n'
-      '    "manifest": {\n'
-      '      "categories": [\n'
-      '        "Network",\n'
-      '        "Utility"\n'
-      '      ],\n'
-      '      "integrations": [\n'
-      '        "entry",\n'
-      '        "mimetype"\n'
-      '      ],\n'
-      '      "name": "test"\n'
-      '    }\n'
-      '  }\n'
+      '  "categories": [\n'
+      '    "Network",\n'
+      '    "Utility"\n'
+      '  ],\n'
+      '  "integrations": [\n'
+      '    "entry",\n'
+      '    "mimetype"\n'
+      '  ],\n'
+      '  "name": "test"\n'
       '}\n'
     )
     self.assertEqual(out, expected)
@@ -148,9 +153,23 @@ class TestIoFimDesktop(TestBase):
   # ===================================================== integrations
 
   def test_integrations_set_silent(self):
+    self._apply_manifest()
     out, err, code = run_cmd_raw(
       self.file_image, "fim-desktop", "integrations", "set", "entry", "icon"
     )
+    assert_silent_success(self, out, err, code)
+
+  def test_integrations_set_without_manifest_errors(self):
+    """integrations set has no manifest to modify until one is set."""
+    out, err, code = run_cmd_raw(
+      self.file_image, "fim-desktop", "integrations", "set", "entry"
+    )
+    assert_runtime_error(self, out, err, code,
+      "No desktop manifest is set; run 'fim-desktop manifest set' first")
+
+  def test_integrations_clear_without_manifest_silent(self):
+    """integrations clear on a blank manifest is a silent no-op, not an error."""
+    out, err, code = run_cmd_raw(self.file_image, "fim-desktop", "integrations", "clear")
     assert_silent_success(self, out, err, code)
 
   def test_integrations_show_empty(self):
@@ -162,17 +181,19 @@ class TestIoFimDesktop(TestBase):
     self.assertEqual(code, 0)
 
   def test_integrations_show_after_set(self):
+    self._apply_manifest()
     run_cmd_raw(
       self.file_image, "fim-desktop", "integrations", "set", "entry", "mimetype"
     )
     out, err, code = run_cmd_raw(
       self.file_image, "fim-desktop", "integrations", "show"
     )
-    self.assertEqual(out, "desktop.integrations.0=entry\ndesktop.integrations.1=mimetype\n")
+    self.assertEqual(out, "desktop.integrations.show.0=entry\ndesktop.integrations.show.1=mimetype\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_integrations_show_format_json(self):
+    self._apply_manifest()
     run_cmd_raw(
       self.file_image, "fim-desktop", "integrations", "set", "entry", "mimetype"
     )
@@ -180,13 +201,14 @@ class TestIoFimDesktop(TestBase):
       self.file_image, "fim-desktop", "integrations", "show", "--format=json"
     )
     expected = (
-      '{\n  "desktop": {\n    "integrations": [\n      "entry",\n      "mimetype"\n    ]\n  }\n}\n'
+      '[\n  "entry",\n  "mimetype"\n]\n'
     )
     self.assertEqual(out, expected)
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_integrations_clear_silent(self):
+    self._apply_manifest()
     run_cmd_raw(self.file_image, "fim-desktop", "integrations", "set", "entry")
     out, err, code = run_cmd_raw(self.file_image, "fim-desktop", "integrations", "clear")
     assert_silent_success(self, out, err, code)

@@ -1,0 +1,16 @@
+[package]
+name = "fim_bwrap_apparmor"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fim_bwrap_apparmor"
+path = "src/main.rs"
+
+[dependencies]
+fim.workspace = true
+anyhow.workspace = true
+log.workspace = true
+libc.workspace = true
+nix.workspace = true

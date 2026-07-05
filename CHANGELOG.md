@@ -1,5 +1,103 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+**Commands**
+
+- **fim-capsule** - Bring slices of the host's userspace into the sandbox at launch via [flatcapsule](https://github.com/flatcapsule/flatcapsule)
+    - **gpu** - Inject the host's GPU userspace stack (libGL/libvulkan and the driver/ld-linux closure).
+    - **audio** - Inject the host's audio userspace stack (libpulse/libasound/libpipewire clients and the ALSA bridge plugins).
+    - Capsules layer on top of the matching permission (`gpu`/`audio`): the permission opens the device nodes and sockets, the capsule brings the userspace libraries.
+- **fim-options** - Toggle runtime options (`casefold`, `notify`, `all`), consolidating the former `fim-casefold` and `fim-notify` commands.
+
+**Multi-Root System**
+
+- Hold several distribution roots side by side with a default root selected by name.
+
+**Boot**
+
+- **dwarfsck / dwarfsextract** - Enabled the DwarFS check and extract tools in the boot binary.
+
+### Fixed
+
+- **FUSE**:
+    - `wait_fuse` exits immediately with an error when the FUSE process dies instead of hanging until the timeout
+    - Fixed dwarfs hanging after failure properly propaging the error with a factory method
+- **Sandbox** - Resolve the root from the upper directory in builtin mode when the root is not yet committed; diagnose the user-namespace / AppArmor cause before prompting for elevation; detect concurrent builtin-overlay instances and fail with guidance to use `FIM_OVERLAY=unionfs`.
+- **Bindings** - Fixed the unreachable `dev` bind type.
+- **Portal** - Fixed partial and leftover read data when reassembling lines split across reads.
+- **Environment** - `search_path` now returns an existing absolute path instead of rejecting it.
+- **Build** - Fixed the `Error` macro for Clang compatibility.
+- **Instances**
+    - Bind one instance per data directory, `fim-instance` requires no index. Multiple instances should different data directories, to avoid ovelayfs issues.
+    - Concurrent-launch race: an instance registers itself in the per-data-dir registry *before* checking for other instances.
+    - Stale `work/<pid>` entries left behind by crashed or killed instances are swept at the next launch.
+
+
+### Changed
+
+- **Runtime** - Rewritten in Rust; the CLI grammar, the image format, and the reserved-space layout are unchanged.
+- **CLI**
+    - Complete rework to the new specification (four grammars: collection, item, sub-command, ad-hoc).
+    - Multi-value arguments are now **space-separated**.
+    - Outputs follow a GNU friendly grammar.
+- **fim-version** - Replaced the positional `short`/`full`/`deps` verbs with `fim-version [--format=plain|json|short]`.
+- **fim-root**
+    - `builder` — a thin delegation exposing the full [flatcapsule](https://github.com/flatroot/flatroot) surface.
+    - `system` — Manage active rootfs.
+- **fim-layer** - Reworked into:
+    - **overlay** item (`save` with optional `--from`/`--to`)
+    - **stack** collection of stacking layers.
+- **fim-desktop**
+    - Redesigned around target sub-nouns.
+    - Auto-resize icons greater than 1MB limit; icon scaling and SVG rasterization run in-process.
+    - A manifest whose icon is an `http(s)://` URL downloads through a built-in HTTPS client instead of spawning the bundled `wget`.
+- **fim-bind** - Adopted `src:dst:mode` token syntax (a literal `:` in paths is unsupported) and added `set`/`clear`
+- **fim-exec** - UID/GID are now set via `--uid`/`--gid` flags (Replacing the `FIM_ROOT` toggle).
+- **Overlay backend** - The bubblewrap-native overlay was renamed to **builtin** (`FIM_OVERLAY=builtin`).
+- **Sandbox**
+    - Introduced a backend-agnostic Sandbox abstraction with a Bwrap backend.
+    - Per-instance log directory renamed `bwrap/` → `sandbox/`.
+    - Default interactive prompt simplified to `[<root>]` (`FIM_ROOT_ACTIVE`, default `flatimage`), dropping the `flatimage-` prefix.
+- **Portal** - Replaced PID-based daemon and command liveness with heartbeat FIFOs and a host-side sentinel process that works across PID namespaces, this allows the portal to work when `fim-unshare pid` is in effect.
+- **Filesystems** - Mounts are constructed via factory methods; a failed layer mount now hard-fails the launch instead of being silently skipped.
+- **Configuration** - Replaced the build-time `Distribution` enum with runtime root identification..
+- **Logger**
+    - All log levels write to stderr: errors are always shown for every command; warn, info, and debug messages require `FIM_DEBUG=1`.
+    - Fatal errors print a cause chain, are mirrored into the instance's `boot.log`, and exit with code 125. `FIM_DEBUG=1` additionally appends stack backtraces to error reports.
+- **Strict configuration values** - Invalid input is an error instead of a silent fallback:
+    - `FIM_COMPRESSION_LEVEL` - A non-integer or out-of-range value aborts (no clamping into 0-9 or silent default).
+    - `FIM_DIR_DATA` - Set but empty aborts (not treated as unset).
+    - `FIM_LAYERS` - A path that does not exist aborts the launch (not skipped with a warning).
+
+**Build & Integration**
+
+- **Build pipeline** - Rewritten in Python (`deploy/flatimage.py`).
+- **CI**
+    - Produces a single distro-agnostic **`core-<arch>.flatimage`** (replacing the per-distro images)
+    - Replaced Docker Buildx with plain `docker build`; the unittest container gained `sudo` + host Docker access; the continuous workflows no longer run tests (release depends only on `build`).
+
+**Testing**
+
+- Aligned the C++ doctest and Python CLI suites with the new CLI specification.
+- Added coverage for multi-root workflows.
+- Host/guest portal stdio/exit/signal/PID-unshare behaviour, and FUSE mount failure.
+
+### Removed
+
+- **Builtin NVIDIA symlinking in favor of [flatcapsule](https://github.com/flatcapsule/flatcapsule)**a.
+- **Embedded ImageMagick** - The `magick` tool is no longer embedded, shrinking the image and the extracted tool set.
+- **fim-recipe** and **fim-remote** - The recipe system was removed in favor of [flatcompose](https://github.com/flatcompose/flatcompose).
+- **fim-casefold** and **fim-notify** - Folded into `fim-options`.
+- **`fim-version short|full|deps`** - Positional verbs replaced by `--format`.
+- **Environment variables**:
+    - `FIM_ROOT` - Use `fim-exec --uid/--gid`.
+    - `FIM_CASEFOLD` - Use `FIM_OPTIONS`.
+    - `FIM_DIST` - Replaced by `FIM_ROOT_ACTIVE` to work with the multi-root system.
+- **Per-distro release artifacts** - Replaced by `core-<arch>.flatimage`.
+
 ## v2.0.1
 
 ### Changed

@@ -10,7 +10,7 @@ class TestFimOverlayShow(OverlayTestBase):
   def test_default(self):
     """Test default overlay type"""
     out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "overlay=builtin")
+    self.assertEqual(out, "overlay.show=builtin")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

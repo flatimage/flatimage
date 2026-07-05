@@ -19,7 +19,7 @@ class TestIoFimOptions(TestBase):
 
   def test_list_empty_format_json(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-options", "list", "--format=json")
-    self.assertEqual(out, '{\n  "options": []\n}\n')
+    self.assertEqual(out, '[]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -36,21 +36,21 @@ class TestIoFimOptions(TestBase):
   def test_list_after_add_single(self):
     run_cmd_raw(self.file_image, "fim-options", "add", "casefold")
     out, err, code = run_cmd_raw(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "options.0=casefold\n")
+    self.assertEqual(out, "options.list.0=casefold\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_list_after_add_multi(self):
     run_cmd_raw(self.file_image, "fim-options", "add", "casefold", "notify")
     out, err, code = run_cmd_raw(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "options.0=casefold\noptions.1=notify\n")
+    self.assertEqual(out, "options.list.0=casefold\noptions.list.1=notify\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_list_after_add_format_json(self):
     run_cmd_raw(self.file_image, "fim-options", "add", "casefold", "notify")
     out, err, code = run_cmd_raw(self.file_image, "fim-options", "list", "--format=json")
-    self.assertEqual(out, '{\n  "options": [\n    "casefold",\n    "notify"\n  ]\n}\n')
+    self.assertEqual(out, '[\n  "casefold",\n  "notify"\n]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -64,7 +64,7 @@ class TestIoFimOptions(TestBase):
     run_cmd_raw(self.file_image, "fim-options", "add", "casefold", "notify")
     run_cmd_raw(self.file_image, "fim-options", "set", "casefold")
     out, err, code = run_cmd_raw(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "options.0=casefold\n")
+    self.assertEqual(out, "options.list.0=casefold\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -79,7 +79,7 @@ class TestIoFimOptions(TestBase):
     run_cmd_raw(self.file_image, "fim-options", "add", "casefold", "notify")
     run_cmd_raw(self.file_image, "fim-options", "del", "casefold")
     out, err, code = run_cmd_raw(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "options.0=notify\n")
+    self.assertEqual(out, "options.list.0=notify\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

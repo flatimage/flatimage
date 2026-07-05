@@ -13,19 +13,19 @@ class TestIoFimOverlay(TestBase):
 
   def test_show_default(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "overlay=builtin\n")
+    self.assertEqual(out, "overlay.show=builtin\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_show_format_plain(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-overlay", "show", "--format=plain")
-    self.assertEqual(out, "overlay=builtin\n")
+    self.assertEqual(out, "overlay.show=builtin\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_show_format_json(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-overlay", "show", "--format=json")
-    self.assertEqual(out, '{\n  "overlay": "builtin"\n}\n')
+    self.assertEqual(out, '"builtin"\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -46,14 +46,14 @@ class TestIoFimOverlay(TestBase):
   def test_show_after_set_unionfs(self):
     run_cmd_raw(self.file_image, "fim-overlay", "set", "unionfs")
     out, err, code = run_cmd_raw(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "overlay=unionfs\n")
+    self.assertEqual(out, "overlay.show=unionfs\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_show_after_set_unionfs_json(self):
     run_cmd_raw(self.file_image, "fim-overlay", "set", "unionfs")
     out, err, code = run_cmd_raw(self.file_image, "fim-overlay", "show", "--format=json")
-    self.assertEqual(out, '{\n  "overlay": "unionfs"\n}\n')
+    self.assertEqual(out, '"unionfs"\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -68,7 +68,7 @@ class TestIoFimOverlay(TestBase):
     run_cmd_raw(self.file_image, "fim-overlay", "set", "unionfs")
     run_cmd_raw(self.file_image, "fim-overlay", "clear")
     out, err, code = run_cmd_raw(self.file_image, "fim-overlay", "show")
-    self.assertEqual(out, "overlay=builtin\n")
+    self.assertEqual(out, "overlay.show=builtin\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

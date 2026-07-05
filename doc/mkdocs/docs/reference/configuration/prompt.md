@@ -21,21 +21,21 @@ The default prompt shows the active root name. If no root is configured, it show
 
 **Simple Custom Prompt:**
 ```bash
-./app.flatimage fim-env add 'PS1=\W > '
+./app.flatimage fim-env add 'PS1="\W > "'
 ./app.flatimage fim-exec bash
 # Prompt: ~ >
 ```
 
 **User@Host Style:**
 ```bash
-./app.flatimage fim-env add 'PS1=\u@\h:\W\$ '
+./app.flatimage fim-env add 'PS1="\u@\h:\W\$ "'
 ./app.flatimage fim-exec bash
 # Prompt: user@hostname:~$
 ```
 
 **With Time:**
 ```bash
-./app.flatimage fim-env add 'PS1=[\t] \W > '
+./app.flatimage fim-env add 'PS1="[\t] \W > "'
 ./app.flatimage fim-exec bash
 # Prompt: [14:30:45] ~ >
 ```

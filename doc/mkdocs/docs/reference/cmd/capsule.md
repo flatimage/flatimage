@@ -8,146 +8,116 @@ tags:
 
 # Configure Host Driver Capsules
 
-## What is it?
+A capsule links the host's userspace driver libraries for the rootfs (the GPU stack and/or the audio stack) into the container at launch. The capture is done by [FlatCapsule](https://github.com/flatcapsule/flatcapsule), embedded in the runtime, and it runs on every launch, against the host as it is at that moment, so upgrading a host driver takes effect the next time the application starts.
 
-The `fim-capsule` command toggles which **host userspace driver stacks** are
-brought into the sandbox at launch. A capsule borrows the host's libraries for a
-subsystem — instead of bundling a driver stack into the root, FlatImage captures
-the matching libraries from the host at boot and binds them into the container.
+## Capsules
 
-This is the recommended path for **NVIDIA**, whose userspace must match the
-running kernel module exactly, and a convenient one for any machine where you'd
-rather track the host's GPU/audio stack than freeze a copy into the image.
+| Capsule | What it brings into the container |
+|---|---|
+| `gpu` | The host's GPU userspace: `libGL`, `libvulkan`, the vendor's driver libraries, and the Vulkan ICDs |
+| `audio` | The host's audio client stack: `libpulse`, `libasound`, `libpipewire`, the SPA plugins, and the ALSA bridge plugins |
+| `all` | Every capsule above. It stands alone in a command, and cannot be combined with the others |
 
-The active set is stored as a bitfield in the binary's reserved space and read
-at boot.
-
-## Capsules and permissions are a pair
-
-A capsule and its matching [permission](./perms.md) cover two halves of the same
-stack:
-
-- the **permission** opens the kernel-side door (device nodes and sockets);
-- the **capsule** brings the host's userspace libraries in behind it.
-
-A permission without its capsule gives you the device but no driver to drive it;
-a capsule without its permission gives you the libraries but no device or socket
-to reach. Enable both:
+A capsule and its matching [permission](./perms.md) are two halves of one subsystem: the permission opens the kernel-side door — `/dev/dri` and the GPU device nodes for `gpu`, the PipeWire/PulseAudio sockets and `/dev/snd` for `audio`, and the capsule brings the libraries that drive it.
 
 ```bash
 ./app.flatimage fim-perms add gpu audio
 ./app.flatimage fim-capsule add gpu audio
 ```
 
-## Available Capsules
+## Commands
 
-### gpu
-
-Brings the host's GPU userspace closure into the sandbox: `libGL`, `libvulkan`,
-the vendor driver libraries (Mesa, NVIDIA), and the Vulkan ICDs. Pair with the
-`gpu` permission (which binds `/dev/dri` and the host's NVIDIA device nodes).
-
-```bash
-./app.flatimage fim-capsule add gpu
-```
-
-### audio
-
-Brings the host's audio client closure into the sandbox: `libpulse`,
-`libasound`, `libpipewire`, the SPA support plugins, and the ALSA bridge
-plugins. Pair with the `audio` permission (which binds the PipeWire/PulseAudio
-sockets and `/dev/snd`).
-
-```bash
-./app.flatimage fim-capsule add audio
-```
-
-### all
-
-Special value that enables every capsule. Cannot be combined with others.
-
-```bash
-./app.flatimage fim-capsule add all
-```
-
-## How to Use
-
-Use `./app.flatimage fim-help capsule` to print the usage:
+The commands govern which capsules the container is launched with.
 
 ```txt
-fim-capsule : Toggle host userspace capsules brought into the sandbox
-Note: Capsules: audio, gpu, all
-Note: Capsules layer on top of the matching permission
-Usage: fim-capsule <add|del|set> <capsules...>
-  <add> : Enable one or more capsules
-  <del> : Disable one or more capsules
-  <set> : Replace all enabled capsules with the specified set
-  <capsules...> : One or more capsules
-Example: fim-capsule add gpu
-Example: fim-capsule add audio
-Example: fim-capsule set audio gpu
-Note: The 'all' capsule enables every capsule and cannot be combined with others
-Usage: fim-capsule <list|clear>
-  <list> : Lists the currently enabled capsules
-  <clear> : Disable all capsules
+fim-capsule
+├── add <capsules...>             Enable capsules, keeping the enabled ones
+├── del <capsules...>             Disable capsules
+├── set <capsules...>             Enable exactly these capsules
+├── list [--format=<plain|json>]  Print the enabled capsules
+└── clear                         Disable every capsule
 ```
 
-### Add
+**Adding Capsules**
+
+Enables the named capsules, and leaves the ones already enabled as they are.
 
 ```bash
 ./app.flatimage fim-capsule add gpu
 ./app.flatimage fim-capsule add gpu audio
 ```
 
-Existing capsules are preserved.
+**Deleting Capsules**
 
-### Set (replace)
-
-```bash
-./app.flatimage fim-capsule set audio gpu
-```
-
-All previous capsules are removed; only the specified ones remain.
-
-### Delete
+Disables the named capsules.
 
 ```bash
 ./app.flatimage fim-capsule del audio
 ```
 
-### List
+**Setting the Capsules**
+
+Enables exactly the named capsules, so a capsule left out of the command ends up disabled.
 
 ```bash
-./app.flatimage fim-capsule list
+./app.flatimage fim-capsule set audio gpu
 ```
 
-Reading verbs emit dotted `KEY=VALUE` on stdout by default:
+**Listing the Capsules**
 
+Prints the enabled capsules in [Shout](../../architecture/cli.md) form by default, and as JSON under `--format=json`. An image with no capsule enabled prints zero bytes.
+
+```bash
+$ ./app.flatimage fim-capsule list
+capsule.list.0=audio
+capsule.list.1=gpu
 ```
-capsule.0=audio
-capsule.1=gpu
+
+```bash
+$ ./app.flatimage fim-capsule list --format=json
+[
+  "audio",
+  "gpu"
+]
 ```
 
-Pass `--format=json` for the namespaced JSON form (`{"capsule":[…]}`). An empty
-set prints zero bytes.
+**Clearing the Capsules**
 
-### Clear
+Disables every capsule, so the container launches on the libraries its own root filesystem carries.
 
 ```bash
 ./app.flatimage fim-capsule clear
 ```
 
-## How it Works
+## Booting Process
 
-The active set is stored as a `uint64_t` bitfield in reserved space (`gpu` =
-bit 0, `audio` = bit 1). On every launch a capsule-enabled FlatImage runs its
-embedded `flatcapsule` tool against the host and the active root, works out which
-GPU and audio libraries to borrow, and binds them into the sandbox before your
-program starts.
+Launching an image with at least one capsule enabled runs the embedded [FlatCapsule](https://github.com/flatcapsule/flatcapsule) against the host and the active root, works out which libraries to borrow, and links them into the container before the application starts.
 
-Capture happens on **every** launch rather than caching a copy, so the moment
-you upgrade a host driver the sandbox follows — there is no stale stack to clear.
-The captured tree is written under `{FIM_DIR_DATA}/flatcapsule/<active-root>/`.
+## Examples
 
-For a hands-on walkthrough, see
-[Using the Host A/V Stacks](../../tutorials/using-the-host-av-stacks.md).
+**Hardware-Accelerated Graphics**
+
+The permission opens the device nodes, and the capsule brings the userspace that matches the driver the host is running:
+
+```bash
+./app.flatimage fim-perms add gpu
+./app.flatimage fim-capsule add gpu
+./app.flatimage fim-exec glxinfo -B
+```
+
+**Sound Through the Host's Server**
+
+```bash
+./app.flatimage fim-perms add audio
+./app.flatimage fim-capsule add audio
+./app.flatimage fim-exec speaker-test -c2 -t wav
+```
+
+**Both, in One Go**
+
+```bash
+./app.flatimage fim-perms add gpu audio
+./app.flatimage fim-capsule set all
+```
+
+For a hands-on walkthrough, see [Using the Host A/V Stacks](../../tutorials/using-the-host-av-stacks.md).

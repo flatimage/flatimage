@@ -21,35 +21,39 @@ from cli.io.common import assert_parser_error
 # Hardcoded — changes only when the project is re-tagged.
 TAG = "v2.0.1"
 
-# Path to the build-time dependency metadata. The Python test container shares
-# this via --volumes-from with the dev container.
-PATH_FILE_META = Path("/workspaces/flatimage/flatimage/build/meta.json")
+# Path to the build-time dependency metadata, resolved relative to this test
+# tree (test/cli/io/ -> project root). The test container shares the workspace
+# via --volumes-from, so the host path is visible unchanged.
+PATH_FILE_META = Path(__file__).resolve().parents[3] / "build" / "meta.json"
+
+
+def _build_deps_records():
+  """The dependency records the command emits: meta.json keyed by tool name,
+  each name lifted into a `name` field, sorted by name."""
+  meta = json.loads(PATH_FILE_META.read_text())
+  records = []
+  for tool in sorted(meta.keys()):
+    record = dict(meta[tool])
+    record["name"] = tool
+    records.append(record)
+  return records
 
 
 def _build_deps_plain():
-  """Construct the expected `version.dependencies.*` plain lines from meta.json.
-
-  Walks the JSON the same way Printer's dotted_emit does: object keys / array
-  indices extend the dotted prefix; string leaves emit `prefix=value`.
-  """
-  meta = json.loads(PATH_FILE_META.read_text())
+  """The expected `version.dependencies.*` plain lines, walked the same way
+  the Shout encoder walks the records: array indices and object keys extend
+  the dotted prefix; string leaves emit `prefix=value`."""
   lines = []
-  for tool in sorted(meta.keys()):
-    fields = meta[tool]
-    for field in sorted(fields.keys()):
-      value = fields[field]
+  for index, record in enumerate(_build_deps_records()):
+    for field in sorted(record.keys()):
+      value = record[field]
       if isinstance(value, list):
         for i, item in enumerate(value):
           for k in sorted(item.keys()):
-            lines.append(f"version.dependencies.{tool}.{field}.{i}.{k}={item[k]}")
+            lines.append(f"version.dependencies.{index}.{field}.{i}.{k}={item[k]}")
       else:
-        lines.append(f"version.dependencies.{tool}.{field}={value}")
+        lines.append(f"version.dependencies.{index}.{field}={value}")
   return "".join(line + "\n" for line in lines)
-
-
-def _build_deps_dict():
-  """Read meta.json and return as dict (for JSON expected construction)."""
-  return json.loads(PATH_FILE_META.read_text())
 
 
 class TestIoFimVersion(TestBase):
@@ -111,22 +115,19 @@ class TestIoFimVersion(TestBase):
     out, err, code = run_cmd_raw(self.file_image, "fim-version", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    parsed = json.loads(out)
-    version = parsed["version"]
+    version = json.loads(out)
     self.assertEqual(version["tag"], TAG)
     self.assertEqual(version["root"], "")
     self.assertRegex(version["commit"], r"^[0-9a-f]{4,40}$")
     self.assertRegex(version["timestamp"], r"^\d{14}$")
-    self.assertEqual(version["dependencies"], _build_deps_dict())
+    self.assertEqual(version["dependencies"], _build_deps_records())
     # Reconstruct the expected JSON byte-for-byte and compare.
     expected_obj = {
-      "version": {
-        "commit": version["commit"],
-        "dependencies": _build_deps_dict(),
-        "root": "",
-        "tag": TAG,
-        "timestamp": version["timestamp"],
-      }
+      "commit": version["commit"],
+      "dependencies": _build_deps_records(),
+      "root": "",
+      "tag": TAG,
+      "timestamp": version["timestamp"],
     }
     expected = json.dumps(expected_obj, indent=2, sort_keys=True) + "\n"
     self.assertEqual(out, expected)

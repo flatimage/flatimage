@@ -42,18 +42,17 @@ class RootTestBase(TestBase):
     """Return dict {root_name: is_active} parsed from `fim-root system list`."""
     out, _, code = run_cmd(self.file_image, "fim-root", "system", "list",
                             "--format=json")
-    if code != 0 or not out.strip() or out.strip() == "{}":
+    if code != 0 or not out.strip():
       return {}
-    data = json.loads(out)
-    return {r["name"]: r["active"] == "true" for r in data.get("root", [])}
+    return {r["name"]: r["active"] for r in json.loads(out)}
 
   def get_active_root_name(self):
     """Return the active root name (string) or '' if none configured."""
     out, _, code = run_cmd(self.file_image, "fim-root", "system", "show",
                             "--format=json")
-    if code != 0 or not out.strip() or out.strip() == "{}":
+    if code != 0 or not out.strip() or out.strip() == "null":
       return ""
-    return json.loads(out)["root"]
+    return json.loads(out)
 
   def commit_binary(self):
     """Commit current overlay to binary"""

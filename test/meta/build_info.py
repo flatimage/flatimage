@@ -80,5 +80,5 @@ class TestFimBuildInfo(unittest.TestCase):
     self.assertRegex(version["timestamp"], r"^\d{14}$")
     self.assertIn("root", version)
     self.assertIn("dependencies", version)
-    self.assertIsInstance(version["dependencies"], dict)
+    self.assertIsInstance(version["dependencies"], list)
     self.assertGreater(len(version["dependencies"]), 0)

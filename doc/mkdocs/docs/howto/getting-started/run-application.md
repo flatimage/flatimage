@@ -56,10 +56,10 @@ Configure what runs when you execute the FlatImage without arguments.
 ./app.flatimage fim-boot show
 ```
 
-Output (default `plain` format — dotted `KEY=VALUE` under the `boot` namespace):
+Output (default `plain` format — dotted `KEY=VALUE` under the `boot.show` command path):
 ```
-boot.args.0=--private-window
-boot.program=firefox
+boot.show.args.0=--private-window
+boot.show.program=firefox
 ```
 
 ### Clear Boot Command

@@ -27,7 +27,7 @@ class Suite(unittest.TestSuite):
     shutil.rmtree(os.environ["DIR_IMAGE"], ignore_errors=True)
     shutil.rmtree(Path(__file__).resolve().parent / "__pycache__", ignore_errors=True)
     os.unlink(os.environ["FILE_IMAGE"])
-    
+
 
 def suite():
   suite = Suite()

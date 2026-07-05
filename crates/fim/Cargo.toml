@@ -1,0 +1,30 @@
+[package]
+name = "fim"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[lib]
+name = "fim"
+path = "src/lib.rs"
+
+# build.rs propagates its failures as anyhow errors from main.
+[build-dependencies]
+anyhow.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+fim_derive.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+strum.workspace = true
+log.workspace = true
+libc.workspace = true
+sha2.workspace = true
+hex.workspace = true
+walkdir.workspace = true
+image.workspace = true
+resvg.workspace = true
+nix.workspace = true
+ureq.workspace = true

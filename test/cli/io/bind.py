@@ -3,7 +3,7 @@
 
 from cli.test_base import TestBase
 from cli.test_runner import run_cmd_raw
-from cli.io.common import assert_silent_success, assert_parser_error
+from cli.io.common import assert_silent_success, assert_parser_error, assert_runtime_error
 
 
 class TestIoFimBind(TestBase):
@@ -19,7 +19,7 @@ class TestIoFimBind(TestBase):
 
   def test_list_empty_format_json(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "list", "--format=json")
-    self.assertEqual(out, '{\n  "bind": []\n}\n')
+    self.assertEqual(out, '[]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -38,7 +38,7 @@ class TestIoFimBind(TestBase):
   def test_list_after_add_single(self):
     run_cmd_raw(self.file_image, "fim-bind", "add", "/tmp:/host_tmp:rw")
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "list")
-    self.assertEqual(out, "bind.0.dst=/host_tmp\nbind.0.src=/tmp\nbind.0.type=rw\n")
+    self.assertEqual(out, "bind.list.0.dst=/host_tmp\nbind.list.0.src=/tmp\nbind.list.0.type=rw\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -48,8 +48,8 @@ class TestIoFimBind(TestBase):
     )
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "list")
     expected = (
-      "bind.0.dst=/host_tmp\nbind.0.src=/tmp\nbind.0.type=rw\n"
-      "bind.1.dst=/host_etc\nbind.1.src=/etc\nbind.1.type=ro\n"
+      "bind.list.0.dst=/host_tmp\nbind.list.0.src=/tmp\nbind.list.0.type=rw\n"
+      "bind.list.1.dst=/host_etc\nbind.list.1.src=/etc\nbind.list.1.type=ro\n"
     )
     self.assertEqual(out, expected)
     self.assertEqual(err, "")
@@ -59,15 +59,13 @@ class TestIoFimBind(TestBase):
     run_cmd_raw(self.file_image, "fim-bind", "add", "/tmp:/host_tmp:rw")
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "list", "--format=json")
     expected = (
-      '{\n'
-      '  "bind": [\n'
-      '    {\n'
-      '      "dst": "/host_tmp",\n'
-      '      "src": "/tmp",\n'
-      '      "type": "rw"\n'
-      '    }\n'
-      '  ]\n'
-      '}\n'
+      '[\n'
+      '  {\n'
+      '    "dst": "/host_tmp",\n'
+      '    "src": "/tmp",\n'
+      '    "type": "rw"\n'
+      '  }\n'
+      ']\n'
     )
     self.assertEqual(out, expected)
     self.assertEqual(err, "")
@@ -85,7 +83,7 @@ class TestIoFimBind(TestBase):
     )
     run_cmd_raw(self.file_image, "fim-bind", "set", "/var:/host_var:dev")
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "list")
-    self.assertEqual(out, "bind.0.dst=/host_var\nbind.0.src=/var\nbind.0.type=dev\n")
+    self.assertEqual(out, "bind.list.0.dst=/host_var\nbind.list.0.src=/var\nbind.list.0.type=dev\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -96,12 +94,10 @@ class TestIoFimBind(TestBase):
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "del", "0")
     assert_silent_success(self, out, err, code)
 
-  def test_del_missing_emits_warning(self):
-    """Deleting a missing index is a warning (W::), not silent."""
+  def test_del_missing_is_a_runtime_error(self):
+    """Deleting a missing index is an error; the list stays unchanged."""
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "del", "0")
-    self.assertEqual(out, "")
-    self.assertEqual(code, 0)
-    self.assertRegex(err, r"^W::bind\.hpp::\d+::No element with index '0' found\n$")
+    assert_runtime_error(self, out, err, code, "No element with index '0' found")
 
   def test_list_after_del_reindexes(self):
     """After del, remaining binds get reindexed contiguously from 0."""
@@ -112,8 +108,8 @@ class TestIoFimBind(TestBase):
     run_cmd_raw(self.file_image, "fim-bind", "del", "1")
     out, err, code = run_cmd_raw(self.file_image, "fim-bind", "list")
     expected = (
-      "bind.0.dst=/host_tmp\nbind.0.src=/tmp\nbind.0.type=rw\n"
-      "bind.1.dst=/host_var\nbind.1.src=/var\nbind.1.type=dev\n"
+      "bind.list.0.dst=/host_tmp\nbind.list.0.src=/tmp\nbind.list.0.type=rw\n"
+      "bind.list.1.dst=/host_var\nbind.list.1.src=/var\nbind.list.1.type=dev\n"
     )
     self.assertEqual(out, expected)
     self.assertEqual(err, "")

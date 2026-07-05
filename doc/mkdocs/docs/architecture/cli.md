@@ -11,9 +11,7 @@ This page explores the design of FlatImage's CLI. The interface is built on two 
 - **Collection** — an unordered set of items.
 - **Item** — a single configurable resource.
 
-Each vocabulary defines a small set of verbs with crisp, non-overlapping meanings. Most `fim-*` commands map directly to one of these grammars; some group their surface under **sub-commands** (nouns naming the target a verb operates on); a handful that don't fit the family patterns are documented as **ad-hoc** with their own verb sets.
-
-The sections below cover the operation vocabulary in detail, the argument placeholder conventions, the dispatch model, the design principles (drawn from POSIX, GNU, and clig.dev), and a per-command grammar map.
+Each vocabulary defines a small set of verbs with non-overlapping meanings. Most `fim-*` commands map directly to one of these grammars. The sections below cover the operation vocabulary in detail, the argument placeholder conventions, the dispatch model, the design principles (drawn from POSIX, GNU, and clig.dev), and a per-command grammar map.
 
 ## Operation vocabulary
 
@@ -68,19 +66,6 @@ The verbs used across all grammars have crisp, non-overlapping meanings. Verbs a
     - `<item>` / `<items...>` — literal values being declared (the contents being stored).
     - `<id>` / `<ids...>` — names the command resolves to find an item (locally cached, remote, or otherwise).
 
-### Sub-commands
-
-Some commands take a sub-command — a noun that names the target (item, resource, object) the verb operates on. Each sub-command has its own grammar:
-
-- **`fim-desktop`** — five Item sub-commands (`manifest`, `integrations`, `entry`, `mimetype`, `icon`).
-- **`fim-layer`** — one Item sub-command (`overlay`) and one Collection sub-command (`stack`).
-
-### Ad-hoc commands
-
-A handful of commands manage domain-specific operations that don't fit the families above. Each defines its own verbs: **`fim-instance`**, **`fim-help`**, **`fim-exec`**, **`fim-root`**, **`fim-version`**.
-
-Ad-hoc does not mean inconsistent. Each command reuses the family vocabulary wherever applicable: `fim-layer stack list` and the collection-grammar `list` do the same thing — print the current collection, one item per line.
-
 ??? info "Command grammar map"
 
     | Command / sub-command | Grammar | Verbs |
@@ -104,11 +89,8 @@ Ad-hoc does not mean inconsistent. Each command reuses the family vocabulary whe
     | `fim-instance` | Ad-hoc | `exec` |
     | `fim-help` | Ad-hoc | `<topic>` |
     | `fim-exec` | Ad-hoc (with flags) | `[--uid <u>] [--gid <g>] <program> [args...]` |
-    | `fim-root system` | Ad-hoc (in-process) | `list` / `use <id>` / `show` |
-    | `fim-root builder` | Ad-hoc (passthrough to flatroot) | `install` / `search` / `query` / `remote` / `release` |
-
-Per-command details — argument shapes, examples, edge cases — are in their respective sections below and on the per-command pages under **Commands** in the navigation.
-
+    | `fim-root system` | Ad-hoc | `list` / `use <id>` / `show` |
+    | `fim-root builder` | Ad-hoc | `install` / `search` / `query` / `remote` / `release` / `export` / `analyze` |
 
 ## Design principles
 
@@ -177,60 +159,35 @@ The CLI design rules below synthesize established guidance from POSIX, GNU, clig
 
 The output side of the CLI is parameterized by stream (stdout vs. stderr), format (plain vs. JSON), and verb (mutating vs. reading vs. passthrough). The principles below derive the per-command shapes documented under [Per-command design](#per-command-design).
 
-??? info "Output language"
+??? info "Shout"
 
-    **Abstract syntax**
-
-    ```
-    Tree   ::= Object | Array | Leaf
-    Object ::= { (Key, Tree)* }       (* keys unique within an Object *)
-    Array  ::= ( Tree )*
-    Leaf   ::= UTF-8, no '\n'
-    Key    ::= UTF-8, no '.', no '='
-    ```
-
-    Traversal: pre-order DFS. Object members in lexicographic key order; Array members in index order.
-
-    **Plain encoding (default)**
+    Reading verbs emit **Shout** (Shell Output), the workspace-wide output encoding. Every scalar value, however deeply nested, becomes a single line that names its full position and its value:
 
     ```
-    plain     ::= leaf*
-    leaf      ::= path '=' value '\n'
-    path      ::= component ( '.' component )*
-    component ::= Key | Index             (* Key: see Abstract syntax *)
-    Index     ::= '0' | [1-9] [0-9]*
-    value     ::= UTF-8, no '\n'
+    <path>=<value>
     ```
 
-    **JSON encoding (`--format=json`)**
+    - `<path>` joins keys with `.`; the **first** `=` on the line separates path from value; the value is verbatim to the end of the line (it may itself contain `=` and `.`).
+    - **Keys are structural, never data.** Every key is a label fixed in the program source — a field name, a command noun. Data that would naturally form a key (a name, a hash, a path) is modeled as an Array of records carrying it as an ordinary field, so it lands in a value.
+    - Rendering is a pre-order depth-first descent: Object members in lexicographic key order, Array elements in positional order under 0-based canonical integer indices.
+    - A leaf value must not contain `\n` or `\r` — one value is always exactly one line.
+    - An empty document, an empty Object, and an empty Array emit **zero lines** (no `[]`/`{}` marker); an empty-string leaf emits `<path>=`; a null leaf emits no line.
 
-    [RFC 8259](https://datatracker.ietf.org/doc/html/rfc8259), with:
+    **JSON encoding (`--format=json`)** is the structural twin: the same tree rendered per [RFC 8259](https://datatracker.ietf.org/doc/html/rfc8259) with 2-space indent and a trailing `\n`; an empty tree renders its natural empty form (`[]` for a listing, `{}` for a record, `null` for an absent scalar). The projection is **one-way** — the plain form does not encode value types, so JSON is not reconstructible from it in general.
 
-    - 2-space indent (`nlohmann::json::dump(2)`).
-    - Object members in lexicographic key order; Array members in index order.
-    - Every Leaf rendered as a JSON string.
-    - Trailing `\n`.
-
-    **Empty Tree**
-
-    | `--format` | Output       |
-    |------------|--------------|
-    | plain      | (zero bytes) |
-    | json       | `{}\n`       |
+    **The scope is the full command path** (SHOUT §6): every line is prefixed by the command and sub-command tokens that produced it, verbs included — `perms list` emits under `perms.list.…`, `layer stack list` under `layer.stack.list.…`. The encoder is the workspace's shared `shout.rs`, byte-identical with the FlatRoot and FlatCapsule copies, so `fim-perms list` and a delegated `fim-root builder remote list` speak the same dialect.
 
     **Example**
 
     ```text
-    bind.0.src=/etc/resolv.conf
-    bind.0.type=ro
+    bind.list.0.src=/etc/resolv.conf
+    bind.list.0.type=ro
     ```
 
     ```json
-    {
-      "bind": [
-        { "src": "/etc/resolv.conf", "type": "ro" }
-      ]
-    }
+    [
+      { "src": "/etc/resolv.conf", "type": "ro" }
+    ]
     ```
 
 ??? info "Streams"
@@ -252,7 +209,7 @@ The output side of the CLI is parameterized by stream (stdout vs. stderr), forma
         > "Human-readable output is paramount. Humans come first, machines second."
         > — [clig.dev, "Output"](https://clig.dev)
 
-    2. **The plain format is dotted `KEY=VALUE`.** One record per line, hierarchical paths separated by `.`, a single `=` separating key from value. Bijective with JSON; round-trips losslessly. Models the convention used by `sysctl -a`, `git config --list`, `/etc/os-release`, and Java `.properties` files.
+    2. **The plain format is dotted `KEY=VALUE`.** One record per line, hierarchical paths separated by `.`, a single `=` separating key from value. A one-way projection of the same tree the JSON form serialises. Models the convention used by `sysctl -a`, `git config --list`, `/etc/os-release`, and Java `.properties` files.
 
     3. **Composes with bare POSIX tooling without external parsers.** `grep '^prefix\.'` filters a section, `cut -d= -f2-` extracts a value, `eval` sources trusted output as shell variables.
 
@@ -262,13 +219,15 @@ The output side of the CLI is parameterized by stream (stdout vs. stderr), forma
 
     1. **Mutating verbs are silent on success.** `add`, `del`, `set`, `clear`, `use` emit nothing on stdout; only stderr on error.
 
-    2. **Reading verbs emit data on stdout.** `list`, `show`, `info` produce dotted `KEY=VALUE` by default; respect `--format`.
+    2. **A mutating verb that names a missing element fails.** `del` of an index, key, or hash that does not exist is an error: the message goes to stderr, the exit code is nonzero, and the stored document is unchanged. A variadic `del` validates every operand before deleting any, so a single miss deletes nothing. Deleting a flag from a closed set (`fim-perms del`, `fim-unshare del`) is not a miss — every valid flag exists as a bit, so disabling an already-disabled flag succeeds silently.
 
-    3. **Mixed verbs keep stdout silent and pass child-process progress through stderr.** `fetch` and `save` cede progress lines to subprocesses (wget, mkdwarfs); their own stdout stays empty.
+    3. **Reading verbs emit data on stdout.** `list`, `show`, `info` produce dotted `KEY=VALUE` by default; respect `--format`.
 
-    4. **Passthrough verbs cede stdout entirely to a child.** `install`, `fim-exec`, `fim-instance exec`, and bare invocation forward the child process's stdout and stderr unchanged.
+    4. **Mixed verbs keep stdout silent and pass child-process progress through stderr.** `fetch` and `save` cede progress lines to subprocesses (wget, mkdwarfs); their own stdout stays empty.
 
-    5. **Empty containers emit no lines.** A `list` whose collection is empty produces 0 bytes on stdout. Exit code conveys success; absence of output conveys emptiness.
+    5. **Passthrough verbs cede stdout entirely to a child.** `install`, `fim-exec`, `fim-instance exec`, and bare invocation forward the child process's stdout and stderr unchanged.
+
+    6. **Empty containers emit no lines.** A `list` whose collection is empty produces 0 bytes on stdout. Exit code conveys success; absence of output conveys emptiness.
 
 ??? info "Format flag"
 
@@ -278,21 +237,6 @@ The output side of the CLI is parameterized by stream (stdout vs. stderr), forma
 
     3. **Mutating and passthrough verbs reject `--format`.** A silent verb has no encoding; a passthrough verb's encoding is the child's.
 
-## Dispatch model
-
-A FlatImage binary is the application binary. Running `./app.flatimage` launches the configured boot command — `bash` by default, or whatever was set with `fim-boot set <cmd>`. Any argument vector that does not begin with `fim-` is forwarded to the application unchanged. Subcommand parsing is gated on the `fim-` prefix in `argv[1]`.
-
-```bash
-# No fim- prefix → boot command runs, --foo is the application's flag
-./app.flatimage --foo bar
-
-# fim-* → FlatImage's own admin verbs
-./app.flatimage fim-perms add home network
-./app.flatimage fim-boot set firefox
-```
-
-This is why FlatImage has **no global flag layer**. A binary that doubles as the application launcher cannot reserve `--help`, `--version`, or any other top-level flag for itself — those argv slots belong to the bundled application.
-
 ## Per-command design
 
 ### Configuring permissions
@@ -300,8 +244,6 @@ This is why FlatImage has **no global flag layer**. A binary that doubles as the
 <span class="md-tag" markdown>:octicons-tag-24: Collection</span>
 
 `fim-perms` controls which host resources the container can access. The default is none — every permission is opt-in.
-
-It uses the **collection grammar** in full. Permission names are a closed enum (`audio`, `dbus_system`, `dbus_user`, `dev`, `gpu`, `home`, `input`, `media`, `network`, `optical`, `shm`, `udev`, `usb`, `wayland`, `xorg`) plus the special value `all`.
 
 ```bash
 fim-perms add home network gpu
@@ -319,12 +261,12 @@ The `all` permission expands to every individual permission and cannot be combin
 
 `fim-env` configures environment variables exported into the container. Each entry is a free-form `KEY=VALUE` pair.
 
-It uses the **collection grammar** in full. `add` and `set` take `KEY=VALUE` strings; `del` takes bare keys (the value isn't needed to identify what to remove).
+`add` and `set` take `KEY=VALUE` strings; `del` takes bare keys.
 
 ```bash
 fim-env add APP_NAME=hello HOME=/home/my-app
-fim-env set LANG=C.UTF-8             # replace the whole set
 fim-env del APP_NAME HOME
+fim-env set LANG=C.UTF-8             # replace the whole set
 fim-env list
 fim-env clear
 ```
@@ -333,19 +275,15 @@ fim-env clear
 
 <span class="md-tag" markdown>:octicons-tag-24: Collection</span>
 
-`fim-unshare` selects which Linux namespaces are unshared from the host. Each option maps to a `bwrap --unshare-*` flag.
-
-It uses the **collection grammar** in full. Options are a closed enum (`user`, `ipc`, `pid`, `net`, `uts`, `cgroup`) plus the special value `all`.
+`fim-unshare` selects which Linux namespaces are unshared from the host.
 
 ```bash
 fim-unshare add ipc pid net
-fim-unshare set user ipc             # replace
+fim-unshare set user ipc
 fim-unshare del net
 fim-unshare list
 fim-unshare clear
 ```
-
-The `all` option enables every unshare and cannot be combined with others.
 
 ### Binding host paths
 
@@ -353,7 +291,7 @@ The `all` option enables every unshare and cannot be combined with others.
 
 `fim-bind` exposes specific host paths inside the container. Each binding is encoded as a single `<src>:<dst>:<mode>` token, where `<mode>` is `ro`, `rw`, or `dev`.
 
-It uses the **collection grammar** in full. `add` and `set` are both variadic in `<src>:<dst>:<mode>` tokens; `del` identifies entries by index from `fim-bind list` rather than by value.
+`add` and `set` are both variadic in `<src>:<dst>:<mode>` tokens; `del` identifies entries by index from `fim-bind list` rather than by value.
 
 ```bash
 fim-bind add /etc/resolv.conf:/etc/resolv.conf:ro
@@ -364,7 +302,7 @@ fim-bind del 0
 fim-bind clear                       # remove all bindings
 ```
 
-Source / destination paths containing literal `:` are not supported; this matches the docker convention.
+Source / destination paths containing literal `:` are not supported;.
 
 ### Configuring the boot command
 
@@ -372,7 +310,7 @@ Source / destination paths containing literal `:` are not supported; this matche
 
 `fim-boot` configures the program that runs when the container is launched without a `fim-*` argv. Defaults to `bash`.
 
-It uses the **Item grammar**. The `set` form takes the command name and any literal arguments to bake into the boot.
+The `set` form takes the command name and any literal arguments to bake into the boot.
 
 ```bash
 fim-boot set firefox --private-window
@@ -386,7 +324,7 @@ fim-boot clear                       # back to bash
 
 `fim-overlay` chooses which overlay filesystem stacks the writable layer on top of the read-only layers. The choices are a closed enum: `overlayfs`, `unionfs`, `builtin`.
 
-It uses the **Item grammar**. `clear` reverts to the built-in default (`builtin`), which is the value used when nothing has ever been set.
+`clear` reverts to the built-in default (`builtin`), which is the value used when nothing has ever been set.
 
 ```bash
 fim-overlay set overlayfs
@@ -398,9 +336,7 @@ fim-overlay clear                    # revert to builtin
 
 <span class="md-tag" markdown>:octicons-tag-24: Collection</span>
 
-`fim-options` toggles boolean runtime behaviors stored as a single bitfield. The closed enum is `casefold` (case-insensitive path lookup via CIOPFS, useful for Wine / Proton) and `notify` (fire `notify-send` when the container starts), plus the special value `all`.
-
-It uses the **collection grammar** in full.
+`fim-options` toggles boolean runtime behaviors stored as a single bitfield.
 
 ```bash
 fim-options add casefold notify
@@ -410,19 +346,11 @@ fim-options list
 fim-options clear
 ```
 
-The `all` option enables every option and cannot be combined with others.
-
 ### Configuring host driver capsules
 
 <span class="md-tag" markdown>:octicons-tag-24: Collection</span>
 
-`fim-capsule` toggles which host userspace driver stacks (`gpu`, `audio`, plus
-the special value `all`) are captured into the sandbox at launch. It uses the
-**collection grammar** in full, mirroring `fim-options`.
-
-Each capsule layers on top of the matching `fim-perms` permission — the
-permission opens the device/socket, the capsule brings the host's userspace
-libraries in behind it — so the two are normally enabled together.
+`fim-capsule` toggles which host userspace driver stacks are captured into the sandbox at launch. Each capsule layers on top of the matching `fim-perms` permission — the permission opens the device/socket, the capsule brings the host's userspace libraries in behind it — so the two are normally enabled together.
 
 ```bash
 fim-perms add gpu audio
@@ -433,15 +361,11 @@ fim-capsule list
 fim-capsule clear
 ```
 
-The `all` capsule enables every capsule and cannot be combined with others.
-
 ### Showing version information
 
 <span class="md-tag" markdown>:octicons-tag-24: Ad-hoc</span>
 
-`fim-version` prints version metadata. It replaces what would otherwise be a global `--version` flag (see [Dispatch model](#dispatch-model)).
-
-The default form is a single dotted line — `version.tag=<semver>` — matching the rest of the CLI's KEY=VALUE shape. `--format=short` is a redundant alias for the default (same output byte-for-byte); `--format=plain` and `--format=json` expand the full build metadata plus the bundled-dependency tree.
+`fim-version` prints version metadata, it replaces what would otherwise be a global `--version` flag. The default form is a single dotted line — `version.tag=<semver>` — matching the rest of the Shout format. `--format=short` is a redundant alias for the default; `--format=plain` and `--format=json` expand the full build metadata plus the bundled-dependency tree.
 
 ```bash
 fim-version                          # version.tag=v1.4.2
@@ -454,10 +378,10 @@ fim-version --format=json            # same content as JSON
 
 <span class="md-tag" markdown>:octicons-tag-24: Ad-hoc</span>
 
-`fim-help` prints usage information for a single `fim-*` command. It replaces what would otherwise be a global `--help` flag (see [Dispatch model](#dispatch-model)).
+`fim-help` prints usage information for a single `fim-*` command, it replaces what would otherwise be a global `--help` flag.
 
 ```bash
-fim-help                             # list available topics
+fim-help                             # prints the topic index on stderr, exits non-zero
 fim-help bind                        # full usage for fim-bind
 ```
 
@@ -466,8 +390,6 @@ fim-help bind                        # full usage for fim-bind
 <span class="md-tag" markdown>:octicons-tag-24: Sub-commands</span>
 
 `fim-desktop` manages the application's integration with the host desktop — `.desktop` entries, MIME types, and icons under `$XDG_DATA_HOME`.
-
-It groups five Item sub-commands, each with `set`/`show`/`clear`:
 
 | Sub-command | What it holds |
 |----------|--------|
@@ -498,12 +420,6 @@ fim-desktop icon set ./icon.png
 fim-desktop icon show > /tmp/icon.png   # binary; redirect for inspection
 ```
 
-Each sub-command's `set` writes its slot, `show` prints back exactly what was stored (raw bytes for `icon`), `clear` empties the slot. There is no `dump` verb — `show` is the single read verb across all sub-commands. Binary content on stdout follows the Unix convention (`cat`, `dd`, `base64`); pipe or redirect for inspection.
-
-`integrations` and the per-item sub-commands (`entry`, `mimetype`, `icon`) are decoupled: `integrations set` declares what's *active on disk*; the per-item sub-commands control what's *stored*. An item can be stored without being active (prepared but off), or active without being explicitly stored — `manifest set <json>` is the convenience that populates every slot from one file (extracting name and categories, fetching the icon if it's a URL, generating default content for `entry`/`mimetype` from the name, and seeding the active list from the JSON's `integrations` field).
-
-On-disk reconciliation happens at container boot: each launch syncs `$XDG_DATA_HOME` to match the current active set, generating files for active items from their stored slots and removing files for items removed from the active set. There is no explicit `clean` verb — disabling an integration and re-launching is enough to remove its on-disk artifact.
-
 ### Managing layers
 
 <span class="md-tag" markdown>:octicons-tag-24: Sub-commands</span>
@@ -523,7 +439,7 @@ The overlay's only verb is `save` — produce a layer artifact from the overlay 
 
 ```bash
 fim-layer overlay save                                  # live → in-binary stack (default)
-fim-layer overlay save --to='$FIM_DIR_LAYERS'           # live → managed layers dir (auto-numbered)
+fim-layer overlay save --to="$FIM_DIR_LAYERS"           # live → managed layers dir (auto-numbered)
 fim-layer overlay save --to=./out.layer                 # live → explicit file
 fim-layer overlay save --from=./mydir --to=./out.layer  # explicit dir → explicit file
 ```
@@ -537,19 +453,15 @@ Defaults: `--from` is the live overlay state; `--to` is the FlatImage binary. Wh
 The stack uses the Collection grammar — though the only mutating verb currently exposed is `add`:
 
 ```bash
-fim-layer stack add ./mylayer.layer    # append an existing layer file to the stack
-fim-layer stack list                   # print the stack (layer.stack.<N>.{index,offset,size,path})
+fim-layer stack add ./mylayer.layer                 # append a layer file
+fim-layer stack list                                # print the stack (layer.stack.<N>.{index,offset,size,path})
 ```
-
-`del`/`set`/`clear`/`fetch`/`install`/`info` are reserved by the Collection grammar but not currently implemented for the stack.
 
 ### Managing instances
 
 <span class="md-tag" markdown>:octicons-tag-24: Ad-hoc</span>
 
-`fim-instance` runs a command inside the running container. One instance runs per data
-directory, so it takes no identifier — it targets the instance bound to the invoking
-data directory (use a separate `FIM_DIR_DATA` to address a different instance).
+`fim-instance` runs a command inside the running container. One instance runs per data directory and it targets the instance bound to the invoking data directory (use a separate `FIM_DIR_DATA` to address a different instance).
 
 Ad-hoc verbs:
 
@@ -565,7 +477,7 @@ fim-instance exec echo hello world
 
 <span class="md-tag" markdown>:octicons-tag-24: Ad-hoc</span>
 
-`fim-exec` runs an arbitrary program inside the running container. It is the **only command with native flags** in FlatImage's CLI: `--uid` and `--gid` configure how the program runs (these are FlatImage's own configuration of `fim-exec`, not the program's).
+`fim-exec` launches the container and runs an arbitrary program inside it. It has special flags, `--uid` and `--gid`, to configure the user and group of the sandbox.
 
 ```bash
 fim-exec firefox
@@ -573,23 +485,19 @@ fim-exec --uid 0 --gid 0 id
 fim-exec --uid 1000 -- ls -la
 ```
 
-`--` ends FlatImage's flag parsing; everything after it reaches the program untouched, even if it begins with a dash. This is the POSIX guideline 10 form, and it matters here precisely because the program is arbitrary.
+`--` ends FlatImage's flag parsing; everything after it reaches the program untouched, even if it begins with a dash. This is the POSIX guideline, and it matters here precisely because the program is arbitrary.
 
 ### Managing root systems
 
 <span class="md-tag" markdown>:octicons-tag-24: Ad-hoc</span>
 
-`fim-root` has two top-level subcommands. `fim-root builder <args...>` is a **passthrough to flatroot** — the parser forwards every argument verbatim (the flatroot CLI defines the verbs `install`, `search`, `query`, `remote`, `release` and the global flags `--from`, `--arch`, `--http-retries`). `fim-root system <list|use|show>` runs in-process and manages the roots already installed in the binary.
+`fim-root` has two top-level subcommands. `fim-root builder <args...>` is a **passthrough to flatroot**. The command `fim-root system <list|use|show>` runs in-process and manages the roots already installed in the binary.
 
 ```bash
 fim-root builder --from debian:bookworm install bash firefox
 fim-root builder --from arch:rolling search 'firefox*'
 fim-root system use arch-rolling
 ```
-
-`fim-root system` (`list`, `use <id>`, `show`) is the in-process side — it operates only on roots already installed and never invokes flatroot.
-
-For the full grammar of the passthrough flags and verbs, see the [flatroot CLI design](https://flatroot.github.io/docs/architecture/cli/).
 
 ## Multi-value arguments
 
@@ -609,49 +517,6 @@ fim-instance exec echo hello world
 
 A single separator across the entire CLI removes a class of small papercuts: users never have to remember which commands take commas and which take spaces. It also makes shell expansion (`$(cat list.txt)`, `${array[@]}`, brace expansion) work uniformly across every command.
 
-## Configuring via environment
-
-FlatImage's environment variables fall into two clearly separated groups: **inputs** the user sets to influence FlatImage's behavior, and **outputs** FlatImage sets so processes inside the container or its child daemons can locate themselves.
-
-For inputs that have an equivalent admin command (e.g. `FIM_OVERLAY` ↔ `fim-overlay set`), **the environment variable wins for the current invocation**. The admin command writes a persistent value to reserved space; the env var is a per-invocation override that bypasses it. This is the inverse of clig.dev rule 10 ("flags > env"), and intentionally so: in FlatImage the persistent admin setting is the *default*, and the per-invocation env var is the *override*.
-
-### Inputs — set by the user, read by FlatImage
-
-| Variable | Role | Default |
-|----------|------|---------|
-| `FIM_DIR_DATA` | Override the host data directory (where layers, instances, and runtime state are stored) | `<dir-of-binary>/.<binary-name>.data` |
-| `FIM_OVERLAY` | Override the overlay backend for this invocation. Values: `overlayfs`, `unionfs`, `builtin` | Whatever was set with `fim-overlay set` |
-| `FIM_OPTIONS` | Override the active options set for this invocation (colon-separated, e.g. `casefold:notify`). Empty string is an explicit empty set | Whatever was set with `fim-options` |
-| `FIM_LAYERS` | Colon-separated paths (files and/or directories) added on top of the built-in stack; directories are scanned for layer files, files are mounted directly | empty |
-| `FIM_COMPRESSION_LEVEL` | DwarFS compression level used when committing layers (clamped to 0–9) | `7` |
-| `FIM_INSTANCE_TIMEOUT` | Seconds to wait for another instance sharing the data directory to exit before refusing to launch | `60` |
-| `FIM_DEBUG` | Set to `1` to enable verbose diagnostic output on stderr | unset |
-| `FIM_MAIN_OFFSET` | Diagnostic aid: when set, FlatImage prints the byte offset of the embedded data section and exits without running | unset |
-
-### Outputs — set by FlatImage, visible inside the container
-
-These variables are exported into the container's environment so the bundled application and its tooling can locate themselves and the surrounding FlatImage. Variables that also appear in the inputs table (notably `FIM_DIR_DATA`) round-trip with their resolved value.
-
-| Variable | Meaning |
-|----------|---------|
-| `FIM_VERSION` | FlatImage version (semver) |
-| `FIM_COMMIT` | Build commit hash |
-| `FIM_TIMESTAMP` | Build timestamp |
-| `FIM_BIN_SELF` | Absolute path to the running FlatImage binary on the host |
-| `FIM_OFFSET` | Byte offset of the embedded data section inside the binary |
-| `FIM_PID` | PID of the FlatImage parent process |
-| `FIM_ROOT_ACTIVE` | Name of the currently active root system (e.g. `debian-bookworm`) |
-| `FIM_DIR_SELF` | Directory containing the FlatImage binary |
-| `FIM_DIR_GLOBAL` | Per-host shared FlatImage runtime root (under `/tmp/fim`) |
-| `FIM_DIR_APP` | Per-application data directory |
-| `FIM_DIR_APP_BIN`, `FIM_DIR_APP_SBIN` | Application bin / sbin extracted from layers |
-| `FIM_DIR_INSTANCE` | Per-PID instance runtime state |
-| `FIM_DIR_LAYERS` | Directory containing committed layer files |
-| `FIM_DIR_DATA` | Resolved host data directory (matches the `FIM_DIR_DATA` input or its default) |
-| `FIM_DIR_RUNTIME`, `FIM_DIR_RUNTIME_HOST` | Runtime FIFO and socket directories (guest-side and host-side) |
-
-Internal IPC variables consumed by the portal daemon and dispatcher (e.g. `FIM_DAEMON_CFG`, `FIM_DISPATCHER_CFG`, `FIM_DAEMON_LOG`) are implementation detail and not part of the public surface — do not depend on them.
-
 ## Strictness — trailing arguments and unknown flags
 
 Every FlatImage command rejects what it does not understand:
@@ -662,11 +527,11 @@ Every FlatImage command rejects what it does not understand:
 
 ```text
 $ fim-bind add /a:/b
-Error: Invalid binding '/a:/b' — expected <src>:<dst>:<mode>
+Error: The program exited with an error
+
+Caused by:
+    0: Could not parse arguments
+    1: Invalid binding '/a:/b' — expected <src>:<dst>:<mode>
 ```
 
 This is deliberate. Silently swallowing extra tokens would mask user typos and lock the CLI out of using those token positions in future versions. Strict input is the only way to keep changes additive (rule 14): if today's command rejects unknown verbs and flags, tomorrow's release can introduce new ones without breaking anyone who was relying on them being silently ignored.
-
-## Per-subcommand reference
-
-Each `fim-*` command has its own page under **Commands** in the navigation. Those pages are the authoritative reference for arguments, examples, and edge cases of each individual command. This page covers the design rules; the per-command pages cover the surface.

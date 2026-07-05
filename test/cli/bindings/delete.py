@@ -50,11 +50,11 @@ class TestFimBindDel(BindTestBase):
     self.assertEqual(out, '')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    # Invalid index
-    out, err, code = run_cmd(self.file_image, "fim-bind", "del", "0", env=env_dbg)
+    # Invalid index is an error and leaves the list unchanged
+    out, err, code = run_cmd(self.file_image, "fim-bind", "del", "0")
     self.assertEqual(out, "")
     self.assertIn("No element with index '0' found", err)
-    self.assertEqual(code, 0)
+    self.assertEqual(code, 125)
     out, err, code = run_cmd(self.file_image, "fim-bind", "del", "aaa")
     self.assertEqual(out, "")
     self.assertIn("Index argument for 'del' is not a number", err)

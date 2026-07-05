@@ -6,113 +6,63 @@ tags:
 
 # Instances
 
-## What is it?
+`fim-instance` runs a command inside a container that is already running, rather than starting one of its own. The command lands in the live container's namespaces, filesystem state and user context, which is what makes it the way to look into a long-running application, or to drive one from the host.
 
-The `fim-instance` command runs a command inside the FlatImage container that is
-**already running** for the current data directory, via the portal. It does not start a
-new container — it reuses the live one, executing your command in its namespaces,
-filesystem state, and user context.
+A FlatImage runs one instance per data directory (`FIM_DIR_DATA`), so the command takes no identifier: it targets the instance bound to the data directory it is invoked with. Several instances at once means several data directories, one per instance — see [Multiple Instances](../../howto/instances/multiple-instances.md).
 
-FlatImage allows **one running instance per data directory** (`FIM_DIR_DATA`) it
-targets the single instance bound to the data directory it is invoked with. To
-run several instances at once, give each its own `FIM_DIR_DATA` (see [Multiple
-Instances](../../howto/instances/multiple-instances.md)).
-
-**Use Cases:**
-
-- Executing commands in a long-running background container
-- Debugging a running container without stopping it
-- Driving a containerized application from the host
-
-## How to Use
-
-Run `./app.flatimage fim-help instance` for the usage details:
+## Commands
 
 ```txt
-fim-instance : Running instance commands
-Usage: fim-instance <exec> [args...]
-  <exec> : Run a command in the instance running on this data directory
-  <args> : Command and arguments to run in the instance
-Example: fim-instance exec echo hello
+fim-instance
+└── exec <cmd> [args...]   Run a command inside the running instance
 ```
 
-### Execute a command in the running instance
+**Executing in the Instance**
 
-Start an instance in the background, then run commands in it:
+Takes a command and its arguments, and runs them inside the live container. Standard input, standard output and standard error are forwarded between the host and the command, and the command's exit code becomes the exit code of the FlatImage.
+
+The instance exists for as long as the process that started it — the boot command, or a [`fim-exec`](./exec.md) — is alive. A command issued while no instance is running for the data directory reports `No instance is running`.
 
 ```bash
-# Start an instance in the background
-./app.flatimage fim-exec sleep 1000 &
-
-# Run a command in it
-./app.flatimage fim-instance exec id -u
+$ ./app.flatimage fim-exec sleep 1000 &
+$ ./app.flatimage fim-instance exec id -u
 1000
+```
 
-# Inspect its processes
+## Examples
+
+**Looking Into a Running Application**
+
+```bash
 ./app.flatimage fim-instance exec ps aux
+./app.flatimage fim-instance exec cat /proc/1/status
 ```
 
-The command runs within the instance's container environment, inheriting its filesystem
-state and user context.
+**Two Instances, Each on Its Own Data Directory**
 
-If no instance is running for the current data directory, the command fails:
+The data directory is what names the instance, so the same image runs twice, and each command reaches the one it was pointed at:
 
 ```bash
-./app.flatimage fim-instance exec echo hi
-# No instance is running
+$ FIM_DIR_DATA=./data-a ./app.flatimage fim-exec --uid 0 --gid 0 sleep 1000 &
+$ FIM_DIR_DATA=./data-b ./app.flatimage fim-exec sleep 1000 &
+
+$ FIM_DIR_DATA=./data-a ./app.flatimage fim-instance exec id -u
+0
+$ FIM_DIR_DATA=./data-b ./app.flatimage fim-instance exec id -u
+1000
 ```
 
-### Multiple instances (separate data directories)
+**The Instance's Lifetime**
 
-Because the lookup is scoped to the data directory, each instance is addressed by the
-`FIM_DIR_DATA` it was launched with:
+The instance goes away with the process that started it:
 
 ```bash
-# Two instances, each on its own data directory — A as root, B as the host user
-FIM_DIR_DATA=./data-a ./app.flatimage fim-exec --uid 0 --gid 0 sleep 1000 &
-FIM_DIR_DATA=./data-b ./app.flatimage fim-exec sleep 1000 &
-
-# Target instance A → root
-FIM_DIR_DATA=./data-a ./app.flatimage fim-instance exec id -u
-# 0
-
-# Target instance B → host user
-FIM_DIR_DATA=./data-b ./app.flatimage fim-instance exec id -u
-# 1000
+$ ./app.flatimage fim-exec sleep 100 &
+$ ./app.flatimage fim-instance exec echo "still running"
+still running
+$ kill %1
+$ ./app.flatimage fim-instance exec echo hi
+No instance is running
 ```
 
-### Instance lifecycle
-
-```bash
-# An instance starts when you run a container-entry command
-./app.flatimage fim-exec sleep 100 &
-
-# It is reachable while the main process is alive
-./app.flatimage fim-instance exec echo "still running"
-
-# It is gone once the main process exits
-kill %1
-./app.flatimage fim-instance exec echo hi
-# No instance is running
-```
-
-## How it Works
-
-FlatImage uses a dual-daemon architecture for host↔container command execution.
-
-**Daemon system:**
-
-1. **Host daemon** (one per FlatImage execution) — runs on the host and executes host
-   commands requested from inside the container (via `fim_portal`).
-2. **Guest daemon** (one per container instance) — runs inside the instance and executes
-   commands requested from the host (via `fim-instance exec`).
-
-Both are kept alive via heartbeat FIFOs. See [Portal Architecture](../../architecture/portal.md).
-
-**Command flow** — when you run `fim-instance exec <command>`:
-
-1. FlatImage resolves the instance bound to the current data directory (the live PID registered under `host_data/work/`).
-2. It spawns `fim_portal` (the dispatcher) configured to talk to that instance's guest daemon.
-3. The dispatcher creates 7 per-command FIFOs (stdin, stdout, stderr, exit, pid, heartbeat, signal).
-4. The guest daemon forks a child that runs the command; I/O is forwarded over the FIFOs.
-5. The child's exit code is returned to the dispatcher, then to the FlatImage process.
+For how the host and the container reach each other, see [Portal Architecture](../../architecture/portal.md).

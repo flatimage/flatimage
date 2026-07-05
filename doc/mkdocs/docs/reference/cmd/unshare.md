@@ -2,128 +2,87 @@
 tags:
   - reference
   - unshare
+  - namespaces
 ---
 
 # Configure Namespace Unsharing
 
-## What is it?
+Unsharing a namespace cuts the container off from one of the host's kernel resources: its network stack, its process table, its hostname. The container shares all of them with the host by default, and each namespace is unshared on its own.
 
-The `fim-unshare` command provides granular control over namespace isolation for applications running inside the FlatImage container. By default, FlatImage containers share certain Linux namespaces with the host system.
+For what a namespace is, see [namespaces(7)](https://man7.org/linux/man-pages/man7/namespaces.7.html).
 
-Resources:
+## Namespaces
 
-- [namespaces(7) — Linux manual page](https://man7.org/linux/man-pages/man7/namespaces.7.html)
-- [The 7 most used Linux namespaces ](https://www.redhat.com/en/blog/7-linux-namespaces)
-- [What Are Namespaces and cgroups, and How Do They Work?](https://blog.nginx.org/blog/what-are-namespaces-cgroups-how-do-they-work)
+| Namespace | What the container gets when it is unshared |
+|---|---|
+| `net` | A network stack of its own, carrying nothing but loopback |
+| `pid` | A process table of its own, so the application sees its own processes alone |
+| `ipc` | Its own System V IPC and POSIX message queues |
+| `uts` | Its own hostname and domain name |
+| `user` | Its own user namespace, so a uid inside it maps to no host uid |
+| `cgroup` | Its own cgroup root, so the host's hierarchy stays out of view |
+| `all` | Every namespace above. |
 
-## How to Use
+## Commands
 
-You can use `./app.flatimage fim-help unshare` to get the following usage details:
+The commands govern which namespaces the container unshares at launch.
 
 ```txt
-fim-unshare : Configure namespace unsharing options for isolation
-Note: Unshare options: all,user,ipc,pid,net,uts,cgroup
-Note: USER and CGROUP use '-try' variants in bubblewrap for permissiveness
-Usage: fim-unshare <add|del|set> <options...>
-  <add> : Enable one or more unshare options
-  <del> : Remove one or more unshare options
-  <set> : Replace all unshare options with the specified set
-  <options...> : One or more unshare options (space-separated)
-Example: fim-unshare add ipc pid
-Example: fim-unshare set user ipc net
-Note: The 'all' option enables all available unshare options and cannot be combined with others
-Usage: fim-unshare <list|clear>
-  <list> : Lists the current unshare options
-  <clear> : Clears all unshare options
+fim-unshare
+├── add <namespaces...>           Unshare namespaces, keeping the unshared ones
+├── del <namespaces...>           Share namespaces with the host again
+├── set <namespaces...>           Unshare exactly these namespaces
+├── list [--format=<plain|json>]  Print the unshared namespaces
+└── clear                         Share every namespace with the host
 ```
 
-### Add Unshare Options
+**Adding Namespaces**
 
-Enable one or more namespace unsharing options:
+Unshares the named namespaces, and leaves the ones already unshared as they are.
 
 ```bash
-# Add single unshare option
-./app.flatimage fim-unshare add ipc
-
-# Add multiple unshare options
-./app.flatimage fim-unshare add ipc pid uts
+./app.flatimage fim-unshare add net
+./app.flatimage fim-unshare add pid ipc
 ```
 
-Existing unshare options are preserved; new ones are added to the list.
+**Deleting Namespaces**
 
-### Set Unshare Options
-
-Replace all unshare options with a specific set:
+Shares the named namespaces with the host again.
 
 ```bash
-# Reset to only these unshare options
+./app.flatimage fim-unshare del net
+```
+
+**Setting the Namespaces**
+
+Unshares exactly the named namespaces, so a namespace left out of the command is shared with the host.
+
+```bash
 ./app.flatimage fim-unshare set user ipc net
 ```
 
-All previous unshare options are removed; only the specified ones remain.
+**Listing the Namespaces**
 
-**Difference between add and set:**
-
-```bash
-# Current: ipc, pid
-./app.flatimage fim-unshare add uts
-# Result: ipc, pid, uts
-
-# Current: ipc, pid, uts
-./app.flatimage fim-unshare set user net
-# Result: user, net (ipc, pid, uts removed)
-```
-
-### List Unshare Options
-
-Display currently configured unshare options:
+Prints the unshared namespaces in [Shout](../../architecture/cli.md) form by default, and as JSON under `--format=json`. An image that unshares nothing prints zero bytes.
 
 ```bash
-./app.flatimage fim-unshare list
+$ ./app.flatimage fim-unshare list
+unshare.list.0=ipc
+unshare.list.1=pid
 ```
-
-**Example output** (default `plain` format — dotted `KEY=VALUE` under the `unshare` namespace, values lex-sorted):
-```
-unshare.0=ipc
-unshare.1=pid
-unshare.2=user
-```
-
-Pass `--format=json` for the namespaced JSON form (`{"unshare":[…]}`).
-
-### Remove Unshare Options
-
-Delete one or more specific unshare options:
 
 ```bash
-# Remove single unshare option
-./app.flatimage fim-unshare del ipc
-
-# Remove multiple unshare options
-./app.flatimage fim-unshare del ipc pid
+$ ./app.flatimage fim-unshare list --format=json
+[
+  "ipc",
+  "pid"
+]
 ```
 
-Other unshare options remain unchanged.
+**Clearing the Namespaces**
 
-### Clear All Unshare Options
-
-Remove all unshare options, returning to default namespace sharing:
+Shares every namespace with the host again.
 
 ```bash
 ./app.flatimage fim-unshare clear
 ```
-
-After clearing, the container shares all namespaces with the host (default behavior).
-
-## How it Works
-
-FlatImage uses [bubblewrap's](https://github.com/containers/bubblewrap) unshare options to create isolated Linux namespaces. Each unshare option translates to a corresponding bubblewrap flag:
-
-| Unshare Option | Bubblewrap Flag | Description |
-|----------------|-----------------|-------------|
-| `user` | `--unshare-user-try` | User namespace isolation (permissive) |
-| `ipc` | `--unshare-ipc` | IPC namespace isolation |
-| `pid` | `--unshare-pid` | PID namespace isolation |
-| `net` | `--unshare-net` | Network namespace isolation |
-| `uts` | `--unshare-uts` | UTS namespace isolation |
-| `cgroup` | `--unshare-cgroup-try` | Cgroup namespace isolation (permissive) |

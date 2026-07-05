@@ -19,7 +19,7 @@ class TestIoFimUnshare(TestBase):
 
   def test_list_empty_format_json(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-unshare", "list", "--format=json")
-    self.assertEqual(out, '{\n  "unshare": []\n}\n')
+    self.assertEqual(out, '[]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -32,14 +32,14 @@ class TestIoFimUnshare(TestBase):
   def test_list_after_add(self):
     run_cmd_raw(self.file_image, "fim-unshare", "add", "net", "pid")
     out, err, code = run_cmd_raw(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out, "unshare.0=net\nunshare.1=pid\n")
+    self.assertEqual(out, "unshare.list.0=net\nunshare.list.1=pid\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_list_after_add_format_json(self):
     run_cmd_raw(self.file_image, "fim-unshare", "add", "net", "pid")
     out, err, code = run_cmd_raw(self.file_image, "fim-unshare", "list", "--format=json")
-    self.assertEqual(out, '{\n  "unshare": [\n    "net",\n    "pid"\n  ]\n}\n')
+    self.assertEqual(out, '[\n  "net",\n  "pid"\n]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -53,7 +53,7 @@ class TestIoFimUnshare(TestBase):
     run_cmd_raw(self.file_image, "fim-unshare", "add", "net", "pid")
     run_cmd_raw(self.file_image, "fim-unshare", "set", "user")
     out, err, code = run_cmd_raw(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out, "unshare.0=user\n")
+    self.assertEqual(out, "unshare.list.0=user\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -68,7 +68,7 @@ class TestIoFimUnshare(TestBase):
     run_cmd_raw(self.file_image, "fim-unshare", "add", "net", "pid", "user")
     run_cmd_raw(self.file_image, "fim-unshare", "del", "pid")
     out, err, code = run_cmd_raw(self.file_image, "fim-unshare", "list")
-    self.assertEqual(out, "unshare.0=net\nunshare.1=user\n")
+    self.assertEqual(out, "unshare.list.0=net\nunshare.list.1=user\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

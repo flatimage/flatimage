@@ -35,11 +35,11 @@ class TestFimBootClear(BootTestBase):
       self.assertEqual(err, "")
       self.assertEqual(code, 0)
     # No arguments to show
-    boot_show("""{\n  "boot": {\n    "program": "bash"\n  }\n}""")
+    boot_show("""{\n  "program": "bash"\n}""")
     # Clear argument
     boot_clear()
     # Show default arguments
-    boot_show("""{\n  "boot": {\n    "program": "bash"\n  }\n}""")
+    boot_show("""{\n  "program": "bash"\n}""")
     # Set argument
     out, err, code = run_cmd(self.file_image, "fim-boot", "set", "bash", "-c", """echo "hello" "world\"""")
     self.assertEqual(out, "")
@@ -48,10 +48,10 @@ class TestFimBootClear(BootTestBase):
     out, err, code = run_cmd(self.file_image, "fim-boot", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    boot = json.loads(out)["boot"]
+    boot = json.loads(out)
     self.assertEqual(boot["program"], "bash")
     self.assertEqual(boot["args"], ["-c", """echo "hello" "world\""""])
     # Clear argument
     boot_clear()
     # Show default arguments
-    boot_show("""{\n  "boot": {\n    "program": "bash"\n  }\n}""")
+    boot_show("""{\n  "program": "bash"\n}""")

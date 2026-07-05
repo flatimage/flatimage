@@ -246,6 +246,40 @@ class TestFimLayers(unittest.TestCase):
     self.assertIn("override_config", out)
     self.assertNotIn("base_config", out)
 
+  def test_fim_layers_overrides_the_data_dir_layers(self):
+    """
+    Test that a layer named in FIM_LAYERS overrides a layer auto-loaded from the
+    data directory's layers/, on a file the two share.
+
+    This test:
+    1. Commits a layer into {FIM_DIR_DATA}/layers/, which every launch auto-loads
+    2. Points FIM_LAYERS at a standalone layer writing the same file
+    3. Verifies the FIM_LAYERS content wins, since it stacks on top
+    """
+    run_data = self.dir_data / "precedence_run"
+    dir_data_layers = run_data / "layers"
+    dir_data_layers.mkdir(parents=True, exist_ok=True)
+    try:
+      # A layer sitting in the data dir's layers/, auto-loaded at every launch.
+      self._create_test_layer(dir_data_layers / "datadir.layer", "/collide.txt", "datadir")
+      # A standalone layer writing the same file, handed in via FIM_LAYERS.
+      layer_override = self.dir_layers / "fimlayers.layer"
+      self._create_test_layer(layer_override, "/collide.txt", "fimlayers")
+
+      env = os.environ.copy()
+      env["FIM_DIR_DATA"] = str(run_data)
+      env["FIM_LAYERS"] = str(layer_override)
+      out, err, code = run_cmd(
+        self.file_image,
+        "fim-exec", "cat", "/collide.txt",
+        env=env
+      )
+      self.assertEqual(code, 0, f"Failed to read collide.txt: {err}")
+      self.assertIn("fimlayers", out)
+      self.assertNotIn("datadir", out)
+    finally:
+      shutil.rmtree(run_data, ignore_errors=True)
+
   def test_multiple_directories(self):
     """
     Test loading layers from multiple directories via FIM_LAYERS.

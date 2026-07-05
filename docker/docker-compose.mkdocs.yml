@@ -5,7 +5,6 @@ services:
       dockerfile: docker/Dockerfile.mkdocs
       args:
         - FLATIMAGE_RELEASE_URL
-        - FLATIMAGE_RECIPES_URL
         - FLATIMAGE_REPO_URL
     env_file: .env.mkdocs
     volumes:
@@ -16,7 +15,6 @@ services:
       dockerfile: docker/Dockerfile.mkdocs
       args:
         - FLATIMAGE_RELEASE_URL
-        - FLATIMAGE_RECIPES_URL
         - FLATIMAGE_REPO_URL
     env_file: .env.mkdocs
     entrypoint:

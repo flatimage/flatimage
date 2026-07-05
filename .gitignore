@@ -1,14 +1,12 @@
-# Ignore on project root
-.gdb_history
-build
-build-test
-site
-doc/mkdocs/site
-doc/mkdocs/env
-compile_commands.json
-
-# Ignore temporary data the test directory
+/target
+/build
+/.cargo-home
+Cargo.lock
+**/*.rs.bk
+__pycache__
 test/data
-test/**/__pycache__
-.cache
 .env*
+tmp
+
+# Local bake overrides: internal-mirror source URLs, never committed.
+/docker-bake.override.hcl

@@ -29,7 +29,7 @@ class TestFimBindList(BindTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Check json output
-    parsed = json.loads(out)["bind"]
+    parsed = json.loads(out)
     self.assertEqual(parsed[0]["src"], str(test_file_1))
     self.assertEqual(parsed[0]["dst"], "/host/files/file_1")
     self.assertEqual(parsed[1]["src"], str(test_file_2))

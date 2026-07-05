@@ -16,7 +16,7 @@ class TestFimOptionsList(OptionsTestBase):
     # Populated
     run_cmd(self.file_image, "fim-options", "add", "casefold", "notify")
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "options.0=casefold\noptions.1=notify")
+    self.assertEqual(out, "options.list.0=casefold\noptions.list.1=notify")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Trailing arguments

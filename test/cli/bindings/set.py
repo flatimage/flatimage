@@ -29,7 +29,7 @@ class TestFimBindSet(BindTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-bind", "list", "--format=json")
-    parsed = json.loads(out)["bind"]
+    parsed = json.loads(out)
     self.assertEqual(len(parsed), 1)
     self.assertEqual(parsed[0]["dst"], "/host/c")
     self.assertEqual(parsed[0]["type"], "ro")
@@ -47,7 +47,7 @@ class TestFimBindSet(BindTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-bind", "list", "--format=json")
-    parsed = json.loads(out)["bind"]
+    parsed = json.loads(out)
     self.assertEqual(len(parsed), 2)
     self.assertEqual(parsed[0]["dst"], "/host/x")
     self.assertEqual(parsed[1]["dst"], "/host/y")

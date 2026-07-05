@@ -16,7 +16,7 @@ class TestFimOptionsDel(OptionsTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-options", "list")
-    self.assertEqual(out, "options.0=casefold")
+    self.assertEqual(out, "options.list.0=casefold")
     # Delete the other
     out, err, code = run_cmd(self.file_image, "fim-options", "del", "casefold")
     self.assertEqual(code, 0)

@@ -56,7 +56,7 @@ class TestFimPermsSet(PermsTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
-    self.assertEqual("perms.0=home\nperms.1=network\nperms.2=wayland\nperms.3=xorg", out)
+    self.assertEqual("perms.list.0=home\nperms.list.1=network\nperms.list.2=wayland\nperms.list.3=xorg", out)
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Argument re-set
@@ -65,7 +65,7 @@ class TestFimPermsSet(PermsTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
-    self.assertEqual("perms.0=dbus_system\nperms.1=dbus_user", out)
+    self.assertEqual("perms.list.0=dbus_system\nperms.list.1=dbus_user", out)
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Set all + others
@@ -80,9 +80,9 @@ class TestFimPermsSet(PermsTestBase):
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-perms", "list")
     self.assertEqual(
-      "perms.0=audio\nperms.1=dbus_system\nperms.2=dbus_user\nperms.3=dev\n"
-      "perms.4=gpu\nperms.5=home\nperms.6=input\nperms.7=media\nperms.8=network\n"
-      "perms.9=optical\nperms.10=shm\nperms.11=udev\nperms.12=usb\nperms.13=wayland\nperms.14=xorg"
+      "perms.list.0=audio\nperms.list.1=dbus_system\nperms.list.2=dbus_user\nperms.list.3=dev\n"
+      "perms.list.4=gpu\nperms.list.5=home\nperms.list.6=input\nperms.list.7=media\nperms.list.8=network\n"
+      "perms.list.9=optical\nperms.list.10=shm\nperms.list.11=udev\nperms.list.12=usb\nperms.list.13=wayland\nperms.list.14=xorg"
       , out
     )
     self.assertEqual(err, "")

@@ -4,6 +4,7 @@ import os
 import subprocess
 import unittest
 from cli.test_runner import run_cmd
+from cli.test_helpers import init_debian
 from .common import DesktopTestBase
 
 class TestFimDesktopIcon(DesktopTestBase):
@@ -85,6 +86,44 @@ class TestFimDesktopIcon(DesktopTestBase):
     out, err, code = run_cmd(self.file_image, "fim-desktop", "icon", "show")
     self.assertEqual(out, "")
     self.assertEqual(code, 0)
+
+  def _integrate_icon(self, name):
+    """Store a manifest with `icon` active and boot once, so the PNG icons are
+    installed on the host. Returns the XDG directory they were installed in."""
+    path_dir_xdg = self.setup_xdg_data_home()
+    init_debian(self.file_image)
+    self.make_json_setup(r'''"ICON"''', name)
+    _, _, code = run_cmd(self.file_image, "fim-desktop", "manifest", "set", str(self.file_desktop))
+    self.assertEqual(code, 0)
+    _, _, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    self.check_icons(name, path_dir_xdg, "png", self.assertTrue)
+    return path_dir_xdg
+
+  def test_icon_clear_erases_the_installed_icons(self):
+    """icon clear takes the installed icons off the host, at every size the image was installed in"""
+    name = "MyApp"
+    path_dir_xdg = self._integrate_icon(name)
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "icon", "clear")
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    self.check_icons(name, path_dir_xdg, "png", self.assertFalse)
+
+  def test_icon_set_erases_the_previous_icons(self):
+    """icon set takes the icons of the previous image off the host, so that the next boot installs the new one"""
+    name = "MyApp"
+    path_dir_xdg = self._integrate_icon(name)
+    # Storing an SVG erases the PNG icons the previous image installed
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "icon", "set", str(self.dir_data / "icon.svg"))
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    self.check_icons(name, path_dir_xdg, "png", self.assertFalse)
+    # The stored image reaches the host on the next boot
+    out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    self.check_icons(name, path_dir_xdg, "svg", self.assertTrue)
 
   def test_icon_set_unsupported_extension(self):
     """icon set rejects files with unsupported extensions"""

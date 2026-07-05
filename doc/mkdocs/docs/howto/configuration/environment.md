@@ -45,9 +45,11 @@ Store environment variables permanently in the FlatImage binary:
 
 # Verify configuration
 ./app.flatimage fim-env list
-# Output (dotted KEY=VALUE under the env namespace, keys lex-sorted):
-# env.APP_MODE=production
-# env.LOG_LEVEL=info
+# Output (one record per variable, sorted by name):
+# env.list.0.name=APP_MODE
+# env.list.0.value=production
+# env.list.1.name=LOG_LEVEL
+# env.list.1.value=info
 
 # Variables are automatically available
 ./app.flatimage fim-exec sh -c 'echo $APP_MODE'
@@ -83,7 +85,7 @@ FlatImage automatically sets several variables for the container environment:
 
 **Characteristics:**
 - Lowest precedence (overridden by all other methods)
-- Automatically configured by bubblewrap
+- Automatically configured by FlatImage at launch (passed to bubblewrap as `--setenv` arguments)
 - Based on user identity (UID/GID)
 
 ## Variable Precedence
@@ -168,7 +170,9 @@ first.
 # fim-env list resolves references when printing, so it shows the *expanded*
 # value -- not the literal "$HOME/data" that is actually stored
 ./app.flatimage fim-env list
-# Output: env.MY_PATH=/home/yourname/data
+# Output:
+# env.list.0.name=MY_PATH
+# env.list.0.value=/home/yourname/data
 
 # Resolved at launch (re-expanded each time from the host's current $HOME)
 ./app.flatimage fim-exec sh -c 'echo $MY_PATH'
@@ -183,7 +187,9 @@ first.
 
 # The expanded path is now baked in permanently
 ./app.flatimage fim-env list
-# Output: env.MY_PATH=/home/yourname/data (host's path, now hardcoded)
+# Output (host's path, now hardcoded):
+# env.list.0.name=MY_PATH
+# env.list.0.value=/home/yourname/data
 ```
 
 Because `fim-env list` prints resolved values, single- and double-quoted entries
@@ -261,8 +267,8 @@ time.
 ### Delete Variables
 
 ```bash
-# Delete specific variables
-./app.flatimage fim-env del MY_VAR ANOTHER_VAR
+# Delete specific variables (a key that is not stored is an error)
+./app.flatimage fim-env del ENV DEBUG
 
 # Delete all variables
 ./app.flatimage fim-env clear

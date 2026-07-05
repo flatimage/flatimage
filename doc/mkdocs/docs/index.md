@@ -52,7 +52,8 @@ Explanations of how and why FlatImage works the way it does.
 - [Architecture Overview](architecture/overview.md) — the single-ELF layout, embedded tools, and reserved-space store that make one file portable.
 - [Boot Sequence](architecture/boot-sequence.md) — how the binary relocates its tools, mounts layers, and launches the sandbox.
 - [Filesystem Layers](architecture/layers.md) and [Filesystem Lifecycle](architecture/filesystem.md) — how DwarFS layers stack into a copy-on-write root and where the writable upper lives.
+- [Overlays](architecture/overlays.md) — the three overlay backends and how each maps the layer stack onto the container root.
 - [Multi-Root Architecture](architecture/multiroot.md) — hosting several distributions in one binary and switching the active root.
 - [Portal](architecture/portal.md) — the host↔guest IPC that survives PID-namespace boundaries.
 - [Reserved Space](architecture/reserved-space.md) — the 4 MiB writable region that holds permissions, environment, bindings, and desktop metadata.
-- [Process Management](architecture/process.md), [Directories](architecture/directories.md), [Environment Naming](architecture/environment.md), and [CLI Design](architecture/cli.md) — the supporting design rationale.
+- [Process Management](architecture/process.md), [Directories](architecture/directories.md), and [CLI Design](architecture/cli.md) — the supporting design rationale.

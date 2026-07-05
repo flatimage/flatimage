@@ -30,7 +30,7 @@ class TestFimEnvDel(EnvTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     lines = out.splitlines()
-    self.assertEqual(len(lines), 3)
+    self.assertEqual(len(lines), 6)
     # Deleted 2 variables
     env_dbg = {**os.environ, "FIM_DEBUG": "1"}
     out,err,code = run_cmd(self.file_image, "fim-env", "del", "IMADE", "NO", env=env_dbg)
@@ -42,8 +42,9 @@ class TestFimEnvDel(EnvTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     lines = out.splitlines()
-    self.assertEqual(len(lines), 1)
-    self.assertEqual(lines[0], "env.TEST=ME")
+    self.assertEqual(len(lines), 2)
+    self.assertEqual(lines[0], "env.list.0.name=TEST")
+    self.assertEqual(lines[1], "env.list.0.value=ME")
     # Deleted all variables
     out,err,code = run_cmd(self.file_image, "fim-env", "del", "TEST", env=env_dbg)
     self.assertEqual(out, "")

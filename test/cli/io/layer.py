@@ -27,7 +27,7 @@ class TestIoFimLayer(TestBase):
     out, err, code = run_cmd_raw(
       self.file_image, "fim-layer", "stack", "list", "--format=json"
     )
-    self.assertEqual(out, '{\n  "layer": {\n    "stack": []\n  }\n}\n')
+    self.assertEqual(out, '[]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

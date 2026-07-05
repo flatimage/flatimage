@@ -126,6 +126,7 @@ from misc.fim_dir_data import TestFimDirData
 from misc.fim_layers import TestFimLayers
 from misc.fuse import TestFuseFailure
 from misc.multiple_instances import TestMultipleInstances
+from misc.workdir_cleanup import TestWorkdirCleanup
 
 def suite():
   suite = unittest.TestSuite()
@@ -228,6 +229,7 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestIoFimDesktop))
   # Misc tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestMultipleInstances))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestWorkdirCleanup))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimDirData))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayers))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFuseFailure))

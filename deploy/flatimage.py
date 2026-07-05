@@ -2,282 +2,393 @@
 """
 flatimage.py — Build core-<arch>.flatimage
 
-Fetches tool binaries from flatimage/tools GitHub releases,
-compiles the boot binary via Docker, and assembles the final ELF.
+Fetches tool binaries from flatimage/tools GitHub releases, compiles the
+Rust workspace via Docker, and assembles the final ELF.
 
 Usage:
-    python3 flatimage.py [--arch x86_64] [--tag v3-20260401]
+    REMOTE_TOOLS=<tools release URL> python3 flatimage.py --arch x86_64
 """
 
 import argparse
+import datetime
+import hashlib
 import json
 import os
+import shlex
 import shutil
 import struct
 import subprocess
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
-# ── Configuration ───────────────────────────────────────────────────
-
-REMOTE_TOOLS = os.environ.get("REMOTE_TOOLS")
-if not REMOTE_TOOLS:
-    print("ERROR: REMOTE_TOOLS is required (full release URL including tag)", file=sys.stderr)
-    print("  e.g.: REMOTE_TOOLS=https://github.com/flatimage/tools/releases/download/v3-202604011430", file=sys.stderr)
-    sys.exit(1)
-
-# Reserved space: 4 MiB
+# Reserved space appended after the embedded tools: 4 MiB. build.rs receives
+# this same value as a docker build arg, so the runtime's layout checks and
+# the appended bytes have one source.
 RESERVED_SIZE = 4 * 1024 * 1024
 
-# Tools to embed in the ELF binary.
-# Key: name in bin/ directory (what flatimage expects)
-# Value: name in tools release (what the release artifact is called)
-TOOLS = {
-    "fim_portal":        None,  # Built locally
-    "fim_portal_daemon": None,  # Built locally
-    "fim_bwrap_apparmor": None, # Built locally
-    "fim_janitor":       None,  # Built locally
-    "flatcapsule":       "flatcapsule",
-    "flatroot":          "flatroot",
-    "bash":              "bash",
-    "busybox":           "busybox",
-    "bwrap":             "bwrap",
-    "ciopfs":            "ciopfs",
-    "dwarfs_aio":        "dwarfs",
-    "overlayfs":         "overlayfs",
-    "unionfs":           "unionfs",
-    "magick":            "imagemagick",
-}
 
-# Symlinks to create from dwarfs_aio
-DWARFS_SYMLINKS = ["mkdwarfs", "dwarfs", "dwarfsck", "dwarfsextract"]
-
-# Binaries excluded from UPX compression
-# boot: needs ELF sections intact for objcopy patching
-# dwarfs_aio: incompatible with UPX
-# fim_*: already compressed in their dockerfiles
-UPX_EXCLUDE = {"boot", "dwarfs_aio", "fim_portal", "fim_portal_daemon", "fim_bwrap_apparmor", "fim_janitor"}
+def announce(message: str):
+    """Print a phase banner."""
+    print(f"==> {message}")
 
 
-def run(cmd, **kwargs):
-    """Run a command, abort on failure."""
-    print(f"  $ {cmd if isinstance(cmd, str) else ' '.join(cmd)}")
-    result = subprocess.run(cmd, shell=isinstance(cmd, str), **kwargs)
+def abort(message: str):
+    """Print an error and exit; the pipeline never continues past a failure."""
+    print(f"ERROR: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def run(argv: list, **kwargs):
+    """Run an argv list (never a shell string), abort on failure."""
+    argv = [str(arg) for arg in argv]
+    print(f"  $ {shlex.join(argv)}")
+    result = subprocess.run(argv, **kwargs)
     if result.returncode != 0:
         print(f"ERROR: command failed with exit code {result.returncode}", file=sys.stderr)
         sys.exit(result.returncode)
     return result
 
 
-def fetch_tools(build_dir: Path, arch: str):
-    """Download tool binaries and metadata from the tools release."""
-    bin_dir = build_dir / "bin"
-    meta_dir = build_dir / "meta"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    meta_dir.mkdir(parents=True, exist_ok=True)
+class Git:
+    """Reads the build stamps from the host checkout.
 
-    for local_name, release_name in TOOLS.items():
-        if release_name is None:
-            continue  # Built locally, not fetched
+    The stamps come from git and nowhere else — a checkout without reachable
+    tags is a hard error, never a placeholder version.
+    """
 
-        bin_path = bin_dir / local_name
-        meta_path = meta_dir / f"{release_name}-metadata.json"
+    def __init__(self, path_dir_repo: Path):
+        self.path_dir_repo = path_dir_repo
 
-        if not bin_path.exists():
-            print(f"  Fetching {release_name}-{arch} → {local_name}")
-            run(f"wget -q -O {bin_path} {REMOTE_TOOLS}/{release_name}-linux-{arch}")
-            bin_path.chmod(0o755)
+    def tag_latest(self) -> str:
+        """The most recent reachable tag (the FIM_VERSION stamp)."""
+        return self._output(["describe", "--tags", "--abbrev=0"])
 
-        if not meta_path.exists():
-            print(f"  Fetching {release_name}-metadata.json")
-            run(f"wget -q -O {meta_path} {REMOTE_TOOLS}/{release_name}-metadata.json")
+    def commit_short(self) -> str:
+        """The abbreviated HEAD commit (the FIM_COMMIT stamp)."""
+        return self._output(["rev-parse", "--short", "HEAD"])
 
-    # Create dwarfs symlinks
-    for name in DWARFS_SYMLINKS:
-        link = bin_dir / name
-        if link.exists() or link.is_symlink():
-            link.unlink()
-        link.symlink_to("dwarfs_aio")
-
-    # Build combined metadata JSON
-    meta_combined = {}
-    for local_name, release_name in TOOLS.items():
-        if release_name is None:
-            continue
-        meta_file = meta_dir / f"{release_name}-metadata.json"
-        if meta_file.exists():
-            meta_combined[local_name] = json.loads(meta_file.read_text())
-
-    (build_dir / "meta.json").write_text(json.dumps(meta_combined))
-
-    # Tools list for #embed
-    tools_list = list(TOOLS.keys())
-    (build_dir / "tools.json").write_text(json.dumps(tools_list))
+    def _output(self, args: list) -> str:
+        """Run git in the repo; abort on failure or empty output."""
+        cmd = ["git", "-C", str(self.path_dir_repo)] + args
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        out = result.stdout.strip()
+        if result.returncode != 0 or not out:
+            if result.stderr.strip():
+                print(result.stderr.strip(), file=sys.stderr)
+            abort(f"`{' '.join(cmd)}` failed — a git checkout with reachable "
+                  f"tags is required to stamp the build")
+        return out
 
 
-def compress_binaries(build_dir: Path):
-    """Compress binaries with UPX (skip incompatible ones)."""
-    bin_dir = build_dir / "bin"
-    for path in sorted(bin_dir.iterdir()):
-        if path.is_symlink():
-            continue
-        if path.name in UPX_EXCLUDE:
-            continue
-        if not path.is_file():
-            continue
-        print(f"  Compressing {path.name}")
-        run(f"upx -6 --no-lzma {path}")
+class Tools:
+    """The embedded-tool set: fetches release binaries and metadata into
+    build/bin and build/meta, and owns the ordered name list every later
+    stage consumes (Elf appends in this order; the runtime's relocation
+    extracts in this order via the embedded tools.json).
+    """
+
+    # Key: name in bin/ (what flatimage expects); value: name in the tools
+    # release, or None for binaries built locally from the Rust workspace.
+    NAMES = {
+        "fim_portal":         None,
+        "fim_portal_daemon":  None,
+        "fim_bwrap_apparmor": None,
+        "fim_janitor":        None,
+        "flatcapsule":        "flatcapsule",
+        "flatroot":           "flatroot",
+        "bash":               "bash",
+        "busybox":            "busybox",
+        "bwrap":              "bwrap",
+        "ciopfs":             "ciopfs",
+        "dwarfs_aio":         "dwarfs",
+        "overlayfs":          "overlayfs",
+        "unionfs":            "unionfs",
+        # magick dropped: icon scaling is in-process via the `image` crate.
+    }
+
+    # Symlinks to create from dwarfs_aio
+    DWARFS_SYMLINKS = ["mkdwarfs", "dwarfs", "dwarfsck", "dwarfsextract"]
+
+    def __init__(self, remote: str, arch: str, path_dir_build: Path):
+        if not remote:
+            abort("REMOTE_TOOLS is required (full release URL including tag)\n"
+                  "  e.g.: REMOTE_TOOLS=https://github.com/flatimage/tools/"
+                  "releases/download/v3-202604011430")
+        self.remote = remote
+        self.arch = arch
+        self.path_dir_bin = path_dir_build / "bin"
+        self.path_dir_meta = path_dir_build / "meta"
+        self.path_file_tools_json = path_dir_build / "tools.json"
+        self.path_file_meta_json = path_dir_build / "meta.json"
+
+    @property
+    def names(self) -> list:
+        """The ordered embed list."""
+        return list(self.NAMES.keys())
+
+    def path_bin(self, name: str) -> Path:
+        """Location of a tool binary under build/bin."""
+        return self.path_dir_bin / name
+
+    def fetch(self):
+        """Download every released tool + metadata, link the dwarfs applets,
+        and write the two JSON files build.rs embeds into the fim library."""
+        announce("Fetching tools")
+        self.path_dir_bin.mkdir(parents=True, exist_ok=True)
+        self.path_dir_meta.mkdir(parents=True, exist_ok=True)
+        for name, release in self.NAMES.items():
+            if release is None:
+                continue  # Built locally, not fetched
+            # build/ is wiped at the start of every run — fetch
+            # unconditionally so no stale or partial artifact on disk can
+            # ever be trusted.
+            self._fetch_tool(name, release)
+            self._fetch_metadata(release)
+        self._link_dwarfs()
+        self._write_meta()
+        self._write_names()
+
+    def _fetch_tool(self, name: str, release: str):
+        print(f"  Fetching {release}-{self.arch} → {name}")
+        path_file = self.path_bin(name)
+        self._download(f"{self.remote}/{release}-linux-{self.arch}", path_file)
+        path_file.chmod(0o755)
+
+    def _fetch_metadata(self, release: str):
+        print(f"  Fetching {release}-metadata.json")
+        self._download(f"{self.remote}/{release}-metadata.json", self._path_meta(release))
+
+    def _download(self, url: str, path_file: Path):
+        """Stream a URL to a file; any network or HTTP failure aborts."""
+        try:
+            with urllib.request.urlopen(url) as response, open(path_file, "wb") as out:
+                shutil.copyfileobj(response, out)
+        except (urllib.error.HTTPError, urllib.error.URLError) as e:
+            abort(f"failed to fetch {url}: {e}")
+
+    def _path_meta(self, release: str) -> Path:
+        return self.path_dir_meta / f"{release}-metadata.json"
+
+    def _link_dwarfs(self):
+        """The dwarfs multi-call applet names, all pointing at dwarfs_aio."""
+        for name in self.DWARFS_SYMLINKS:
+            link = self.path_dir_bin / name
+            if link.exists() or link.is_symlink():
+                link.unlink()
+            link.symlink_to("dwarfs_aio")
+
+    def _write_meta(self):
+        """Merge the per-tool metadata into meta.json (feeds fim-version).
+
+        Every fetched tool must have its metadata — a missing file is a hard
+        error, never a silent omission.
+        """
+        combined = {}
+        for name, release in self.NAMES.items():
+            if release is None:
+                continue
+            path_file = self._path_meta(release)
+            if not path_file.exists():
+                abort(f"missing metadata for {release}: {path_file}")
+            combined[name] = json.loads(path_file.read_text())
+        self.path_file_meta_json.write_text(json.dumps(combined))
+
+    def _write_names(self):
+        """tools.json — the order contract with the runtime's relocation
+        (embedded into the fim library via include_str!)."""
+        self.path_file_tools_json.write_text(json.dumps(self.names))
 
 
-def docker_build(fim_dir: Path, build_dir: Path):
-    """Compile boot, magic, janitor, portal, and bwrap-apparmor via Docker."""
-    bin_dir = build_dir / "bin"
+class Upx:
+    """Compresses the fetched tool binaries in place."""
 
-    reserved_size = str(RESERVED_SIZE)
-    file_tools = "/flatimage/build/tools.json"
-    file_meta = "/flatimage/build/meta.json"
+    # boot: needs ELF sections intact for objcopy patching
+    # dwarfs_aio: incompatible with UPX
+    # fim_*: shipped exactly as built from the Rust workspace
+    EXCLUDE = {"boot", "dwarfs_aio", "fim_portal", "fim_portal_daemon",
+               "fim_bwrap_apparmor", "fim_janitor"}
 
-    # Boot + magic + janitor
-    print("  Building boot binary")
-    run(f"docker build {fim_dir} "
-        f"--build-arg FIM_RESERVED_SIZE={reserved_size} "
-        f"--build-arg FIM_FILE_TOOLS={file_tools} "
-        f"--build-arg FIM_FILE_META={file_meta} "
-        f"-t flatimage-boot -f {fim_dir}/docker/Dockerfile.boot")
+    def compress(self, path_dir: Path):
+        announce("Compressing binaries")
+        for path in sorted(path_dir.iterdir()):
+            if not self._eligible(path):
+                continue
+            print(f"  Compressing {path.name}")
+            run(["upx", "-6", "--no-lzma", path])
 
-    for src, dst in [
-        ("/flatimage/build/src/boot", bin_dir / "boot"),
-        ("/flatimage/build/src/magic", build_dir / "magic"),
-        ("/flatimage/src/janitor/fim_janitor", bin_dir / "fim_janitor"),
-    ]:
-        cid = subprocess.check_output(
-            ["docker", "create", "flatimage-boot"], text=True
-        ).strip()
-        run(f"docker cp {cid}:{src} {dst}")
-        run(f"docker rm {cid}", capture_output=True)
-
-    # Portal
-    print("  Building portal")
-    run(f"docker build {fim_dir} -t flatimage-portal -f {fim_dir}/docker/Dockerfile.portal")
-    for src, dst in [
-        ("/fim/dist/fim_portal", bin_dir / "fim_portal"),
-        ("/fim/dist/fim_portal_daemon", bin_dir / "fim_portal_daemon"),
-    ]:
-        cid = subprocess.check_output(
-            ["docker", "create", "flatimage-portal"], text=True
-        ).strip()
-        run(f"docker cp {cid}:{src} {dst}")
-        run(f"docker rm {cid}", capture_output=True)
-
-    # Bwrap apparmor
-    print("  Building bwrap-apparmor")
-    run(f"docker build {fim_dir} -t flatimage-bwrap-apparmor -f {fim_dir}/docker/Dockerfile.bwrap_apparmor")
-    cid = subprocess.check_output(
-        ["docker", "create", "flatimage-bwrap-apparmor"], text=True
-    ).strip()
-    run(f"docker cp {cid}:/fim/dist/fim_bwrap_apparmor {bin_dir / 'fim_bwrap_apparmor'}")
-    run(f"docker rm {cid}", capture_output=True)
-
-    # Set permissions
-    (build_dir / "magic").chmod(0o755)
-    for path in bin_dir.iterdir():
-        if path.is_file():
-            path.chmod(0o755)
+    def _eligible(self, path: Path) -> bool:
+        return (not path.is_symlink()
+                and path.name not in self.EXCLUDE
+                and path.is_file())
 
 
-def create_elf(build_dir: Path, output: Path, layer: Path = None):
-    """Assemble the final ELF binary from boot + tools + reserved space + optional layer."""
-    bin_dir = build_dir / "bin"
-    tools_list = list(TOOLS.keys())
+class Docker:
+    """Builds the release image and extracts artifacts from it.
 
-    # Start with boot binary
-    boot = bin_dir / "boot"
-    shutil.copy2(boot, output)
+    Knows nothing about FIM_* names or which binaries exist — main composes
+    the build args and the artifact map.
+    """
 
-    # Calculate reserved offset
-    reserved_offset = output.stat().st_size
-    for name in tools_list:
-        binary = bin_dir / name
-        reserved_offset += 8 + binary.stat().st_size  # 8 bytes size prefix + binary
+    def __init__(self, path_dir_context: Path, path_file_dockerfile: Path, tag: str):
+        self.path_dir_context = path_dir_context
+        self.path_file_dockerfile = path_file_dockerfile
+        self.tag = tag
 
-    print(f"  FIM_RESERVED_OFFSET: {reserved_offset}")
+    def build(self, build_args: dict):
+        """docker build with one --build-arg per entry."""
+        announce("Compiling flatimage components")
+        print("  Building Rust workspace (musl static)")
+        argv = ["docker", "build", self.path_dir_context]
+        for key, value in build_args.items():
+            argv += ["--build-arg", f"{key}={value}"]
+        argv += ["-t", self.tag, "-f", self.path_file_dockerfile]
+        run(argv)
 
-    # Patch .fim_reserved_offset section
-    import tempfile
-    with tempfile.NamedTemporaryFile(delete=False) as f:
-        f.write(struct.pack("<I", reserved_offset))
-        offset_file = f.name
-    run(f"objcopy --update-section .fim_reserved_offset={offset_file} {output}")
-    os.unlink(offset_file)
+    def copy_artifacts(self, artifacts: dict):
+        """Copy container-path → host-path pairs out of a throwaway
+        container; extracted files are made executable."""
+        cid = self._container_create()
+        try:
+            for src, dst in artifacts.items():
+                run(["docker", "cp", f"{cid}:{src}", dst])
+                Path(dst).chmod(0o755)
+        finally:
+            self._container_remove(cid)
 
-    # Patch magic bytes
-    run(f"{build_dir / 'magic'} {output}")
+    def _container_create(self) -> str:
+        return subprocess.check_output(["docker", "create", self.tag], text=True).strip()
 
-    # Append binaries with size prefix
-    with open(output, "ab") as f:
-        for name in tools_list:
-            binary = bin_dir / name
-            data = binary.read_bytes()
-            f.write(struct.pack("<Q", len(data)))
-            f.write(data)
+    def _container_remove(self, cid: str):
+        run(["docker", "rm", cid], capture_output=True)
 
-        # Append reserved space (zeroed)
-        f.write(b"\x00" * RESERVED_SIZE)
 
-        # Append filesystem layer if provided
-        if layer and layer.exists():
-            layer_data = layer.read_bytes()
-            f.write(struct.pack("<Q", len(layer_data)))
-            f.write(layer_data)
+class Elf:
+    """Assembles the final self-executing binary: boot + size-prefixed tools
+    + zeroed reserved region + optional DwarFS layer."""
 
-    output.chmod(0o755)
+    def __init__(self, tools: Tools, path_bin_magic: Path, size_reserved: int):
+        self.tools = tools
+        self.path_bin_magic = path_bin_magic
+        self.size_reserved = size_reserved
+
+    def assemble(self, path_file_output: Path, path_file_layer: Path = None):
+        announce("Assembling ELF")
+        shutil.copy2(self.tools.path_bin("boot"), path_file_output)
+        offset = self._offset_reserved(path_file_output.stat().st_size)
+        print(f"  FIM_RESERVED_OFFSET: {offset}")
+        self._patch_offset(path_file_output, offset)
+        self._stamp_magic(path_file_output)
+        with open(path_file_output, "ab") as f:
+            for name in self.tools.names:
+                self._append_embedded(f, self.tools.path_bin(name).read_bytes())
+            f.write(b"\x00" * self.size_reserved)
+            if path_file_layer and path_file_layer.exists():
+                self._append_embedded(f, path_file_layer.read_bytes())
+        path_file_output.chmod(0o755)
+
+    def _offset_reserved(self, size_boot: int) -> int:
+        """Where the reserved region begins: boot + Σ(8-byte size prefix +
+        tool), in embed order."""
+        return size_boot + sum(8 + self.tools.path_bin(name).stat().st_size
+                               for name in self.tools.names)
+
+    def _patch_offset(self, path_file_output: Path, offset: int):
+        """Write the offset into the boot ELF's .fim_reserved_offset section
+        (objcopy reads the new section content from a file)."""
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(struct.pack("<I", offset))
+            path_file_offset = f.name
+        try:
+            run(["objcopy",
+                 "--update-section", f".fim_reserved_offset={path_file_offset}",
+                 path_file_output])
+        finally:
+            os.unlink(path_file_offset)
+
+    def _stamp_magic(self, path_file_output: Path):
+        """Write the FlatImage magic bytes via the freshly built magic tool."""
+        run([self.path_bin_magic, path_file_output])
+
+    def _append_embedded(self, file, data: bytes):
+        """The [u64 little-endian size][bytes] frame relocation reads back."""
+        file.write(struct.pack("<Q", len(data)))
+        file.write(data)
+
+
+def write_checksum(path_file_output: Path) -> str:
+    """Write <output>.sha256sum in the same line format sha256sum emits."""
+    sha = hashlib.sha256()
+    with open(path_file_output, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            sha.update(chunk)
+    digest = sha.hexdigest()
+    Path(f"{path_file_output}.sha256sum").write_text(f"{digest}  {path_file_output}\n")
+    return digest
 
 
 def main():
     parser = argparse.ArgumentParser(description="Build core-<arch>.flatimage")
-    parser.add_argument("--arch", default="x86_64", help="Target architecture (default: x86_64)")
+    parser.add_argument("--arch", required=True, help="Target architecture (e.g. x86_64)")
     args = parser.parse_args()
 
     # Resolve paths
-    script_dir = Path(__file__).resolve().parent
-    fim_dir = script_dir.parent
-    build_dir = fim_dir / "build"
-    dist_dir = build_dir / "dist"
+    path_dir_script = Path(__file__).resolve().parent
+    path_dir_fim = path_dir_script.parent
+    path_dir_build = path_dir_fim / "build"
+    path_dir_dist = path_dir_build / "dist"
 
     # Clean and create build directory
-    if build_dir.exists():
-        shutil.rmtree(build_dir)
-    build_dir.mkdir()
-    dist_dir.mkdir()
+    if path_dir_build.exists():
+        shutil.rmtree(path_dir_build)
+    path_dir_build.mkdir()
+    path_dir_dist.mkdir()
+    os.chdir(path_dir_build)
 
-    os.chdir(build_dir)
+    git = Git(path_dir_fim)
+    tools = Tools(os.environ.get("REMOTE_TOOLS", ""), args.arch, path_dir_build)
+    docker = Docker(path_dir_fim,
+                    path_dir_fim / "docker" / "Dockerfile.rust-build",
+                    "flatimage-release")
 
-    print(f"==> Building core-{args.arch}.flatimage (tools: {REMOTE_TOOLS})")
+    announce(f"Building core-{args.arch}.flatimage (tools: {tools.remote})")
 
-    # Fetch tool binaries
-    print("==> Fetching tools")
-    fetch_tools(build_dir, args.arch)
+    tools.fetch()
 
-    # Compile boot + portal + janitor + apparmor
-    print("==> Compiling flatimage components")
-    docker_build(fim_dir, build_dir)
+    # The stamps are resolved here on the host (.dockerignore excludes .git,
+    # so git is unavailable inside the build context) and injected as build
+    # args; build.rs hard-errors if any is missing.
+    docker.build({
+        "FIM_RESERVED_SIZE": RESERVED_SIZE,
+        "FIM_FILE_TOOLS": "/work/build/tools.json",
+        "FIM_FILE_META": "/work/build/meta.json",
+        "FIM_VERSION": git.tag_latest(),
+        "FIM_COMMIT": git.commit_short(),
+        "FIM_TIMESTAMP": datetime.datetime.now().strftime("%Y%m%d%H%M%S"),
+    })
+    # The six [[bin]] names of the Rust workspace, spelled out here and
+    # nowhere else. magic is a build tool (used by Elf), never embedded.
+    path_release = "/work/target/x86_64-unknown-linux-musl/release"
+    docker.copy_artifacts({
+        f"{path_release}/boot":               tools.path_bin("boot"),
+        f"{path_release}/magic":              path_dir_build / "magic",
+        f"{path_release}/fim_janitor":        tools.path_bin("fim_janitor"),
+        f"{path_release}/fim_portal":         tools.path_bin("fim_portal"),
+        f"{path_release}/fim_portal_daemon":  tools.path_bin("fim_portal_daemon"),
+        f"{path_release}/fim_bwrap_apparmor": tools.path_bin("fim_bwrap_apparmor"),
+    })
 
-    # Compress binaries
-    print("==> Compressing binaries")
-    compress_binaries(build_dir)
+    Upx().compress(tools.path_dir_bin)
 
-    # Create ELF (no filesystem layer — core image)
-    print("==> Assembling ELF")
-    output = dist_dir / f"core-{args.arch}.flatimage"
-    create_elf(build_dir, output)
+    path_file_output = path_dir_dist / f"core-{args.arch}.flatimage"
+    Elf(tools, path_dir_build / "magic", RESERVED_SIZE).assemble(path_file_output)
 
-    # Checksum
-    result = subprocess.check_output(["sha256sum", str(output)], text=True)
-    sha = result.split()[0]
-    (dist_dir / f"core-{args.arch}.flatimage.sha256sum").write_text(result)
-
-    print(f"==> Done: {output} ({output.stat().st_size / 1024 / 1024:.1f} MiB)")
-    print(f"    SHA256: {sha}")
+    digest = write_checksum(path_file_output)
+    announce(f"Done: {path_file_output} "
+             f"({path_file_output.stat().st_size / 1024 / 1024:.1f} MiB)")
+    print(f"    SHA256: {digest}")
 
 
 if __name__ == "__main__":

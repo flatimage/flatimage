@@ -26,7 +26,8 @@ class TestFimRootRecovery(RootTestBase):
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
     self.assertIn("debian-bookworm", out)
-    # Exec should work (config.hpp recreates empty root dir, overlay merges with layer)
+    # Exec should work: config/factory.rs::config() recreates the missing
+    # root dir, and the overlay merges it with the committed layer
     out, err, code = self.exec_cmd("bash", "-c", "echo recovered")
     self.assertEqual(code, 0)
     self.assertEqual(err, "")

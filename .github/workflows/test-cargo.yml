@@ -1,0 +1,25 @@
+name: CargoTest
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-cargo:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x86_64]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build tools
+        uses: ./.github/actions/install-build-tools
+
+      - name: Run Cargo Test
+        uses: ./.github/actions/test-cargo
+        with:
+          architecture: ${{ matrix.arch }}
+          remote-tools: ${{ vars.REMOTE_TOOLS }}

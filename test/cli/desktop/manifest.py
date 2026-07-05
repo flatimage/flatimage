@@ -3,6 +3,7 @@
 import unittest
 import json
 from cli.test_runner import run_cmd, run_cmd_bytes
+from cli.test_helpers import init_debian
 from .common import DesktopTestBase
 
 class TestFimDesktopManifest(DesktopTestBase):
@@ -29,7 +30,7 @@ class TestFimDesktopManifest(DesktopTestBase):
     out, err, code = run_cmd(self.file_image, "fim-desktop", "manifest", "show", "--format=json")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    manifest = json.loads(out)["desktop"]["manifest"]
+    manifest = json.loads(out)
     self.assertEqual(manifest["categories"], ["Network", "System"])
     self.assertEqual(manifest["integrations"], ["entry", "mimetype", "icon"])
     self.assertEqual(manifest["name"], name)
@@ -136,3 +137,53 @@ class TestFimDesktopManifest(DesktopTestBase):
     self.assertEqual(out, "")
     self.assertIn("Trailing arguments for fim-desktop", err)
     self.assertEqual(code, 125)
+
+  def test_manifest_clear_erases_disk_artifacts(self):
+    """manifest clear takes the installed artifacts off the host as it runs, while their name is still stored"""
+    name = "MyApp"
+    path_dir_xdg = self.setup_xdg_data_home()
+    init_debian(self.file_image)
+    self.make_json_setup(r'''"ENTRY","MIMETYPE","ICON"''', name)
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "manifest", "set", str(self.file_desktop))
+    self.assertEqual(code, 0)
+    out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    self.check_entry(self.file_image, name, path_dir_xdg, self.assertTrue)
+    self.check_mime(name, path_dir_xdg, self.assertTrue)
+    self.check_icons(name, path_dir_xdg, "png", self.assertTrue)
+    # The artifacts are gone when the command returns, with no boot in between
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "manifest", "clear")
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    self.check_entry(self.file_image, name, path_dir_xdg, self.assertFalse)
+    self.check_mime(name, path_dir_xdg, self.assertFalse)
+    self.check_icons(name, path_dir_xdg, "png", self.assertFalse)
+
+  def test_manifest_set_erases_the_previous_application(self):
+    """manifest set takes the artifacts of the manifest it replaces off the host, which the incoming name cannot reach"""
+    path_dir_xdg = self.setup_xdg_data_home()
+    init_debian(self.file_image)
+    self.make_json_setup(r'''"ENTRY","MIMETYPE","ICON"''', "MyApp")
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "manifest", "set", str(self.file_desktop))
+    self.assertEqual(code, 0)
+    out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    self.check_entry(self.file_image, "MyApp", path_dir_xdg, self.assertTrue)
+    self.check_mime("MyApp", path_dir_xdg, self.assertTrue)
+    self.check_icons("MyApp", path_dir_xdg, "png", self.assertTrue)
+    # A manifest under another name erases what the previous one installed
+    self.make_json_setup(r'''"ENTRY","MIMETYPE","ICON"''', "OtherApp")
+    out, err, code = run_cmd(self.file_image, "fim-desktop", "manifest", "set", str(self.file_desktop))
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+    self.check_entry(self.file_image, "MyApp", path_dir_xdg, self.assertFalse)
+    self.check_mime("MyApp", path_dir_xdg, self.assertFalse)
+    self.check_icons("MyApp", path_dir_xdg, "png", self.assertFalse)
+    # The incoming application reaches the host on the next boot
+    out, err, code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertEqual(code, 0)
+    self.check_entry(self.file_image, "OtherApp", path_dir_xdg, self.assertTrue)
+    self.check_mime("OtherApp", path_dir_xdg, self.assertTrue)
+    self.check_icons("OtherApp", path_dir_xdg, "png", self.assertTrue)

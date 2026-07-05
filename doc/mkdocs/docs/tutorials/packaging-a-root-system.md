@@ -138,14 +138,19 @@ mkdir -p root/var/run
 
 ---
 
-## Step 7 — Pack the root into a layer
+## Step 7 — Pack the root into a layer and select it
 
-You now have a full Batocera root sitting in `./root/`, but a FlatImage doesn't mount loose directories at boot — it mounts DwarFS‑compressed layers stacked on its own tail. So you'll compress the directory into a layer file, then append that layer to the FlatImage.
-
-Compress:
+You now have a full Batocera root sitting in `./root/`, but a FlatImage doesn't mount loose directories at boot — it mounts DwarFS‑compressed layers stacked on its own tail. And a layer doesn't carry a bare filesystem at its top level: FlatImage is multi‑root, so every root system lives as a **named subdirectory** inside the layer (`<root-name>/usr/...`), and the container's `/` is the active root's subdirectory of the merged view. Stage the tree under its root name first:
 
 ```bash
-./batocera.flatimage fim-layer overlay save --from=./root --to=./root.layer
+mkdir -p ./staging
+mv ./root ./staging/batocera-x86_64
+```
+
+Compress the staging directory into a layer file (its top level is now `batocera-x86_64/`):
+
+```bash
+./batocera.flatimage fim-layer overlay save --from=./staging --to=./root.layer
 ```
 
 Append the layer:
@@ -154,8 +159,19 @@ Append the layer:
 ./batocera.flatimage fim-layer stack add ./root.layer
 ```
 
+Finally, select the root you just committed as the active one — root discovery lists the top‑level directories of committed layers, so the name is already known to the image:
+
+```bash
+./batocera.flatimage fim-root system list
+# root.system.list.0.active=false
+# root.system.list.0.name=batocera-x86_64
+./batocera.flatimage fim-root system use batocera-x86_64
+```
+
+Without this step a bare launch fails with "No root system configured" — unlike `fim-root builder install`, which auto‑selects the first root it creates, a layer appended with `stack add` declares nothing about which root is active.
+
 ??? info "How layers stack at boot"
-    On every launch, the FlatImage scans its own tail for `[size][DwarFS layer]` chunks and mounts each one read‑only with DwarFS. A writable overlay sits on top so changes during a session don't touch the underlying layer. See [Filesystem Layers](../architecture/layers.md) and the [`fim-layer`](../reference/cmd/layer.md) reference.
+    On every launch, the FlatImage scans its own tail for `[size][DwarFS layer]` chunks and mounts each one read‑only with DwarFS. A writable overlay sits on top so changes during a session don't touch the underlying layer, and the container roots into the active root's subdirectory of that merged view. See [Filesystem Layers](../architecture/layers.md), [Multi‑Root Architecture](../architecture/multiroot.md), and the [`fim-layer`](../reference/cmd/layer.md) reference.
 
 ---
 
@@ -233,8 +249,10 @@ You took a third‑party squashfs image, expanded it into a directory, and turne
 ```
 get bytes (tarball / sqfs / dir)
   → unpack to a directory
-  → fim-layer overlay save --from=<dir> --to=<file.layer>
+  → stage it under <staging>/<root-name>/
+  → fim-layer overlay save --from=<staging> --to=<file.layer>
   → fim-layer stack add <file.layer>
+  → fim-root system use <root-name>
   → fim-env add … fim-boot set … fim-desktop manifest set …
 ```
 

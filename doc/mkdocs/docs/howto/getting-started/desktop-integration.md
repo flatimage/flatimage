@@ -23,7 +23,7 @@ Create `desktop.json`:
 }
 ```
 
-The `integrations` field is optional and lists which on-disk integrations are active, e.g., `"integrations": ["ENTRY", "MIMETYPE", "ICON"]`. You can also adjust this set later with `fim-desktop integrations set`.
+The `integrations` field is optional and lists which on-disk integrations are active, e.g., `"integrations": ["ENTRY", "MIMETYPE", "ICON"]`. Once a manifest has been set, you can adjust this set later with `fim-desktop integrations set` (it requires an existing manifest to modify).
 
 **Fields:**
 
@@ -99,7 +99,7 @@ Replace the active set:
 ./app.flatimage fim-desktop integrations clear
 ```
 
-Boot-time reconciliation handles the on-disk side: items in the active set get their artifacts written, items removed from the set get their artifacts removed. There is no explicit `clean` command.
+An item dropped from the set has its files taken off the desktop as the command runs. An item named by the set has its files installed on the next launch.
 
 ## Complete Example
 
@@ -184,11 +184,10 @@ The override slot is read at every boot; while non-empty, its content is written
 
 ## Remove Integration
 
-Empty the active set — boot-time reconciliation removes the on-disk files:
+Empty the set. The menu entry, the MIME package and the icons are off the desktop when the command returns:
 
 ```bash
 ./firefox.flatimage fim-desktop integrations clear
-./firefox.flatimage fim-exec true   # triggers reconcile
 ```
 
 ## Where Files Are Created

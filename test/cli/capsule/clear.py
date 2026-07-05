@@ -10,7 +10,7 @@ class TestFimCapsuleClear(CapsuleTestBase):
     """Test clear command"""
     run_cmd(self.file_image, "fim-capsule", "add", "gpu")
     out, err, code = run_cmd(self.file_image, "fim-capsule", "list")
-    self.assertEqual(out, "capsule.0=gpu")
+    self.assertEqual(out, "capsule.list.0=gpu")
     # Clear
     out, err, code = run_cmd(self.file_image, "fim-capsule", "clear")
     self.assertEqual(out, "")

@@ -1,13 +1,13 @@
 <mxfile host="65bd71144e">
-    <diagram id="resolve-root" name="resolve_root() Decision Tree">
+    <diagram id="resolve-root" name="root_view() Decision Tree">
         <mxGraphModel dx="722" dy="983" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1100" pageHeight="800" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
-                <mxCell id="title" value="&lt;font style=&quot;font-size: 16px;&quot;&gt;&lt;b&gt;resolve_root()&lt;/b&gt; — sandbox.hpp&lt;/font&gt;&lt;br&gt;&lt;i&gt;Determines path_dir_root: the path that becomes the container's /&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontSize=11;" parent="1" vertex="1">
+                <mxCell id="title" value="&lt;font style=&quot;font-size: 16px;&quot;&gt;&lt;b&gt;Fuse::root_view()&lt;/b&gt; — config/fuse.rs&lt;/font&gt;&lt;br&gt;&lt;i&gt;Determines path_dir_root: the path that becomes the container's /&lt;/i&gt;" style="text;html=1;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontSize=11;" parent="1" vertex="1">
                     <mxGeometry x="340" y="-40" width="500" height="40" as="geometry"/>
                 </mxCell>
-                <mxCell id="input" value="&lt;b&gt;Inputs&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;fim.active_root_name (from reserved space)&lt;br&gt;fuse.overlay_type (BUILTIN / UNIONFS / OVERLAYFS)&lt;br&gt;fim.flags.is_casefold (bool)&lt;br&gt;mounted_layers (list of DwarFS mount paths)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" parent="1" vertex="1">
+                <mxCell id="input" value="&lt;b&gt;Inputs&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px;&quot;&gt;fim.name_root_active (from reserved space)&lt;br&gt;fuse.overlay_type (BUILTIN / UNIONFS / OVERLAYFS)&lt;br&gt;fim.flags.is_casefold (bool)&lt;br&gt;mounted_layers (list of DwarFS mount paths)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" parent="1" vertex="1">
                     <mxGeometry x="290" y="30" width="280" height="70" as="geometry"/>
                 </mxCell>
                 <mxCell id="d1" value="&lt;b&gt;is_casefold&lt;/b&gt;&lt;br&gt;AND&lt;br&gt;&lt;b&gt;overlay_type != BUILTIN&lt;/b&gt;?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
@@ -61,7 +61,7 @@
                         <mxPoint as="offset"/>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="r_upper_note" value="&lt;font style=&quot;font-size:8px;&quot;&gt;&lt;b&gt;Two cases reach here:&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;BUILTIN mode&lt;/b&gt;: no FUSE overlay at mount/.&lt;br&gt;Bwrap::setup() decides later whether to&lt;br&gt;use --overlay (root in layers) or --bind&lt;br&gt;(root only in upper) with this path.&lt;br&gt;&lt;br&gt;&lt;b&gt;No layers&lt;/b&gt;: no overlay needed at all.&lt;br&gt;Container boots directly from roots/.&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=top;strokeColor=none;fillColor=none;" parent="1" vertex="1">
+                <mxCell id="r_upper_note" value="&lt;font style=&quot;font-size:8px;&quot;&gt;&lt;b&gt;Two cases reach here:&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;BUILTIN mode&lt;/b&gt;: no FUSE overlay at mount/.&lt;br&gt;Launch::native_overlay() decides later whether to&lt;br&gt;use --overlay (root in layers) or --bind&lt;br&gt;(root only in upper) with this path.&lt;br&gt;&lt;br&gt;&lt;b&gt;No layers&lt;/b&gt;: no overlay needed at all.&lt;br&gt;Container boots directly from roots/.&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=top;strokeColor=none;fillColor=none;" parent="1" vertex="1">
                     <mxGeometry x="840" y="240" width="220" height="140" as="geometry"/>
                 </mxCell>
             </root>

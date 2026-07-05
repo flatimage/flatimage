@@ -25,7 +25,7 @@ class TestIoFimPerms(TestBase):
 
   def test_list_empty_format_json(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-perms", "list", "--format=json")
-    self.assertEqual(out, '{\n  "perms": []\n}\n')
+    self.assertEqual(out, '[]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -42,21 +42,21 @@ class TestIoFimPerms(TestBase):
   def test_list_after_add_single(self):
     run_cmd_raw(self.file_image, "fim-perms", "add", "audio")
     out, err, code = run_cmd_raw(self.file_image, "fim-perms", "list")
-    self.assertEqual(out, "perms.0=audio\n")
+    self.assertEqual(out, "perms.list.0=audio\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_list_after_add_multi(self):
     run_cmd_raw(self.file_image, "fim-perms", "add", "audio", "gpu", "network")
     out, err, code = run_cmd_raw(self.file_image, "fim-perms", "list")
-    self.assertEqual(out, "perms.0=audio\nperms.1=gpu\nperms.2=network\n")
+    self.assertEqual(out, "perms.list.0=audio\nperms.list.1=gpu\nperms.list.2=network\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
   def test_list_after_add_format_json(self):
     run_cmd_raw(self.file_image, "fim-perms", "add", "audio", "gpu")
     out, err, code = run_cmd_raw(self.file_image, "fim-perms", "list", "--format=json")
-    self.assertEqual(out, '{\n  "perms": [\n    "audio",\n    "gpu"\n  ]\n}\n')
+    self.assertEqual(out, '[\n  "audio",\n  "gpu"\n]\n')
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -70,7 +70,7 @@ class TestIoFimPerms(TestBase):
     run_cmd_raw(self.file_image, "fim-perms", "add", "audio", "gpu", "network")
     run_cmd_raw(self.file_image, "fim-perms", "set", "wayland")
     out, err, code = run_cmd_raw(self.file_image, "fim-perms", "list")
-    self.assertEqual(out, "perms.0=wayland\n")
+    self.assertEqual(out, "perms.list.0=wayland\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 
@@ -85,7 +85,7 @@ class TestIoFimPerms(TestBase):
     run_cmd_raw(self.file_image, "fim-perms", "add", "audio", "gpu", "network")
     run_cmd_raw(self.file_image, "fim-perms", "del", "audio", "network")
     out, err, code = run_cmd_raw(self.file_image, "fim-perms", "list")
-    self.assertEqual(out, "perms.0=gpu\n")
+    self.assertEqual(out, "perms.list.0=gpu\n")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
 

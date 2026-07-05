@@ -16,7 +16,7 @@ class TestFimCapsuleList(CapsuleTestBase):
     # Populated
     run_cmd(self.file_image, "fim-capsule", "add", "gpu")
     out, err, code = run_cmd(self.file_image, "fim-capsule", "list")
-    self.assertEqual(out, "capsule.0=gpu")
+    self.assertEqual(out, "capsule.list.0=gpu")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     # Trailing arguments

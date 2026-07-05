@@ -45,7 +45,7 @@ class TestFimCapsuleAdd(CapsuleTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-capsule", "list")
-    self.assertEqual(out, "capsule.0=gpu")
+    self.assertEqual(out, "capsule.list.0=gpu")
     # Add all + others rejected
     out, err, code = run_cmd(self.file_image, "fim-capsule", "add", "all", "gpu")
     self.assertEqual(out, "")
@@ -59,4 +59,4 @@ class TestFimCapsuleAdd(CapsuleTestBase):
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
     out, err, code = run_cmd(self.file_image, "fim-capsule", "list")
-    self.assertEqual(out, "capsule.0=audio\ncapsule.1=gpu")
+    self.assertEqual(out, "capsule.list.0=audio\ncapsule.list.1=gpu")

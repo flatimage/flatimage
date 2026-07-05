@@ -1,0 +1,114 @@
+name: 'Run Cargo Test'
+description: 'Build the workspace test image and run cargo test --workspace against the real tools'
+inputs:
+  architecture:
+    description: 'Target architecture (x86_64, aarch64, etc.)'
+    required: true
+    default: 'x86_64'
+  remote-tools:
+    description: 'Full URL to the tools release (e.g., https://.../releases/download/v3-202604131602)'
+    required: true
+runs:
+  using: 'composite'
+  steps:
+    - name: Populate build metadata
+      shell: bash
+      env:
+        REMOTE_TOOLS: ${{ inputs.remote-tools }}
+        BUILDKIT_PROGRESS: plain
+      run: |
+        set -o pipefail
+        # deploy/flatimage.py fetches the tool set and writes
+        # build/tools.json + build/meta.json. The test image's build.rs reads
+        # both at compile time and hard-errors if either is missing, so this
+        # step must precede the container run.
+        python3 -u ./deploy/flatimage.py --arch ${{ inputs.architecture }} 2>&1 \
+          | tee log-build-${{ inputs.architecture }}.log
+
+    - name: Build test image
+      shell: bash
+      env:
+        REMOTE_TOOLS: ${{ inputs.remote-tools }}
+        BUILDKIT_PROGRESS: plain
+      run: |
+        set -o pipefail
+        docker build . \
+          -t flatimage-test:latest \
+          -f ./docker/Dockerfile.rust-test \
+          --build-arg REMOTE_TOOLS="${REMOTE_TOOLS}" \
+          2>&1 | tee log-build-cargo.log
+
+    - name: Upload test-image build log
+      if: always()
+      uses: christopherhx/gitea-upload-artifact@v4
+      with:
+        name: logs_build_cargo
+        path: log-build-cargo.log
+        compression-level: 9
+        if-no-files-found: warn
+        overwrite: false
+
+    - name: Resolve build stamps
+      shell: bash
+      id: stamps
+      run: |
+        set -euo pipefail
+        # build.rs needs every FIM_* value; the container gets them as env
+        # (the same stamps deploy bakes as build args), derived here from the
+        # checkout (fetch-depth: 0 makes the tag and history available).
+        echo "version=$(git describe --tags --abbrev=0)" >> "$GITHUB_OUTPUT"
+        echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        echo "timestamp=$(date +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+    - name: Run cargo test (GitHub)
+      if: ${{ contains(github.server_url, 'github.com') }}
+      shell: bash
+      run: |
+        set -o pipefail
+        echo "Running in GitHub Actions, using direct volume mount"
+        docker run \
+          --privileged \
+          --rm \
+          --device /dev/fuse \
+          -v "$GITHUB_WORKSPACE":/work \
+          -w /work \
+          -e FIM_VERSION="${{ steps.stamps.outputs.version }}" \
+          -e FIM_COMMIT="${{ steps.stamps.outputs.commit }}" \
+          -e FIM_TIMESTAMP="${{ steps.stamps.outputs.timestamp }}" \
+          -e FIM_RESERVED_SIZE=4194304 \
+          -e FIM_FILE_TOOLS=/work/build/tools.json \
+          -e FIM_FILE_META=/work/build/meta.json \
+          flatimage-test:latest 2>&1 \
+        | tee test_cargo.log
+
+    - name: Run cargo test (Gitea)
+      if: ${{ !contains(github.server_url, 'github.com') }}
+      shell: bash
+      run: |
+        set -o pipefail
+        CONTAINER_ID=$(hostname)
+        echo "Running in containerized environment (act_runner), using --volumes-from"
+        docker run \
+          --rm \
+          --privileged \
+          --device /dev/fuse \
+          --volumes-from "$CONTAINER_ID" \
+          -w "$GITHUB_WORKSPACE" \
+          -e FIM_VERSION="${{ steps.stamps.outputs.version }}" \
+          -e FIM_COMMIT="${{ steps.stamps.outputs.commit }}" \
+          -e FIM_TIMESTAMP="${{ steps.stamps.outputs.timestamp }}" \
+          -e FIM_RESERVED_SIZE=4194304 \
+          -e FIM_FILE_TOOLS="$GITHUB_WORKSPACE/build/tools.json" \
+          -e FIM_FILE_META="$GITHUB_WORKSPACE/build/meta.json" \
+          flatimage-test:latest 2>&1 \
+        | tee test_cargo.log
+
+    - name: Upload cargo test log
+      if: always()
+      uses: christopherhx/gitea-upload-artifact@v4
+      with:
+        name: logs_cargo
+        path: test_cargo.log
+        compression-level: 9
+        if-no-files-found: warn
+        overwrite: false
