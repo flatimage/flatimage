@@ -1,3 +1,0 @@
-#!/tmp/fim/bin/bash
-
-fim_portal xdg-mime "$@"

@@ -1,8 +1,0 @@
-CompileFlags:
-  Add: [-Wall, -Wextra, --std=c++23]
-  Compiler: clang++
-
-InlayHints:
-  Enabled: No
-  ParameterNames: No
-  DeducedTypes: No
