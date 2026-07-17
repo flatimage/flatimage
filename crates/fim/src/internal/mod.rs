@@ -6,6 +6,7 @@ pub mod env;
 pub mod ffi;
 pub mod fifo;
 pub mod fs;
+pub mod hash;
 pub mod http;
 pub mod image;
 pub mod kernel;

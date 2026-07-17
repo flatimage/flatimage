@@ -8,6 +8,7 @@ use super::boot::BootSlot;
 use super::capsules::{self, Capsule};
 use super::desktop::DesktopStore;
 use super::environment::EnvironmentSlot;
+use super::layer_kinds::LayerLedger;
 use super::layout;
 use super::options::{self, Option_};
 use super::overlay::OverlaySlot;
@@ -101,6 +102,11 @@ impl Store {
   /// The active-root-name slot.
   pub fn root(&self) -> RootSlot<'_> {
     RootSlot::new(&self.path)
+  }
+
+  /// The ledger of each layer's kind.
+  pub fn layers(&self) -> LayerLedger<'_> {
+    LayerLedger::new(&self.path)
   }
 
   /// The desktop-integration slots.

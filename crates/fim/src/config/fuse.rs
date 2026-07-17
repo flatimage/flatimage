@@ -189,6 +189,7 @@ mod tests {
   #[test]
   fn overlay_lowers_are_every_layer_that_mounted_in_stack_order() {
     use crate::layer::stack::Layer;
+    use crate::reserved::layer_kinds::LayerKind;
     // The mountpoint each layer materialises at must exist for it to count.
     let root = std::env::temp_dir().join(format!("fim-fuse-lowers-{}", std::process::id()));
     let layers_dir = root.join("layers");
@@ -202,11 +203,13 @@ mod tests {
         path: PathBuf::from("/b"),
         offset: 8,
         size: 4,
+        kind: LayerKind::Committed,
       },
       Layer {
         path: PathBuf::from("/b"),
         offset: 20,
         size: 4,
+        kind: LayerKind::Included,
       },
     ]);
 

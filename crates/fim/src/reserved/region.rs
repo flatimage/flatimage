@@ -121,10 +121,11 @@ pub mod layout {
   pub const DESKTOP_ENTRY: Region = DESKTOP_ICON.then(4 * KIB);
   pub const DESKTOP_MIMETYPE: Region = DESKTOP_ENTRY.then(4 * KIB);
   pub const CAPSULES: Region = DESKTOP_MIMETYPE.then(8);
+  pub const LAYER_KINDS: Region = CAPSULES.then(64 * KIB);
 }
 
 // Compile-time check that the layout fits the reserved region.
-const _: () = assert!(layout::CAPSULES.end() < FIM_RESERVED_SIZE, "reserved-space layout exceeds FIM_RESERVED_SIZE");
+const _: () = assert!(layout::LAYER_KINDS.end() < FIM_RESERVED_SIZE, "reserved-space layout exceeds FIM_RESERVED_SIZE");
 
 #[cfg(test)]
 mod tests {

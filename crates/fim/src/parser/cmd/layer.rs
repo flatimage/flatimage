@@ -2,12 +2,15 @@
 //! layer stack.
 
 use crate::config::FlatImage;
+use crate::internal::hash::Sha256;
 use crate::internal::report::Report;
 use crate::layer::frames::Frames;
 use crate::layer::save::Save;
 use crate::parser::flags::{Flags, Spec};
 use crate::parser::interface::CmdLayer;
 use crate::parser::tokens::Tokens;
+use crate::reserved::layer_kinds::{Entry, LayerKind};
+use crate::reserved::Store;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -79,17 +82,33 @@ impl CmdLayer {
   /// Save the overlay upper as a layer, or append/list the appended stack
   /// through `Report`.
   pub fn run(self, fim: &FlatImage) -> Result<i32> {
+    let store = Store::new(&fim.paths.bin.path_bin_self);
     match self {
       CmdLayer::OverlaySave { path_from, path_to } => {
+        // A save that appends into the binary is recorded on the
+        // layer ledger inside `Save::run`.
         Save::new(fim)
           .run(path_from.as_deref(), path_to.as_deref())
           .context("Failed to save overlay")?;
       }
       CmdLayer::StackAdd { path } => {
-        Frames::append(&fim.paths.bin.path_bin_self, &path).context("Failed to add layer")?;
+        let (offset, size) = Frames::append(&fim.paths.bin.path_bin_self, &path).context("Failed to add layer")?;
         log::debug!("Included novel layer from file '{}'", path.display());
+        let digest = Sha256::hex_of_slice(&fim.paths.bin.path_bin_self, offset, size).context("Failed to add layer")?;
+        store
+          .layers()
+          .upsert(Entry {
+            hash: digest,
+            offset,
+            size,
+            kind: LayerKind::Included,
+          })
+          .context("Failed to add layer")?;
       }
       CmdLayer::StackList { format } => {
+        // Layers are annotated at configuration time; read the kind off
+        // them, and the content hash off the matching ledger entry.
+        let entries = store.layers().read().context("Failed to list layers")?;
         let records: Vec<Value> = fim
           .config
           .fuse
@@ -100,9 +119,15 @@ impl CmdLayer {
           .map(|(i, l)| {
             json!({
                 "index": i,
+                "hash": entries
+                    .iter()
+                    .find(|e| e.offset == l.offset && e.size == l.size)
+                    .map(|e| e.hash.clone())
+                    .unwrap_or_default(),
                 "offset": l.offset,
                 "size": l.size,
                 "path": l.path.to_string_lossy(),
+                "kind": l.kind.to_string(),
             })
           })
           .collect();

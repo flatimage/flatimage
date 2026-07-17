@@ -183,6 +183,9 @@ impl FlatImage {
     layers
       .push_from_var("FIM_LAYERS")
       .context("Failed to gather FIM_LAYERS layers")?;
+    layers
+      .annotate(&store)
+      .context("Failed to annotate layers with kind/mountpoint")?;
 
     let config = Config::new(layers, flags.is_casefold, &paths)?;
 

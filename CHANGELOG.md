@@ -12,6 +12,10 @@
     - Capsules layer on top of the matching permission (`gpu`/`audio`): the permission opens the device nodes and sockets, the capsule brings the userspace libraries.
 - **fim-options** - Toggle runtime options (`casefold`, `notify`, `all`), consolidating the former `fim-casefold` and `fim-notify` commands.
 
+**Layers**
+
+- **Layer identity** - Every layer appended into the binary is recorded with its SHA-256 content hash and a kind.
+
 **Multi-Root System**
 
 - Hold several distribution roots side by side with a default root selected by name.

@@ -8,6 +8,7 @@ pub mod boot;
 pub mod capsules;
 pub mod desktop;
 pub mod environment;
+pub mod layer_kinds;
 pub mod options;
 pub mod overlay;
 pub mod permissions;

@@ -1,12 +1,16 @@
 //! The layer save pipeline: compress a directory (or the live overlay) into
 //! a DwarFS layer and route it to the binary, a layers directory, or a file.
-//! A save from the live overlay removes the compressed files from the
-//! overlay afterwards.
+//! A layer appended to the binary is also recorded on the binary's layer
+//! ledger (see `reserved::layer_kinds`), and a save from the live overlay
+//! removes the compressed files from the overlay afterwards.
 
 use super::frames::Frames;
 use crate::config::{FlatImage, Naming};
 use crate::internal::env::Env;
+use crate::internal::hash::Sha256;
 use crate::internal::process::Subprocess;
+use crate::reserved::layer_kinds::{Entry, LayerKind};
+use crate::reserved::Store;
 use anyhow::{ensure, Context, Result};
 use nix::unistd::{access, AccessFlags};
 use std::io::{BufWriter, Write};
@@ -150,7 +154,22 @@ impl<'a> Save<'a> {
     let tmp = self.fim.paths.scratch.path_file_layer();
     let list = self.fim.paths.scratch.path_file_compression_list();
     Compressor::new(self.fim.config.fuse.compression_level).compress(&src, &tmp, &list)?;
-    self.commit(mode, &tmp, dst.as_deref())?;
+    let path_bin = &self.fim.paths.bin.path_bin_self;
+    let location = self.commit(mode, &tmp, dst.as_deref())?;
+
+    // `location` is set only when the layer was appended into the
+    // binary: record it on that binary's layer ledger. A layer saved
+    // to an external file or directory is inside no binary, so there
+    // is nothing to record.
+    if let Some((offset, size)) = location {
+      let digest = Sha256::hex_of_slice(path_bin, offset, size)?;
+      Store::new(path_bin).layers().upsert(Entry {
+        hash: digest,
+        offset,
+        size,
+        kind: LayerKind::Committed,
+      })?;
+    }
 
     // A save with no explicit source compressed the live overlay (the
     // writable upper dir). Its files now live in the layer, so remove
@@ -165,14 +184,15 @@ impl<'a> Save<'a> {
   /// Route the temp layer file to its destination, consuming it: appended to
   /// the binary (and removed), renamed to the next `layer-NNN.layer` in a
   /// directory, or renamed onto a not-yet-existing file path.
-  fn commit(&self, mode: CommitMode, path_layer_tmp: &Path, dst: Option<&Path>) -> Result<()> {
+  fn commit(&self, mode: CommitMode, path_layer_tmp: &Path, dst: Option<&Path>) -> Result<Option<(u64, u64)>> {
     match mode {
       CommitMode::Binary => {
-        Frames::append(&self.fim.paths.bin.path_bin_self, path_layer_tmp)?;
+        let location = Frames::append(&self.fim.paths.bin.path_bin_self, path_layer_tmp)?;
         log::debug!("Included novel layer from file '{}'", path_layer_tmp.display());
         std::fs::remove_file(path_layer_tmp)
           .with_context(|| format!("Could not erase layer file '{}'", path_layer_tmp.display()))?;
         log::debug!("Filesystem appended to binary without errors");
+        Ok(Some(location))
       }
       CommitMode::Layer => {
         let dst = dst.context("Layer mode requires a destination directory")?;
@@ -183,15 +203,16 @@ impl<'a> Save<'a> {
         log::debug!("Layer path: {}", path_layer.display());
         std::fs::rename(path_layer_tmp, &path_layer)?;
         log::debug!("Layer saved to '{}'", path_layer.display());
+        Ok(None)
       }
       CommitMode::File => {
         let dst = dst.context("File mode requires a destination path")?;
         ensure!(!dst.exists(), "Destination file already exists");
         std::fs::rename(path_layer_tmp, dst)?;
         log::debug!("Layer saved to '{}'", dst.display());
+        Ok(None)
       }
     }
-    Ok(())
   }
 
   /// The next available `layer-NNN.layer` number in a managed layers

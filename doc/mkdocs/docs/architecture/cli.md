@@ -431,6 +431,8 @@ fim-desktop icon show > /tmp/icon.png   # binary; redirect for inspection
 | `overlay` | Item | The live runtime state — the writable working layer that accumulates changes during a container session |
 | `stack` | Collection | The committed layer stack — the ordered list of read-only layers mounted under the overlay |
 
+Each layer records a **kind**: `committed` or `included`. The kind travels with the binary in a hash-keyed reserved-space record (see [Reserved Space](reserved-space.md)).
+
 #### `fim-layer overlay`
 
 <span class="md-tag" markdown>:octicons-tag-24: Item</span>
@@ -453,8 +455,8 @@ Defaults: `--from` is the live overlay state; `--to` is the FlatImage binary. Wh
 The stack uses the Collection grammar — though the only mutating verb currently exposed is `add`:
 
 ```bash
-fim-layer stack add ./mylayer.layer                 # append a layer file
-fim-layer stack list                                # print the stack (layer.stack.<N>.{index,offset,size,path})
+fim-layer stack add ./mylayer.layer                 # append a layer file (recorded 'included')
+fim-layer stack list                                # print the stack (layer.stack.<N>.{index,hash,offset,size,path,kind})
 ```
 
 ### Managing instances

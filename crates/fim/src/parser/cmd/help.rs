@@ -300,7 +300,7 @@ fn layer_usage() -> String {
         .with_example("fim-layer stack add ./game.layer")
         .with_usage("fim-layer stack list")
         .with_args(&[
-            ("list", "Print embedded and external layers (fields: index, offset, size, path)"),
+            ("list", "Print embedded and external layers (fields: index, hash, offset, size, path, kind)"),
         ])
         .into_string()
 }

@@ -4,17 +4,24 @@
 use super::frames::Frames;
 use crate::filesystems::mount::Dwarfs;
 use crate::internal::env::Env;
+use crate::internal::hash::Sha256;
+use crate::reserved::layer_kinds::LayerKind;
+use crate::reserved::Store;
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
 /// One mountable DwarFS slice: `offset`/`size` locate the image inside
 /// `path` — the frame payload position for a layer appended into the
-/// binary, byte 0 and the file length for a standalone layer file.
+/// binary, byte 0 and the file length for a standalone layer file. Every
+/// collected layer starts as `committed` (stacked into the root
+/// filesystem); [`Layers::annotate`] rewrites `kind` from the binary's
+/// layer ledger.
 #[derive(Clone, Debug)]
 pub struct Layer {
   pub path: PathBuf,
   pub offset: u64,
   pub size: u64,
+  pub kind: LayerKind,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -48,6 +55,7 @@ impl Layers {
       path: path.to_path_buf(),
       offset: 0,
       size,
+      kind: LayerKind::Committed,
     });
     Ok(())
   }
@@ -102,16 +110,160 @@ impl Layers {
         path: path.to_path_buf(),
         offset: frame.offset,
         size: frame.size,
+        kind: LayerKind::Committed,
       });
     }
   }
 
+  /// Stamp each layer's `kind` from the store's layer ledger.
+  pub fn annotate(&mut self, store: &Store) -> Result<()> {
+    let entries = store.layers().read()?;
+    if entries.is_empty() {
+      return Ok(());
+    }
+    for layer in &mut self.layers {
+      // Fast path: a layer inside this binary whose (offset, size) pair
+      // is on the ledger. The in-binary chain is append-only, so those
+      // coordinates never move, and matching on them skips hashing the
+      // layer's bytes.
+      let by_offset = layer.path.as_path() == store.path()
+        && entries.iter().any(|e| e.offset == layer.offset && e.size == layer.size);
+      let entry = if by_offset {
+        entries
+          .iter()
+          .find(|e| e.offset == layer.offset && e.size == layer.size)
+      } else {
+        // Everything else — an external layer file, or an in-binary
+        // layer without a coordinate match — is identified by content:
+        // hash the slice and look the digest up. The hash is the
+        // identity that survives a layer being copied between files.
+        let digest = Sha256::hex_of_slice(&layer.path, layer.offset, layer.size)?;
+        entries.iter().find(|e| e.hash == digest)
+      };
+      // A ledger hit stamps the recorded kind; a miss keeps the layer's
+      // starting values.
+      if let Some(e) = entry {
+        layer.kind = e.kind;
+      }
+    }
+    Ok(())
+  }
+
   /// Build a `Layers` from ready-made layers — a test hook so sibling
-  /// modules can construct a stack without going through the real
-  /// DwarFS-gathering paths.
+  /// modules can construct an already-annotated stack without going through
+  /// the real DwarFS-gathering paths.
   #[cfg(test)]
   pub(crate) fn from_vec(layers: Vec<Layer>) -> Layers {
     Layers { layers }
   }
 }
 
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::reserved::layer_kinds::{Entry, LayerKind};
+  use crate::reserved::Store;
+
+  /// A zeroed file large enough to cover the LAYER_KINDS reserved region
+  /// (offset() is the unpatched 0 in test builds).
+  struct Backing(PathBuf);
+
+  impl Backing {
+    fn new(name: &str) -> Backing {
+      let path = std::env::temp_dir().join(format!("fim-layers-annotate-{}-{name}", std::process::id()));
+      std::fs::write(&path, vec![0u8; 4 * 1024 * 1024]).unwrap();
+      Backing(path)
+    }
+
+    fn store(&self) -> Store {
+      Store::new(&self.0)
+    }
+  }
+
+  impl Drop for Backing {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_file(&self.0);
+    }
+  }
+
+  fn layer(path: &Path, offset: u64, size: u64) -> Layer {
+    Layer {
+      path: path.to_path_buf(),
+      offset,
+      size,
+      kind: LayerKind::Committed,
+    }
+  }
+
+  #[test]
+  fn annotate_empty_slot_keeps_defaults() {
+    let backing = Backing::new("empty");
+    let mut layers = Layers::from_vec(vec![layer(&backing.0, 0, 4)]);
+    layers.annotate(&backing.store()).unwrap();
+    assert_eq!(layers.as_slice()[0].kind, LayerKind::Committed);
+  }
+
+  #[test]
+  fn annotate_matches_in_binary_layer_by_offset_without_hashing() {
+    // The entry carries the right (offset,size) but a bogus hash: the fast
+    // path must match on (offset,size) alone. A hash fallback would fail
+    // (the layer's zero bytes never hash to "deadbeef"), so a match proves
+    // the big-layer bytes were never hashed.
+    let backing = Backing::new("offset");
+    backing
+      .store()
+      .layers()
+      .upsert(Entry {
+        hash: "deadbeef".into(),
+        offset: 100,
+        size: 8,
+        kind: LayerKind::Included,
+      })
+      .unwrap();
+    let mut layers = Layers::from_vec(vec![layer(&backing.0, 100, 8)]);
+    layers.annotate(&backing.store()).unwrap();
+    assert_eq!(layers.as_slice()[0].kind, LayerKind::Included);
+  }
+
+  #[test]
+  fn annotate_matches_external_layer_by_hash() {
+    let backing = Backing::new("hash-bin");
+    let ext = std::env::temp_dir().join(format!("fim-layers-ext-{}.layer", std::process::id()));
+    std::fs::write(&ext, b"external-bytes").unwrap();
+    let size = b"external-bytes".len() as u64;
+    let digest = Sha256::hex_of_slice(&ext, 0, size).unwrap();
+    backing
+      .store()
+      .layers()
+      .upsert(Entry {
+        hash: digest,
+        offset: 0,
+        size,
+        kind: LayerKind::Included,
+      })
+      .unwrap();
+    // An external layer (path != the binary) is matched by content hash.
+    let mut layers = Layers::from_vec(vec![layer(&ext, 0, size)]);
+    layers.annotate(&backing.store()).unwrap();
+    assert_eq!(layers.as_slice()[0].kind, LayerKind::Included);
+    let _ = std::fs::remove_file(&ext);
+  }
+
+  #[test]
+  fn annotate_leaves_an_unmatched_layer_committed() {
+    let backing = Backing::new("unmatched");
+    backing
+      .store()
+      .layers()
+      .upsert(Entry {
+        hash: "unrelated".into(),
+        offset: 999,
+        size: 1,
+        kind: LayerKind::Included,
+      })
+      .unwrap();
+    let mut layers = Layers::from_vec(vec![layer(&backing.0, 0, 4)]);
+    layers.annotate(&backing.store()).unwrap();
+    assert_eq!(layers.as_slice()[0].kind, LayerKind::Committed);
+  }
+}

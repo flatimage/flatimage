@@ -27,11 +27,17 @@ pub struct Frames;
 
 impl Frames {
   /// Append `[u64-LE size][bytes]` of `path_payload` to `path_binary`.
-  pub fn append(path_binary: &Path, path_payload: &Path) -> Result<()> {
+  pub fn append(path_binary: &Path, path_payload: &Path) -> Result<(u64, u64)> {
     let file_binary = std::fs::OpenOptions::new()
       .append(true)
       .open(path_binary)
       .with_context(|| format!("Failed to open output file '{}'", path_binary.display()))?;
+    // EOF before the append is where the 8-byte size prefix lands; the
+    // payload begins 8 bytes later.
+    let offset_frame = file_binary
+      .metadata()
+      .with_context(|| format!("Failed to stat output file '{}'", path_binary.display()))?
+      .len();
     let mut file_payload = std::fs::File::open(path_payload)
       .with_context(|| format!("Failed to open input file '{}'", path_payload.display()))?;
     let size = file_payload.metadata()?.len();
@@ -39,7 +45,7 @@ impl Frames {
     writer.write_all(&size.to_le_bytes())?;
     std::io::copy(&mut file_payload, &mut writer).context("Error writing data to file")?;
     writer.flush()?;
-    Ok(())
+    Ok((offset_frame + 8, size))
   }
 
   /// Walk the frames of `path` starting at `offset`.
@@ -139,7 +145,8 @@ mod tests {
     let payload: Vec<u8> = (0..3 * 1024 * 1024u32).map(|i| (i % 251) as u8).collect();
     let layer = dir.0.join("a.layer");
     std::fs::write(&layer, &payload).unwrap();
-    Frames::append(&binary, &layer).unwrap();
+    let (offset, size) = Frames::append(&binary, &layer).unwrap();
+    assert_eq!((offset, size), (12, payload.len() as u64));
     let out = std::fs::read(&binary).unwrap();
     assert_eq!(&out[..4], b"HEAD");
     assert_eq!(&out[4..12], &(payload.len() as u64).to_le_bytes());
@@ -155,15 +162,13 @@ mod tests {
     let b = dir.0.join("b");
     std::fs::write(&a, b"first-payload").unwrap();
     std::fs::write(&b, b"second").unwrap();
-    Frames::append(&binary, &a).unwrap();
-    Frames::append(&binary, &b).unwrap();
+    let first = Frames::append(&binary, &a).unwrap();
+    let second = Frames::append(&binary, &b).unwrap();
     let frames: Vec<Frame> = Frames::iter(&binary, 4).collect();
     assert_eq!(frames.len(), 2);
-    // "HEAD" (4) + size prefix (8) puts the first payload at 12; the
-    // second frame's prefix follows the 13-byte payload.
-    assert_eq!((frames[0].offset, frames[0].size), (12, 13));
-    assert_eq!((frames[1].offset, frames[1].size), (33, 6));
-    assert_eq!(frames[0].end(), 12 + 13);
+    assert_eq!((frames[0].offset, frames[0].size), first);
+    assert_eq!((frames[1].offset, frames[1].size), second);
+    assert_eq!(frames[0].end(), first.0 + first.1);
   }
 
   #[test]
