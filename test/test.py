@@ -64,6 +64,7 @@ from cli.instance.exec import TestFimInstanceExec
 from cli.layer.overlay_save import TestFimLayerOverlaySave
 from cli.layer.stack_add import TestFimLayerStackAdd
 from cli.layer.stack_list import TestFimLayerStackList
+from cli.layer.mount import TestFimLayerMount
 
 # Overlay tests
 from cli.overlay.set import TestFimOverlaySet
@@ -177,6 +178,7 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerOverlaySave))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerStackAdd))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerStackList))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimLayerMount))
   # Overlay tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOverlaySet))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimOverlayShow))

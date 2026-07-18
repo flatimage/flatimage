@@ -36,7 +36,7 @@ class TestIoFimLayer(TestBase):
   def test_no_op(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-layer")
     assert_parser_error(self, out, err, code,
-      "Missing sub-resource for 'fim-layer' (overlay,stack)")
+      "Missing sub-resource for 'fim-layer' (overlay,stack,mount)")
 
   def test_invalid_sub_resource(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-layer", "garbage")
@@ -63,7 +63,14 @@ class TestIoFimLayer(TestBase):
   def test_stack_add_no_path(self):
     out, err, code = run_cmd_raw(self.file_image, "fim-layer", "stack", "add")
     assert_parser_error(self, out, err, code,
-      "Missing path for 'stack add' (/path/to/file.layer)")
+      "Expected exactly one path for 'fim-layer stack add' (/path/to/file.layer)")
+
+  def test_stack_add_relative_mount_rejected(self):
+    out, err, code = run_cmd_raw(
+      self.file_image, "fim-layer", "stack", "add", "--mount=opt/game", "x.layer"
+    )
+    assert_parser_error(self, out, err, code,
+      "Mountpoint must be an absolute path, got 'opt/game'")
 
   def test_stack_list_trailing_args(self):
     out, err, code = run_cmd_raw(
@@ -71,3 +78,35 @@ class TestIoFimLayer(TestBase):
     )
     assert_parser_error(self, out, err, code,
       "Trailing arguments for fim-layer stack list: ['garbage',]")
+
+  # ------------------------------------------------------------ mount verbs
+
+  def test_mount_empty_default(self):
+    out, err, code = run_cmd_raw(self.file_image, "fim-layer", "mount", "list")
+    self.assertEqual(out, "")
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+
+  def test_mount_empty_format_json(self):
+    out, err, code = run_cmd_raw(
+      self.file_image, "fim-layer", "mount", "list", "--format=json"
+    )
+    self.assertEqual(out, '[]\n')
+    self.assertEqual(err, "")
+    self.assertEqual(code, 0)
+
+  def test_mount_no_verb(self):
+    out, err, code = run_cmd_raw(self.file_image, "fim-layer", "mount")
+    assert_parser_error(self, out, err, code,
+      "Missing verb for 'fim-layer mount' (set,del,list,clear)")
+
+  def test_mount_invalid_verb(self):
+    out, err, code = run_cmd_raw(self.file_image, "fim-layer", "mount", "garbage")
+    assert_parser_error(self, out, err, code, "Invalid fim-layer mount verb")
+
+  def test_mount_set_relative_rejected(self):
+    out, err, code = run_cmd_raw(
+      self.file_image, "fim-layer", "mount", "set", "0", "opt/game"
+    )
+    assert_parser_error(self, out, err, code,
+      "Mountpoint must be an absolute path, got 'opt/game'")

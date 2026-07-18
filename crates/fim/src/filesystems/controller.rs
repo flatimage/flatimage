@@ -23,15 +23,19 @@ pub struct Controller {
 }
 
 impl Controller {
-  /// Mount the whole stack per `config`.
-  pub fn new(logs: &logs::Filesystems, config: &Fuse) -> Result<Controller> {
+  /// Mount the whole stack per `config`, grafting mount layers under the
+  /// active root `name_root`.
+  pub fn new(logs: &logs::Filesystems, config: &Fuse, name_root: &str) -> Result<Controller> {
     // The controller owns the mount-stack tree: the instance-scoped
     // dirs first, then each layer's mountpoint as the walk reaches it.
     config.materialize()?;
     let mut mounts: Vec<Mount> = Vec::new();
     let mut mountpoints: Vec<PathBuf> = Vec::new();
 
-    // Every layer is DwarFS-mounted flat at `layers/<index>`.
+    // Every layer is DwarFS-mounted. A plain layer mounts flat at
+    // `layers/<index>`; a mount layer is grafted at
+    // `layers/<index>/<name_root>/<dst>`, so its content joins the root
+    // overlay under the active root at `dst`.
     for (index, layer) in config.layers.as_slice().iter().enumerate() {
       log::debug!(
         "Mounting layer from '{}' with offset '{}'",
@@ -42,7 +46,7 @@ impl Controller {
         log::error!("Invalid dwarfs filesystem appended on the image");
         continue;
       }
-      let path_dir_mountpoint = config.path_dir_layer_mount(index);
+      let path_dir_mountpoint = config.path_dir_layer_target(index, name_root, layer);
       // A failed mountpoint would shift every later layer's index,
       // so this is fatal.
       crate::internal::fs::Fs::create_directories(&path_dir_mountpoint)?;
@@ -65,7 +69,7 @@ impl Controller {
 
     // Every mounted layer feeds the root overlay; its lower is the flat
     // `layers/<index>` exposing that layer's `<root>/…` tree.
-    let layers_mounted = config.paths_overlay_lower();
+    let layers_mounted = config.paths_overlay_lower(name_root);
 
     if !layers_mounted.is_empty() {
       match config.overlay_type {
@@ -251,7 +255,7 @@ mod tests {
   fn layerless_host_merge_mounts_nothing() {
     let tree = Tree::new("layerless-merge");
     let config = tree.config(OverlayType::Builtin, true);
-    let controller = Controller::new(&tree.logs(), &config).unwrap();
+    let controller = Controller::new(&tree.logs(), &config, "root").unwrap();
     let entries = std::fs::read_dir(&config.path_dir_capsule).unwrap().count();
     assert_eq!(entries, 0);
     drop(controller);
@@ -295,7 +299,7 @@ mod tests {
 
     let mut config = tree.config(OverlayType::Builtin, true);
     config.layers = layers;
-    let controller = Controller::new(&tree.logs(), &config).unwrap();
+    let controller = Controller::new(&tree.logs(), &config, "root").unwrap();
 
     // The merge is a live FUSE mount exposing both sources...
     assert!(Mountpoint::new(&config.path_dir_capsule).is_fuse().unwrap());
@@ -308,4 +312,57 @@ mod tests {
     assert!(!Mountpoint::new(&config.path_dir_capsule).is_fuse().unwrap());
   }
 
+  // A mount layer is grafted under the active root at its mountpoint: its
+  // prefix-less DwarFS image is mounted at layers/<index>/<root>/<dst>, so
+  // its content appears there ready to join the root overlay. Real mkdwarfs +
+  // real dwarfs; teardown on drop unmounts the graft.
+  #[test]
+  fn mount_layer_is_grafted_under_the_active_root() {
+    use crate::filesystems::mount::Mountpoint;
+    use crate::internal::env::Env;
+    use crate::internal::process::Subprocess;
+    use crate::layer::stack::Layer;
+    use crate::reserved::layer_kinds::LayerKind;
+
+    let tree = Tree::new("mount-graft");
+    let src = tree.root.join("content-src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(src.join("level.txt"), b"from-mount-layer").unwrap();
+    let layer_file = tree.root.join("content.layer");
+    let mkdwarfs = Env::search_path("mkdwarfs").unwrap();
+    let code = Subprocess::run(
+      Command::new(mkdwarfs)
+        .arg("-i")
+        .arg(&src)
+        .arg("-o")
+        .arg(&layer_file)
+        .args(["-l", "1"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null()),
+    )
+    .unwrap();
+    assert_eq!(code, 0, "mkdwarfs must produce the content layer");
+
+    let size = std::fs::metadata(&layer_file).unwrap().len();
+    let layers = Layers::from_vec(vec![Layer {
+      path: layer_file.clone(),
+      offset: 0,
+      size,
+      kind: LayerKind::Included,
+      mount: Some(PathBuf::from("/opt/game")),
+    }]);
+
+    let mut config = tree.config(OverlayType::Builtin, false);
+    config.layers = layers;
+    let controller = Controller::new(&tree.logs(), &config, "debian").unwrap();
+
+    // The layer is a live mount at layers/0/debian/opt/game, its top-level
+    // file readable directly under the graft path.
+    let graft = tree.root.join("layers/0/debian/opt/game");
+    assert!(Mountpoint::new(&graft).is_fuse().unwrap());
+    assert_eq!(std::fs::read(graft.join("level.txt")).unwrap(), b"from-mount-layer");
+
+    drop(controller);
+    assert!(!Mountpoint::new(&graft).is_fuse().unwrap());
+  }
 }

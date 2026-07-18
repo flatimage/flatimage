@@ -292,16 +292,29 @@ fn layer_usage() -> String {
         .with_example("fim-layer overlay save --to=\"$FIM_DIR_LAYERS\"")
         .with_example("fim-layer overlay save --to=./out.layer")
         .with_example("fim-layer overlay save --from=./mydir --to=./out.layer")
-        .with_usage("fim-layer stack add <file.layer>")
+        .with_usage("fim-layer stack add [--mount=<path>] <file.layer>")
         .with_args(&[
             ("stack", "Operates on the committed layer stack"),
             ("add", "Append an existing layer file to the stack"),
+            ("--mount", "Mount the added layer at an absolute container path (grafted into the active root, writable)"),
         ])
         .with_example("fim-layer stack add ./game.layer")
+        .with_example("fim-layer stack add --mount=/opt/game ./game.layer")
         .with_usage("fim-layer stack list")
         .with_args(&[
-            ("list", "Print embedded and external layers (fields: index, hash, offset, size, path, kind)"),
+            ("list", "Print embedded and external layers (fields: index, hash, offset, size, path, kind, dst)"),
         ])
+        .with_usage("fim-layer mount <set|del|list|clear>")
+        .with_args(&[
+            ("mount", "View and manage per-layer mountpoints"),
+            ("set", "Set a layer's mountpoint: set <hash> <path>. A known included layer is re-pointed; an unregistered hash records an external layer supplied at launch via FIM_LAYERS"),
+            ("del", "Remove a layer's mountpoint: del <hash>. An external registration is dropped entirely"),
+            ("list", "Print layers that carry a mountpoint (fields: hash, dst)"),
+            ("clear", "Remove every layer mountpoint"),
+        ])
+        .with_example("fim-layer mount set <sha256> /opt/game")
+        .with_example("fim-layer mount del <sha256>")
+        .with_example("fim-layer mount list")
         .into_string()
 }
 

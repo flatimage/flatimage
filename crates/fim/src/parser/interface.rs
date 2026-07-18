@@ -77,10 +77,22 @@ pub enum CmdLayer {
   },
   StackAdd {
     path: PathBuf,
+    mount: Option<PathBuf>,
   },
   StackList {
     format: Option<Format>,
   },
+  MountSet {
+    hash: String,
+    dst: PathBuf,
+  },
+  MountDel {
+    hash: String,
+  },
+  MountList {
+    format: Option<Format>,
+  },
+  MountClear,
 }
 
 pub enum CmdBind {

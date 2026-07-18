@@ -1,7 +1,7 @@
 //! The filesystem-stack configuration: decides which directory serves as
 //! the container's root.
 
-use crate::layer::stack::Layers;
+use crate::layer::stack::{Layer, Layers};
 use crate::reserved::overlay::OverlayType;
 use fim_derive::Materialize;
 use std::path::{Path, PathBuf};
@@ -31,15 +31,34 @@ impl Fuse {
     self.path_dir_layers.join(index.to_string())
   }
 
+  /// `{layers}/{index}/{name_root}/{dst}` — where a mount layer's DwarFS
+  /// image is grafted so its prefix-less content appears under the active
+  /// root at `dst`.
+  pub fn path_dir_layer_graft(&self, index: usize, name_root: &str, dst: &Path) -> PathBuf {
+    let rel = dst.strip_prefix("/").unwrap_or(dst);
+    self.path_dir_layer_mount(index).join(name_root).join(rel)
+  }
+
+  /// The DwarFS mountpoint for layer `index`: the graft path when the layer
+  /// carries a mountpoint, else the flat `{layers}/{index}`.
+  pub fn path_dir_layer_target(&self, index: usize, name_root: &str, layer: &Layer) -> PathBuf {
+    match &layer.mount {
+      Some(dst) => self.path_dir_layer_graft(index, name_root, dst),
+      None => self.path_dir_layer_mount(index),
+    }
+  }
+
   /// The overlay lower dirs, in stack order: `{layers}/{index}` for each
-  /// layer that mounted.
-  pub fn paths_overlay_lower(&self) -> Vec<PathBuf> {
+  /// layer that mounted. A layer grafted at `/opt/game` is mounted at
+  /// `{layers}/{index}/{root}/opt/game`, so its flat `{layers}/{index}`
+  /// lower places that content at `/opt/game` of the merged root.
+  pub fn paths_overlay_lower(&self, name_root: &str) -> Vec<PathBuf> {
     self
       .layers
       .as_slice()
       .iter()
       .enumerate()
-      .filter(|(i, _)| self.path_dir_layer_mount(*i).exists())
+      .filter(|(i, l)| self.path_dir_layer_target(*i, name_root, *l).exists())
       .map(|(i, _)| self.path_dir_layer_mount(i))
       .collect()
   }
@@ -187,14 +206,42 @@ mod tests {
   }
 
   #[test]
-  fn overlay_lowers_are_every_layer_that_mounted_in_stack_order() {
-    use crate::layer::stack::Layer;
+  fn graft_path_nests_a_mount_layer_under_the_active_root() {
+    let f = fuse();
+    assert_eq!(f.path_dir_layer_graft(1, "deb", Path::new("/opt/game")), PathBuf::from("/i/layers/1/deb/opt/game"));
+  }
+
+  #[test]
+  fn layer_target_is_flat_for_a_plain_layer_and_grafted_for_a_mount_layer() {
     use crate::reserved::layer_kinds::LayerKind;
-    // The mountpoint each layer materialises at must exist for it to count.
+    let f = fuse();
+    let plain = Layer {
+      path: PathBuf::from("/b"),
+      offset: 8,
+      size: 4,
+      kind: LayerKind::Committed,
+      mount: None,
+    };
+    let mounted = Layer {
+      path: PathBuf::from("/b"),
+      offset: 20,
+      size: 4,
+      kind: LayerKind::Included,
+      mount: Some(PathBuf::from("/opt/game")),
+    };
+    assert_eq!(f.path_dir_layer_target(0, "deb", &plain), PathBuf::from("/i/layers/0"));
+    assert_eq!(f.path_dir_layer_target(1, "deb", &mounted), PathBuf::from("/i/layers/1/deb/opt/game"));
+  }
+
+  #[test]
+  fn overlay_lowers_are_every_layer_that_mounted_in_stack_order() {
+    use crate::reserved::layer_kinds::LayerKind;
+    // The mountpoint each layer materialises at must exist for it to count:
+    // the plain layer at `layers/0`, the mount layer at its graft path.
     let root = std::env::temp_dir().join(format!("fim-fuse-lowers-{}", std::process::id()));
     let layers_dir = root.join("layers");
     std::fs::create_dir_all(layers_dir.join("0")).unwrap();
-    std::fs::create_dir_all(layers_dir.join("1")).unwrap();
+    std::fs::create_dir_all(layers_dir.join("1/deb/opt/game")).unwrap();
 
     let mut f = fuse();
     f.path_dir_layers = layers_dir.clone();
@@ -204,17 +251,19 @@ mod tests {
         offset: 8,
         size: 4,
         kind: LayerKind::Committed,
+        mount: None,
       },
       Layer {
         path: PathBuf::from("/b"),
         offset: 20,
         size: 4,
         kind: LayerKind::Included,
+        mount: Some(PathBuf::from("/opt/game")),
       },
     ]);
 
     // Both layers feed the overlay; each lower is its flat `layers/<i>`.
-    assert_eq!(f.paths_overlay_lower(), vec![layers_dir.join("0"), layers_dir.join("1")]);
+    assert_eq!(f.paths_overlay_lower("deb"), vec![layers_dir.join("0"), layers_dir.join("1")]);
     let _ = std::fs::remove_dir_all(&root);
   }
 

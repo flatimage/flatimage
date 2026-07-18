@@ -104,7 +104,7 @@ impl Store {
     RootSlot::new(&self.path)
   }
 
-  /// The ledger of each layer's kind.
+  /// The ledger of each layer's kind and mountpoint.
   pub fn layers(&self) -> LayerLedger<'_> {
     LayerLedger::new(&self.path)
   }

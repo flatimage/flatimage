@@ -168,6 +168,7 @@ impl<'a> Save<'a> {
         offset,
         size,
         kind: LayerKind::Committed,
+        dst: None,
       })?;
     }
 

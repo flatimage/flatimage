@@ -114,14 +114,14 @@ impl CmdRoot {
             let fuse_builder = fim.config.fuse.for_builder();
             fim.logs.materialize()?;
             merge = Some(
-              Controller::new(&fim.logs.filesystems, &fuse_builder)
+              Controller::new(&fim.logs.filesystems, &fuse_builder, &name)
                 .context("Could not assemble the merged view for the install")?,
             );
             // A layer that fails the dwarfs probe mounts nothing; with zero
             // layers in the merge the controller leaves the upper as the only
             // truth, and the install targets it directly, exactly like a
             // layerless image.
-            if !fuse_builder.paths_overlay_lower().is_empty() {
+            if !fuse_builder.paths_overlay_lower(&name).is_empty() {
               install_output = Some(fuse_builder.path_dir_root_in_mount(&name));
             }
           }

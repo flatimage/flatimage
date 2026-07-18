@@ -11,9 +11,15 @@
     - **audio** - Inject the host's audio userspace stack (libpulse/libasound/libpipewire clients and the ALSA bridge plugins).
     - Capsules layer on top of the matching permission (`gpu`/`audio`): the permission opens the device nodes and sockets, the capsule brings the userspace libraries.
 - **fim-options** - Toggle runtime options (`casefold`, `notify`, `all`), consolidating the former `fim-casefold` and `fim-notify` commands.
+- **fim-layer mount** - Manage per-layer mountpoints, addressed by the layer's content hash:
+    - **set** - `fim-layer mount set <sha256> /opt/game` points an included layer at an absolute container path.
+    - **del** - Remove a layer's mountpoint.
+    - **list** - Print the layers that carry a mountpoint.
+    - **clear** - Remove every layer mountpoint.
 
 **Layers**
 
+- **Mounted layers** - `fim-layer stack add --mount=/opt/game ./game.layer` appends a layer and grafts its content into the active root at `/opt/game`.
 - **Layer identity** - Every layer appended into the binary is recorded with its SHA-256 content hash and a kind.
 
 **Multi-Root System**
@@ -54,6 +60,7 @@
 - **fim-layer** - Reworked into:
     - **overlay** item (`save` with optional `--from`/`--to`)
     - **stack** collection of stacking layers.
+    - **mount** collection of mountpoints.
 - **fim-desktop**
     - Redesigned around target sub-nouns.
     - Auto-resize icons greater than 1MB limit; icon scaling and SVG rasterization run in-process.

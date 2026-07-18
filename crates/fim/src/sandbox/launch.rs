@@ -92,11 +92,12 @@ impl<'a> Launch<'a> {
     // only for the SYS_mount fallback onto unionfs, which RunOutcome
     // bounds (it is signalled only while the backend is builtin).
     loop {
-      let controller = Controller::new(&self.fim.logs.filesystems, &self.fim.config.fuse)?;
+      let controller = Controller::new(&self.fim.logs.filesystems, &self.fim.config.fuse, &self.fim.name_root_active)?;
 
-      // Every mounted layer feeds the root overlay; this list drives root
+      // Every mounted layer — including mount layers grafted under the
+      // active root — feeds the root overlay; this list drives root
       // resolution and the overlay assembly.
-      let layers_mounted = self.fim.config.fuse.paths_overlay_lower();
+      let layers_mounted = self.fim.config.fuse.paths_overlay_lower(&self.fim.name_root_active);
       let bwrap_args = self.assemble(&layers_mounted)?;
 
       let _hb_host = portal::heartbeat::Heartbeat::start(&self.fim.config.daemon.host.path_fifo_heartbeat)?;

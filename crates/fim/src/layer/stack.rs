@@ -14,14 +14,15 @@ use std::path::{Path, PathBuf};
 /// `path` — the frame payload position for a layer appended into the
 /// binary, byte 0 and the file length for a standalone layer file. Every
 /// collected layer starts as `committed` (stacked into the root
-/// filesystem); [`Layers::annotate`] rewrites `kind` from the binary's
-/// layer ledger.
+/// filesystem) with no mountpoint; [`Layers::annotate`] rewrites `kind`
+/// and `mount` from the binary's layer ledger.
 #[derive(Clone, Debug)]
 pub struct Layer {
   pub path: PathBuf,
   pub offset: u64,
   pub size: u64,
   pub kind: LayerKind,
+  pub mount: Option<PathBuf>,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -56,6 +57,7 @@ impl Layers {
       offset: 0,
       size,
       kind: LayerKind::Committed,
+      mount: None,
     });
     Ok(())
   }
@@ -111,11 +113,12 @@ impl Layers {
         offset: frame.offset,
         size: frame.size,
         kind: LayerKind::Committed,
+        mount: None,
       });
     }
   }
 
-  /// Stamp each layer's `kind` from the store's layer ledger.
+  /// Stamp each layer's `kind` and `mount` from the store's layer ledger.
   pub fn annotate(&mut self, store: &Store) -> Result<()> {
     let entries = store.layers().read()?;
     if entries.is_empty() {
@@ -136,14 +139,17 @@ impl Layers {
         // Everything else — an external layer file, or an in-binary
         // layer without a coordinate match — is identified by content:
         // hash the slice and look the digest up. The hash is the
-        // identity that survives a layer being copied between files.
+        // identity that survives a layer being copied between files,
+        // e.g. a `FIM_LAYERS` file registered with
+        // `fim-layer mount set <hash> <dst>`.
         let digest = Sha256::hex_of_slice(&layer.path, layer.offset, layer.size)?;
         entries.iter().find(|e| e.hash == digest)
       };
-      // A ledger hit stamps the recorded kind; a miss keeps the layer's
-      // starting values.
+      // A ledger hit stamps the recorded kind and mountpoint; a miss
+      // keeps the layer's starting values.
       if let Some(e) = entry {
         layer.kind = e.kind;
+        layer.mount = e.dst.clone();
       }
     }
     Ok(())
@@ -192,6 +198,7 @@ mod tests {
       offset,
       size,
       kind: LayerKind::Committed,
+      mount: None,
     }
   }
 
@@ -201,6 +208,7 @@ mod tests {
     let mut layers = Layers::from_vec(vec![layer(&backing.0, 0, 4)]);
     layers.annotate(&backing.store()).unwrap();
     assert_eq!(layers.as_slice()[0].kind, LayerKind::Committed);
+    assert!(layers.as_slice()[0].mount.is_none());
   }
 
   #[test]
@@ -218,11 +226,13 @@ mod tests {
         offset: 100,
         size: 8,
         kind: LayerKind::Included,
+        dst: Some(PathBuf::from("/opt/game")),
       })
       .unwrap();
     let mut layers = Layers::from_vec(vec![layer(&backing.0, 100, 8)]);
     layers.annotate(&backing.store()).unwrap();
     assert_eq!(layers.as_slice()[0].kind, LayerKind::Included);
+    assert_eq!(layers.as_slice()[0].mount, Some(PathBuf::from("/opt/game")));
   }
 
   #[test]
@@ -240,12 +250,13 @@ mod tests {
         offset: 0,
         size,
         kind: LayerKind::Included,
+        dst: Some(PathBuf::from("/opt/x")),
       })
       .unwrap();
     // An external layer (path != the binary) is matched by content hash.
     let mut layers = Layers::from_vec(vec![layer(&ext, 0, size)]);
     layers.annotate(&backing.store()).unwrap();
-    assert_eq!(layers.as_slice()[0].kind, LayerKind::Included);
+    assert_eq!(layers.as_slice()[0].mount, Some(PathBuf::from("/opt/x")));
     let _ = std::fs::remove_file(&ext);
   }
 
@@ -260,10 +271,12 @@ mod tests {
         offset: 999,
         size: 1,
         kind: LayerKind::Included,
+        dst: Some(PathBuf::from("/opt/x")),
       })
       .unwrap();
     let mut layers = Layers::from_vec(vec![layer(&backing.0, 0, 4)]);
     layers.annotate(&backing.store()).unwrap();
     assert_eq!(layers.as_slice()[0].kind, LayerKind::Committed);
+    assert!(layers.as_slice()[0].mount.is_none());
   }
 }

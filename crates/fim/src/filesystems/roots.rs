@@ -47,6 +47,11 @@ impl Roots {
     }
 
     for layer in layers.as_slice() {
+      // A mount layer carries prefix-less content grafted at its own path,
+      // not a root; its top-level dirs must not pollute root discovery.
+      if layer.mount.is_some() {
+        continue;
+      }
       let mut cmd = Command::new(path_bin_dwarfsck);
       cmd.args(["-i".as_ref(), layer.path.as_os_str()]).args([
         "-l",
@@ -191,6 +196,27 @@ mod tests {
     let dwarfsck = Env::search_path("dwarfsck").unwrap();
     let found = Roots::list(&dir.0, &Layers::new(), &dwarfsck).unwrap();
     assert_eq!(names(&found), ["a-root", "b-root", "c-root"]);
+  }
+
+  #[test]
+  fn mount_layers_are_not_discovered_as_roots() {
+    use crate::layer::stack::Layer;
+    use crate::reserved::layer_kinds::LayerKind;
+    let dir = TempDir::new("mount-skip");
+    std::fs::create_dir(dir.0.join("debian-bookworm")).unwrap();
+    // A mount layer with a deliberately bogus path: `list` must skip it on
+    // `mount.is_some()` before ever invoking dwarfsck, so the missing file
+    // never surfaces as an error and its content never pollutes the roots.
+    let layers = Layers::from_vec(vec![Layer {
+      path: PathBuf::from("/nonexistent.layer"),
+      offset: 0,
+      size: 1,
+      kind: LayerKind::Included,
+      mount: Some(PathBuf::from("/opt/game")),
+    }]);
+    let dwarfsck = Env::search_path("dwarfsck").unwrap();
+    let found = Roots::list(&dir.0, &layers, &dwarfsck).unwrap();
+    assert_eq!(names(&found), ["debian-bookworm"]);
   }
 
   #[test]

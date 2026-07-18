@@ -47,7 +47,7 @@ class TestFimLayerStackAdd(LayerTestBase):
     """fim-layer stack add without an argument errors out"""
     out, err, code = run_cmd(self.file_image, "fim-layer", "stack", "add")
     self.assertEqual(out, "")
-    self.assertIn("Missing path for 'stack add'", err)
+    self.assertIn("Expected exactly one path for 'fim-layer stack add'", err)
     self.assertEqual(code, 125)
 
   def test_add_missing_file_rejected(self):
@@ -58,9 +58,9 @@ class TestFimLayerStackAdd(LayerTestBase):
     self.assertEqual(code, 125)
 
   def test_add_trailing_args_rejected(self):
-    """fim-layer stack add rejects trailing arguments"""
+    """fim-layer stack add rejects a second positional argument"""
     self._produce_layer("trailing-args")
     out, err, code = run_cmd(self.file_image, "fim-layer", "stack", "add", str(self.file_layer), "extra")
     self.assertEqual(out, "")
-    self.assertIn("Trailing arguments for fim-layer", err)
+    self.assertIn("Expected exactly one path for 'fim-layer stack add'", err)
     self.assertEqual(code, 125)

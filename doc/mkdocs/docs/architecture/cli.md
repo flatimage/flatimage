@@ -86,6 +86,7 @@ The verbs used across all grammars have crisp, non-overlapping meanings. Verbs a
     | `fim-desktop icon` | Item (sub-command) | `set` / `show` / `clear` |
     | `fim-layer overlay` | Item (sub-command) | `save` |
     | `fim-layer stack` | Collection (sub-command) | `add` / `list` |
+    | `fim-layer mount` | Collection (sub-command) | `set` / `del` / `list` / `clear` |
     | `fim-instance` | Ad-hoc | `exec` |
     | `fim-help` | Ad-hoc | `<topic>` |
     | `fim-exec` | Ad-hoc (with flags) | `[--uid <u>] [--gid <g>] <program> [args...]` |
@@ -424,14 +425,15 @@ fim-desktop icon show > /tmp/icon.png   # binary; redirect for inspection
 
 <span class="md-tag" markdown>:octicons-tag-24: Sub-commands</span>
 
-`fim-layer` builds, loads, snapshots, and inspects the compressed DwarFS layers stacked into the container. It groups two sub-commands of different grammar types:
+`fim-layer` builds, loads, snapshots, and inspects the compressed DwarFS layers stacked into the container. It groups three sub-commands of different grammar types:
 
 | Sub-command | Grammar | Holds |
 |--------------|---------|-------|
 | `overlay` | Item | The live runtime state — the writable working layer that accumulates changes during a container session |
 | `stack` | Collection | The committed layer stack — the ordered list of read-only layers mounted under the overlay |
+| `mount` | Collection | The per-layer mountpoints — the container path where an included layer is grafted |
 
-Each layer records a **kind**: `committed` or `included`. The kind travels with the binary in a hash-keyed reserved-space record (see [Reserved Space](reserved-space.md)).
+Each layer records a **kind**: `committed` or `included`. The kind, and an included layer's optional **mountpoint**, decide a layer's role at launch — join the overlay at `/`, or graft under the active root at a path. Both travel with the binary in a hash-keyed reserved-space record (see [Reserved Space](reserved-space.md)).
 
 #### `fim-layer overlay`
 
@@ -456,8 +458,24 @@ The stack uses the Collection grammar — though the only mutating verb currentl
 
 ```bash
 fim-layer stack add ./mylayer.layer                 # append a layer file (recorded 'included')
-fim-layer stack list                                # print the stack (layer.stack.<N>.{index,hash,offset,size,path,kind})
+fim-layer stack add --mount=/opt/game ./game.layer  # append + graft under the active root at /opt/game
+fim-layer stack list                                # print the stack (layer.stack.<N>.{index,hash,offset,size,path,kind,dst})
 ```
+
+#### `fim-layer mount`
+
+<span class="md-tag" markdown>:octicons-tag-24: Collection</span>
+
+The mount sub-command edits per-layer mountpoints without re-adding any layer.
+
+```bash
+fim-layer mount set 9f2c… /opt/assets # give the layer with this hash a mountpoint
+fim-layer mount list                  # print mounted layers (layer.mount.<N>.{hash,dst})
+fim-layer mount del 9f2c…             # drop that layer's mountpoint (it merges into the overlay again)
+fim-layer mount clear                  # drop every mountpoint
+```
+
+The `set` verb re-points a known `included` layer, or records an external `FIM_LAYERS` layer by hash; it is refused on a `committed` layer.
 
 ### Managing instances
 
