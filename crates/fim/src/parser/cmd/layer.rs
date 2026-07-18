@@ -1,7 +1,8 @@
 //! `fim-layer <overlay save | stack add|list | mount set|del|list|clear>` —
 //! management of the image's layer stack and its mountpoints.
 
-use crate::config::FlatImage;
+use crate::config::{Dir, FlatImage};
+use crate::internal::fs::Fs;
 use crate::internal::hash::Sha256;
 use crate::internal::report::Report;
 use crate::layer::frames::Frames;
@@ -13,7 +14,7 @@ use crate::reserved::layer_kinds::{Entry, LayerKind};
 use crate::reserved::Store;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 impl CmdLayer {
   /// Grammar: the sub-resource (`overlay`/`stack`/`mount`), its verb, and
@@ -127,6 +128,7 @@ impl CmdLayer {
     let store = Store::new(&fim.paths.bin.path_bin_self);
     match self {
       CmdLayer::OverlaySave { path_from, path_to } => {
+        let path_to = path_to.map(|p| destination_to(&p, &fim.paths.dir)).transpose()?;
         // A save that appends into the binary is recorded on the
         // layer ledger inside `Save::run`.
         Save::new(fim)
@@ -237,5 +239,58 @@ impl CmdLayer {
       }
     }
     Ok(0)
+  }
+}
+
+/// Resolve a `--to` value. A leading `@` names a runtime location — only
+/// `@layers`, the managed layers directory, created if absent — and any other
+/// leading-`@` token is refused. Everything else is a literal path.
+fn destination_to(raw: &Path, dir: &Dir) -> Result<PathBuf> {
+  let Some(name) = raw.to_str().and_then(|s| s.strip_prefix('@')) else {
+    return Ok(raw.to_path_buf());
+  };
+  match name {
+    "layers" => Fs::create_directories(&dir.path_dir_host_data_layers),
+    other => bail!("Unknown '--to' directive '@{other}' (known: @layers)"),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// A `Dir` whose managed layers path is under a fresh temp directory.
+  fn dir(name: &str) -> (Dir, PathBuf) {
+    let root = std::env::temp_dir().join(format!("fim-dest-{}-{name}", std::process::id()));
+    let dir = Dir::from_parts(&root.join("app.flatimage"), Some(root.clone())).unwrap();
+    (dir, root)
+  }
+
+  #[test]
+  fn at_layers_resolves_to_the_managed_dir_and_creates_it() {
+    let (d, root) = dir("layers");
+    let resolved = destination_to(Path::new("@layers"), &d).unwrap();
+    assert_eq!(resolved, d.path_dir_host_data_layers);
+    assert!(resolved.is_dir());
+    let _ = std::fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_literal_path_passes_through() {
+    let (d, _root) = dir("literal");
+    assert_eq!(destination_to(Path::new("./out.layer"), &d).unwrap(), PathBuf::from("./out.layer"));
+  }
+
+  #[test]
+  fn an_at_that_is_not_the_first_character_is_a_literal_path() {
+    let (d, _root) = dir("mid-at");
+    assert_eq!(destination_to(Path::new("./a@b.layer"), &d).unwrap(), PathBuf::from("./a@b.layer"));
+  }
+
+  #[test]
+  fn an_unknown_directive_is_refused() {
+    let (d, _root) = dir("bogus");
+    let err = destination_to(Path::new("@bogus"), &d).unwrap_err();
+    assert!(err.to_string().contains("Unknown '--to' directive '@bogus'"), "got: {err}");
   }
 }

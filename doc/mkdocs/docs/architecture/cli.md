@@ -443,7 +443,7 @@ The overlay's only verb is `save` — produce a layer artifact from the overlay 
 
 ```bash
 fim-layer overlay save                                  # live → in-binary stack (default)
-fim-layer overlay save --to="$FIM_DIR_LAYERS"           # live → managed layers dir (auto-numbered)
+fim-layer overlay save --to=@layers                     # live → managed layers dir (auto-numbered)
 fim-layer overlay save --to=./out.layer                 # live → explicit file
 fim-layer overlay save --from=./mydir --to=./out.layer  # explicit dir → explicit file
 ```

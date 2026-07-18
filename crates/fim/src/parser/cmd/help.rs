@@ -286,10 +286,10 @@ fn layer_usage() -> String {
             ("overlay", "Operates on the live runtime overlay"),
             ("save", "Save the overlay (or any directory) to a destination"),
             ("--from", "Source directory; defaults to the live overlay"),
-            ("--to", "Destination; defaults to the FlatImage binary."),
+            ("--to", "Destination; defaults to the FlatImage binary. '@layers' is the managed layers directory"),
         ])
         .with_example("fim-layer overlay save")
-        .with_example("fim-layer overlay save --to=\"$FIM_DIR_LAYERS\"")
+        .with_example("fim-layer overlay save --to=@layers")
         .with_example("fim-layer overlay save --to=./out.layer")
         .with_example("fim-layer overlay save --from=./mydir --to=./out.layer")
         .with_usage("fim-layer stack add [--mount=<path>] <file.layer>")

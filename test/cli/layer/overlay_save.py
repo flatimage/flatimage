@@ -99,6 +99,28 @@ class TestFimLayerOverlaySave(LayerTestBase):
     self.assertEqual(layer_files[0].name, "layer-000.layer")
     self.assertGreater(layer_files[0].stat().st_size, 0)
 
+  def test_save_to_at_layers_directive(self):
+    """fim-layer overlay save --to=@layers resolves to the managed layers dir"""
+    self.create_script("at layers directive")
+    layers_dir = self.dir_image / "layers"
+    env_dbg = {**os.environ, "FIM_DEBUG": "1"}
+    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", "--to=@layers",
+                              env=env_dbg)
+    self.assertEqual(out, "")
+    self.assertIn("Layer saved to", err)
+    self.assertEqual(code, 0)
+    layer_files = list(layers_dir.glob("layer-*.layer"))
+    self.assertEqual(len(layer_files), 1)
+    self.assertEqual(layer_files[0].name, "layer-000.layer")
+
+  def test_save_to_unknown_directive_rejected(self):
+    """A --to value starting with '@' that names no known location is refused"""
+    self.create_script("unknown directive")
+    out, err, code = run_cmd(self.file_image, "fim-layer", "overlay", "save", "--to=@bogus")
+    self.assertEqual(out, "")
+    self.assertIn("Unknown '--to' directive '@bogus'", err)
+    self.assertEqual(code, 125)
+
   def test_save_to_managed_dir_sequence(self):
     """Auto-numbering increments across successive saves to the managed dir"""
     layers_dir = self.dir_image / "layers"
