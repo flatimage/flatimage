@@ -207,29 +207,31 @@ class TestFimEnvIdentity(EnvTestBase):
     self.assertIn("root:x:0:0:root:/root:", out)
     self.assertEqual(code, 0)
 
-  def test_invalid_uid_fallback(self):
-    """Test that invalid UID values fall back to host defaults"""
-    # Set invalid UID (non-numeric)
+  def test_invalid_uid_rejected(self):
+    """A non-numeric stored UID is rejected at launch, not silently ignored"""
+    # Storing the value is accepted; it is only validated when used
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "UID=notanumber")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    # Should fall back to host UID (not 0 or error)
+    # Launch aborts because the stored UID does not parse
     out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-u")
-    self.assertEqual(int(out), os.getuid())
-    self.assertEqual(code, 0)
+    self.assertEqual(out, "")
+    self.assertIn('stored UID is not a valid uid: "notanumber"', err)
+    self.assertEqual(code, 125)
 
-  def test_invalid_gid_fallback(self):
-    """Test that invalid GID values fall back to host defaults"""
-    # Set invalid GID (non-numeric)
+  def test_invalid_gid_rejected(self):
+    """A non-numeric stored GID is rejected at launch, not silently ignored"""
+    # Storing the value is accepted; it is only validated when used
     out,err,code = run_cmd(self.file_image, "fim-env", "add", "GID=notanumber")
     self.assertEqual(out, "")
     self.assertEqual(err, "")
     self.assertEqual(code, 0)
-    # Should fall back to host GID (not 0 or error)
+    # Launch aborts because the stored GID does not parse
     out,err,code = run_cmd(self.file_image, "fim-exec", "id", "-g")
-    self.assertEqual(int(out), os.getgid())
-    self.assertEqual(code, 0)
+    self.assertEqual(out, "")
+    self.assertIn('stored GID is not a valid gid: "notanumber"', err)
+    self.assertEqual(code, 125)
 
   def test_user_identity_reset(self):
     """Test resetting user identity to defaults"""

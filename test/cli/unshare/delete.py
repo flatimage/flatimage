@@ -79,30 +79,30 @@ class TestFimUnshareDel(UnshareTestBase):
     self.assertEqual(code, 0)
 
   def test_del_nonexistent_option(self):
-    """Test deleting an option that isn't set (should succeed silently)"""
+    """Deleting an option that isn't set is a hard error"""
     # Add only ipc
     run_cmd(self.file_image, "fim-unshare", "add", "ipc")
 
-    # Try to delete pid (not set)
+    # Deleting pid (not set) is rejected
     out, err, code = run_cmd(self.file_image, "fim-unshare", "del", "pid")
     self.assertEqual(out, "")
-    self.assertEqual(err, "")
-    self.assertEqual(code, 0)
+    self.assertIn("cannot delete 'pid': not set", err)
+    self.assertEqual(code, 125)
 
-    # Verify ipc is still there
+    # ipc is untouched
     out, err, code = run_cmd(self.file_image, "fim-unshare", "list")
     self.assertEqual(out.strip(), "unshare.list.0=ipc")
 
   def test_del_from_empty(self):
-    """Test deleting from empty unshare options (should succeed)"""
+    """Deleting from an empty set is a hard error"""
     # Ensure empty
     run_cmd(self.file_image, "fim-unshare", "clear")
 
-    # Try to delete
+    # Deleting from empty is rejected
     out, err, code = run_cmd(self.file_image, "fim-unshare", "del", "ipc")
     self.assertEqual(out, "")
-    self.assertEqual(err, "")
-    self.assertEqual(code, 0)
+    self.assertIn("cannot delete 'ipc': not set", err)
+    self.assertEqual(code, 125)
 
   def test_del_missing_argument(self):
     """Test del command without arguments"""

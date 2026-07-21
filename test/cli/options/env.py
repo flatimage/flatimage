@@ -13,7 +13,7 @@ class TestFimOptionsEnv(OptionsTestBase):
   The env var overrides the persistent slot per invocation.
   Format: colon-separated option names, e.g. FIM_OPTIONS=casefold:notify.
   Empty string ("FIM_OPTIONS=") is an explicit empty active set.
-  Unknown tokens are silently ignored.
+  An unknown token aborts the invocation.
   """
 
   # Lightweight: env-var parsing and persistent-state isolation
@@ -41,12 +41,13 @@ class TestFimOptionsEnv(OptionsTestBase):
     self.assertEqual(code, 0)
     self.assertEqual(err, "")
 
-  def test_env_unknown_token_ignored(self):
-    """Unknown tokens in FIM_OPTIONS are silently ignored at this layer"""
+  def test_env_unknown_token_rejected(self):
+    """An unknown token in FIM_OPTIONS aborts with an error"""
     env = {**os.environ, "FIM_OPTIONS": "foo:casefold:bar"}
-    _, err, code = run_cmd(self.file_image, "fim-options", "list", env=env)
-    self.assertEqual(code, 0)
-    self.assertEqual(err, "")
+    out, err, code = run_cmd(self.file_image, "fim-options", "list", env=env)
+    self.assertEqual(out, "")
+    self.assertIn('invalid FIM_OPTIONS token "foo"', err)
+    self.assertEqual(code, 125)
 
   # Functional: env override changes runtime casefold behavior
 

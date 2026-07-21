@@ -19,41 +19,60 @@ The documentation is organised into four sections following the [Diátaxis frame
 Hands-on lessons for newcomers.
 
 - [Your First Application](tutorials/your-first-application.md) — download the core image, build a root system, set permissions, and run a real application end to end.
-- [Packaging a Custom Root System](tutorials/packaging-a-root-system.md) — assemble, sandbox, and ship a self-contained application bundle from scratch.
+- [Packaging a Root System](tutorials/packaging-a-root-system.md) — assemble, sandbox, and ship a self-contained application bundle from scratch.
 - [Using the Host A/V Stacks](tutorials/using-the-host-av-stacks.md) — borrow the host's GPU and audio userspace drivers at launch with capsules instead of bundling them.
 
-## How-tos
+## How To
 
 Task-oriented recipes for practitioners.
 
-- [Download and Run](howto/getting-started/download-and-run.md) — fetch the core binary and enter your first container.
-- [Install Applications](howto/getting-started/install-applications.md) — install packages into a root system with `fim-root builder install`.
-- [Run Applications](howto/getting-started/run-application.md) — execute commands as a regular user and set the default boot command.
-- [Commit Changes](howto/getting-started/commit-changes.md) — save installed software with `fim-layer overlay save` in binary, layer, or file mode.
-- [Desktop Integration](howto/getting-started/desktop-integration.md) — generate menu entries, MIME types, and icons that auto-update on file moves.
-- [Environment Variables](howto/configuration/environment.md) — set, list, and clear environment variables baked into the image.
-- [Bind Directories](howto/configuration/bindings.md) — map host paths into the sandbox at runtime without rebuilding.
-- [Multiple Instances](howto/instances/multiple-instances.md) — run isolated instances with separate data directories side by side.
-- [External Layer Files](howto/layers/layer-files.md) and [Directories](howto/layers/layer-directories.md) — share and stack compressed layers across images.
-- [Portal Commands](howto/portal/commands.md) — execute host commands transparently from inside the container.
+- Getting Started
+    - [Download and Run](howto/getting-started/download-and-run.md) — fetch the core binary and enter your first container.
+    - [Install Applications](howto/getting-started/install-applications.md) — install packages into a root system from its native package manager.
+    - [Commit Changes](howto/getting-started/commit-changes.md) — save installed software into the image as a compressed layer.
+    - [Run Applications](howto/getting-started/run-application.md) — execute commands as a regular user and set the default boot command.
+    - [Desktop Integration](howto/getting-started/desktop-integration.md) — give the packaged application a start-menu entry, an icon, and file-type associations.
+- Configuration
+    - [Environment](howto/configuration/environment.md) — set, list, and clear environment variables baked into the image.
+    - [Bindings](howto/configuration/bindings.md) — map host paths into the sandbox at runtime without rebuilding.
+- Instances
+    - [Multiple Instances](howto/instances/multiple-instances.md) — run isolated instances with separate data directories side by side.
+- Layers
+    - [External Layer Files](howto/layers/layer-files.md) — share reusable layer files across images without embedding them in the binary.
+    - [External Layer Directories](howto/layers/layer-directories.md) — load whole directories of layer files automatically at launch.
+    - [Mount a Layer at a Path](howto/layers/mount-a-layer.md) — graft a distribution-agnostic content bundle at a fixed path inside the container.
+- Portal
+    - [Commands](howto/portal/commands.md) — execute host commands transparently from inside the container.
 
 ## Reference
 
 Tables, flags, and other reference material.
 
-- [CLI](reference/cli.md) — every `fim-*` command, verb, and flag, plus the per-command pages for [fim-perms](reference/cmd/perms.md), [fim-root](reference/cmd/root.md), [fim-layer](reference/cmd/layer.md), [fim-boot](reference/cmd/boot.md), and the rest.
-- [Environment Variables](reference/environment.md) — every `FIM_*` variable that influences boot, layers, overlays, and data paths.
-- [Configuration](reference/configuration/user-identity.md) — user identity, prompt, compression, and overlay-backend settings.
+- [Environment](reference/environment.md) — every `FIM_*` variable that influences boot, layers, overlays, and data paths.
+- Commands
+    - [fim-bind](reference/cmd/bind.md) — make host paths visible inside the container.
+    - [fim-boot](reference/cmd/boot.md) — the command the image runs when executed directly.
+    - [fim-capsule](reference/cmd/capsule.md) — link the host's GPU and audio drivers into the container at launch.
+    - [fim-desktop](reference/cmd/desktop.md) — the start-menu entry, icon, and MIME types of the packaged application.
+    - [fim-env](reference/cmd/env.md) — variables set inside the container on every launch.
+    - [fim-exec](reference/cmd/exec.md) — run a program inside the container.
+    - [fim-instance](reference/cmd/instance.md) — run a command inside an already-running container.
+    - [fim-layer](reference/cmd/layer.md) — the read-only layer stack and the writable overlay on top of it.
+    - [fim-options](reference/cmd/options.md) — switch optional runtime features on and off.
+    - [fim-overlay](reference/cmd/overlay.md) — choose the backend that merges the layers into a writable view.
+    - [fim-perms](reference/cmd/perms.md) — grant the application access to host resources, one permission at a time.
+    - [fim-root](reference/cmd/root.md) — install, list, and switch the distributions the container runs on.
+    - [fim-unshare](reference/cmd/unshare.md) — cut the container off from the host's kernel namespaces.
+    - [fim-version](reference/cmd/version.md) — the runtime's version and the versions of its embedded tools.
+- Configuration
+    - [User Identity](reference/configuration/user-identity.md) — the UID/GID, username, home directory, and shell inside the container.
+    - [Prompt](reference/configuration/prompt.md) — customize the shell prompt inside the container.
+    - [Compression](reference/configuration/compression.md) — the compression level used when saving layers.
 
-## Concepts
+## Architecture
 
 Explanations of how and why FlatImage works the way it does.
 
-- [Architecture Overview](architecture/overview.md) — the single-ELF layout, embedded tools, and reserved-space store that make one file portable.
-- [Boot Sequence](architecture/boot-sequence.md) — how the binary relocates its tools, mounts layers, and launches the sandbox.
-- [Filesystem Layers](architecture/layers.md) and [Filesystem Lifecycle](architecture/filesystem.md) — how DwarFS layers stack into a copy-on-write root and where the writable upper lives.
-- [Overlays](architecture/overlays.md) — the three overlay backends and how each maps the layer stack onto the container root.
-- [Multi-Root Architecture](architecture/multiroot.md) — hosting several distributions in one binary and switching the active root.
-- [Portal](architecture/portal.md) — the host↔guest IPC that survives PID-namespace boundaries.
-- [Reserved Space](architecture/reserved-space.md) — the 4 MiB writable region that holds permissions, environment, bindings, and desktop metadata.
-- [Process Management](architecture/process.md), [Directories](architecture/directories.md), and [CLI Design](architecture/cli.md) — the supporting design rationale.
+- [Overview](architecture/overview.md) — the single-file container system: what the executable carries and how the pieces fit together.
+- [CLI](architecture/cli.md) — the operation vocabulary and design principles behind the `fim-*` commands.
+- [Directories](architecture/directories.md) — the directory hierarchy FlatImage keeps on the host at runtime.

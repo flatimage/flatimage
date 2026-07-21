@@ -1,8 +1,9 @@
 //! Runtime-options bitfield (8 bytes): casefold, notify — read at boot to
 //! populate the runtime flags. Reads are env-aware through
 //! [`Store::option_enabled`](super::store::Store::option_enabled):
-//! `FIM_OPTIONS` (colon-separated; empty string = explicit empty set; unknown
-//! tokens ignored) overrides the stored slot for the current invocation.
+//! `FIM_OPTIONS` (colon-separated; empty string = explicit empty set; an
+//! unknown token is an error) overrides the stored slot for the current
+//! invocation.
 
 use super::bitfield::{FieldLabels, Flag, Role};
 use strum::{Display, EnumIter, EnumString};

@@ -220,7 +220,7 @@ The output side of the CLI is parameterized by stream (stdout vs. stderr), forma
 
     1. **Mutating verbs are silent on success.** `add`, `del`, `set`, `clear`, `use` emit nothing on stdout; only stderr on error.
 
-    2. **A mutating verb that names a missing element fails.** `del` of an index, key, or hash that does not exist is an error: the message goes to stderr, the exit code is nonzero, and the stored document is unchanged. A variadic `del` validates every operand before deleting any, so a single miss deletes nothing. Deleting a flag from a closed set (`fim-perms del`, `fim-unshare del`) is not a miss — every valid flag exists as a bit, so disabling an already-disabled flag succeeds silently.
+    2. **A mutating verb that names a missing element fails.** `del` of an index, key, hash, or an unset flag (`fim-perms del`, `fim-unshare del`, `fim-options del`) is an error: the message goes to stderr, the exit code is nonzero, and the stored document is unchanged. A variadic `del` validates every operand before deleting any, so a single miss deletes nothing.
 
     3. **Reading verbs emit data on stdout.** `list`, `show`, `info` produce dotted `KEY=VALUE` by default; respect `--format`.
 

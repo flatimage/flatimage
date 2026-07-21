@@ -343,30 +343,24 @@ class TestFimLayers(unittest.TestCase):
     self.assertEqual(code, 0, f"Failed with unset FIM_LAYERS: {err}")
     self.assertIn("test_unset_layers", out)
 
-  def test_nonexistent_layer_file_graceful_handling(self):
+  def test_nonexistent_layer_file_is_rejected(self):
     """
-    Test that nonexistent layer files are handled gracefully (skipped with warning).
-
-    This test:
-    1. Creates a valid layer
-    2. References a nonexistent layer in FIM_LAYERS
-    3. Verifies the valid layer is still loaded
+    A FIM_LAYERS entry whose path does not exist is a hard error: the
+    launch aborts instead of skipping the missing layer.
     """
-    # Create valid layer
+    # A valid layer alongside a path that does not resolve
     layer_valid = self.dir_layers / "valid.layer"
     self._create_test_layer(layer_valid, "/test_nonexist/valid.txt", "valid_content")
-    # Reference both valid and nonexistent layers
     layer_nonexistent = self.dir_layers / "does_not_exist.layer"
     env = os.environ.copy()
     env["FIM_LAYERS"] = f"{layer_valid}:{layer_nonexistent}"
-    # Should still work with valid layer
     out, err, code = run_cmd(
       self.file_image,
       "fim-exec", "cat", "/test_nonexist/valid.txt",
       env=env
     )
-    self.assertEqual(code, 0, f"Failed to read from valid layer: {err}")
-    self.assertIn("valid_content", out)
+    self.assertEqual(code, 125)
+    self.assertIn(f"layer path does not exist: {layer_nonexistent}", err)
 
   def test_layer_ordering_alphabetical_in_directories(self):
     """

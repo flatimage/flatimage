@@ -84,11 +84,18 @@ class TestFimOverlaySet(OverlayTestBase):
     os.environ["FIM_OVERLAY"] = "builtin"
     check_overlay("builtin")
     check_debug("BUILTIN")
-    # Invalid value
+    # An unrecognized value is rejected, not coerced to a default
     os.environ["FIM_OVERLAY"] = "hello"
-    check_overlay("builtin")
-    check_debug("BUILTIN")
-    # Empty variable
+    out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
+    self.assertEqual(out, "")
+    self.assertIn('invalid FIM_OVERLAY value "hello"', err)
+    self.assertEqual(code, 125)
+    _,err,code = run_cmd(self.file_image, "fim-exec", "echo")
+    self.assertIn('invalid FIM_OVERLAY value "hello"', err)
+    self.assertEqual(code, 125)
+    # A set-but-empty value is present and invalid, rejected like any other
     os.environ["FIM_OVERLAY"] = ""
-    check_overlay("builtin")
-    check_debug("BUILTIN")
+    out,err,code = run_cmd(self.file_image, "fim-overlay", "show")
+    self.assertEqual(out, "")
+    self.assertIn('invalid FIM_OVERLAY value ""', err)
+    self.assertEqual(code, 125)

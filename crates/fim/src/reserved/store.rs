@@ -16,7 +16,7 @@ use super::permissions::{self, Permission};
 use super::root::RootSlot;
 use super::unshare::{self, Unshare};
 use crate::internal::env::Env;
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -62,19 +62,19 @@ impl Store {
     Field::new(&self.path, layout::CAPSULES, capsules::LABELS)
   }
 
-  /// Whether `option` is enabled. Resolution order: with `FIM_OPTIONS` set,
-  /// parse its colon-separated tokens and check membership (an empty string
-  /// is an explicit empty active set; unknown tokens are silently ignored at
-  /// this layer); otherwise read the options bitfield.
+  /// Whether `option` is enabled. With `FIM_OPTIONS` set, its colon-separated
+  /// tokens are the active set for this invocation (an empty string is an
+  /// explicit empty set) and an unrecognized token is an error; otherwise the
+  /// stored options bitfield decides.
   pub fn option_enabled(&self, option: Option_) -> Result<bool> {
     if let Some(value) = Env::get_opt("FIM_OPTIONS")? {
-      return Ok(
-        value
-          .split(':')
-          .filter(|tok| !tok.is_empty())
-          .filter_map(|tok| Option_::from_str(tok).ok())
-          .any(|o| o == option),
-      );
+      let mut is_active = false;
+      for token in value.split(':').filter(|token| !token.is_empty()) {
+        let parsed = Option_::from_str(token)
+          .map_err(|_| anyhow!("invalid FIM_OPTIONS token {token:?} (expected casefold, notify, or all)"))?;
+        is_active |= parsed == option;
+      }
+      return Ok(is_active);
     }
     self.options().contains(option)
   }

@@ -71,12 +71,20 @@ impl<F: Flag> Field<F> {
   }
 
   /// Validate the sentinels, then apply `flags` onto `current` (`enable`
-  /// sets bits, otherwise clears them).
+  /// sets bits, otherwise clears them). Clearing a flag that is not set is an
+  /// error, and the field is left untouched.
   fn apply(&self, flags: &BTreeSet<F>, current: u64, enable: bool) -> Result<()> {
     ensure!(!flags.iter().any(|f| matches!(f.role(), Role::None)), "{}", self.labels.none_err);
     if flags.iter().any(|f| matches!(f.role(), Role::All)) {
       ensure!(flags.len() <= 1, "{}", self.labels.all_err);
       return self.set_all(enable);
+    }
+    if !enable {
+      for f in flags {
+        if let Role::Bit(bit) = f.role() {
+          ensure!(current & bit != 0, "cannot delete '{f}': not set");
+        }
+      }
     }
     let bits = flags
       .iter()
@@ -99,7 +107,8 @@ impl<F: Flag> Field<F> {
     self.apply(flags, current, true)
   }
 
-  /// Disable `flags` from the current value.
+  /// Disable `flags` from the current value; a flag that is not set is an
+  /// error.
   pub fn del(&self, flags: &BTreeSet<F>) -> Result<()> {
     let current = self.read_bits()?;
     self.apply(flags, current, false)
