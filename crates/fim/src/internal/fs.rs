@@ -1,7 +1,7 @@
 //! Filesystem conveniences over `std::fs`, shaped for the trees the
 //! runtime creates and leaves behind.
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -40,6 +40,58 @@ impl Fs {
   /// Canonicalize (resolves symlinks); POSIX `realpath`-like.
   pub fn realpath(path: &Path) -> Result<PathBuf> {
     std::fs::canonicalize(path).with_context(|| format!("realpath '{}'", path.display()))
+  }
+
+  /// POSIX `realpath` confined to a tree: resolves `path_rel` beneath
+  /// `path_dir_root` through every symlink, treating an absolute target as
+  /// a path under `path_dir_root`.
+  pub fn realpath_rooted(path_dir_root: &Path, path_rel: &Path) -> Result<PathBuf> {
+    // One hop budget for the whole walk, the kernel's ELOOP convention.
+    const HOPS_MAX: usize = 40;
+    let mut hops = 0usize;
+    let mut resolved = path_dir_root.to_path_buf();
+    let mut pending: Vec<std::ffi::OsString> = Vec::new();
+    components_push(&mut pending, path_rel);
+    let mut exists = true;
+    while let Some(component) = pending.pop() {
+      if component == "/" {
+        resolved = path_dir_root.to_path_buf();
+      } else if component == ".." {
+        if resolved != path_dir_root {
+          resolved.pop();
+        }
+      } else if component == "." {
+        // nothing to walk
+      } else if !exists {
+        // Below a missing component nothing can be read, so the rest is
+        // assembled lexically.
+        resolved.push(&component);
+      } else {
+        let candidate = resolved.join(&component);
+        let meta = match candidate.symlink_metadata() {
+          Ok(meta) => meta,
+          Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            exists = false;
+            resolved = candidate;
+            continue;
+          }
+          Err(e) => {
+            return Err(e).with_context(|| format!("resolving '{}' at '{}'", path_rel.display(), candidate.display()));
+          }
+        };
+        if !meta.file_type().is_symlink() {
+          resolved = candidate;
+          continue;
+        }
+        hops += 1;
+        ensure!(hops <= HOPS_MAX, "resolving '{}': symlink cycle at '{}'", path_rel.display(), candidate.display());
+        let target = std::fs::read_link(&candidate).with_context(|| format!("read_link '{}'", candidate.display()))?;
+        // The link is replaced by its target's components. An absolute
+        // target restarts the walk at the tree root.
+        components_push(&mut pending, &target);
+      }
+    }
+    Ok(resolved)
   }
 
   /// Remove `path` if present; true when a file was actually removed.
@@ -125,6 +177,14 @@ impl Fs {
 fn context_owner(path: &Path, meta: &std::fs::Metadata) -> String {
   use std::os::unix::fs::MetadataExt;
   format!("remove '{}' (owner uid {})", path.display(), meta.uid())
+}
+
+/// Push `path`'s components onto the walk stack in reverse, so they pop in
+/// path order. `/` and `..` keep their literal spellings for the walker.
+fn components_push(pending: &mut Vec<std::ffi::OsString>, path: &Path) {
+  for component in path.components().rev() {
+    pending.push(component.as_os_str().to_os_string());
+  }
 }
 
 #[cfg(test)]
@@ -284,5 +344,87 @@ mod tests {
     let dst = TempFile::empty("large-dst");
     Fs::copy_range(&src.0, &dst.0, (0, payload.len() as u64)).unwrap();
     assert_eq!(std::fs::read(&dst.0).unwrap(), payload);
+  }
+
+  fn symlink(target: &str, link: &Path) {
+    std::os::unix::fs::symlink(target, link).unwrap();
+  }
+
+  #[test]
+  fn realpath_rooted_passes_a_plain_path_through() {
+    let tree = Tree::new("rr-plain");
+    std::fs::create_dir_all(tree.root.join("usr/lib")).unwrap();
+    let resolved = Fs::realpath_rooted(&tree.root, Path::new("usr/lib")).unwrap();
+    assert_eq!(resolved, tree.root.join("usr/lib"));
+  }
+
+  #[test]
+  fn realpath_rooted_follows_a_relative_dir_link() {
+    // The merged-usr shape: usr/lib64 -> lib.
+    let tree = Tree::new("rr-relative");
+    std::fs::create_dir_all(tree.root.join("usr/lib/spa-0.2")).unwrap();
+    symlink("lib", &tree.root.join("usr/lib64"));
+    let resolved = Fs::realpath_rooted(&tree.root, Path::new("usr/lib64/spa-0.2")).unwrap();
+    assert_eq!(resolved, tree.root.join("usr/lib/spa-0.2"));
+  }
+
+  #[test]
+  fn realpath_rooted_reroots_an_absolute_target_at_the_tree() {
+    // The rootfs-config shape: etc/link.conf -> /usr/share/x/real.conf.
+    let tree = Tree::new("rr-absolute");
+    std::fs::create_dir_all(tree.root.join("usr/share/x")).unwrap();
+    std::fs::write(tree.root.join("usr/share/x/real.conf"), b"x").unwrap();
+    std::fs::create_dir_all(tree.root.join("etc")).unwrap();
+    symlink("/usr/share/x/real.conf", &tree.root.join("etc/link.conf"));
+    let resolved = Fs::realpath_rooted(&tree.root, Path::new("etc/link.conf")).unwrap();
+    assert_eq!(resolved, tree.root.join("usr/share/x/real.conf"));
+  }
+
+  #[test]
+  fn realpath_rooted_follows_a_chain_and_parent_steps() {
+    let tree = Tree::new("rr-chain");
+    std::fs::create_dir_all(tree.root.join("usr/lib")).unwrap();
+    std::fs::write(tree.root.join("usr/lib/real"), b"x").unwrap();
+    symlink("../usr/first", &tree.root.join("first-entry"));
+    std::fs::create_dir_all(tree.root.join("usr")).unwrap();
+    symlink("lib/real", &tree.root.join("usr/first"));
+    let resolved = Fs::realpath_rooted(&tree.root, Path::new("first-entry")).unwrap();
+    assert_eq!(resolved, tree.root.join("usr/lib/real"));
+  }
+
+  #[test]
+  fn realpath_rooted_clamps_parent_steps_at_the_root() {
+    let tree = Tree::new("rr-clamp");
+    std::fs::create_dir_all(tree.root.join("etc")).unwrap();
+    symlink("../../../../etc", &tree.root.join("escape"));
+    let resolved = Fs::realpath_rooted(&tree.root, Path::new("escape")).unwrap();
+    assert_eq!(resolved, tree.root.join("etc"), "a target cannot climb above the tree root");
+  }
+
+  #[test]
+  fn realpath_rooted_keeps_a_missing_remainder_verbatim() {
+    // The alias-destination shape: parents that a rootfs simply lacks are
+    // created later by the mount machinery, not errors.
+    let tree = Tree::new("rr-missing");
+    std::fs::create_dir_all(tree.root.join("usr/lib")).unwrap();
+    let resolved = Fs::realpath_rooted(&tree.root, Path::new("usr/lib/x86_64-linux-gnu/spa-0.2")).unwrap();
+    assert_eq!(resolved, tree.root.join("usr/lib/x86_64-linux-gnu/spa-0.2"));
+  }
+
+  #[test]
+  fn realpath_rooted_resolves_a_dangling_link_to_its_target_to_be() {
+    let tree = Tree::new("rr-dangling");
+    symlink("no-such-target", &tree.root.join("dangling"));
+    let resolved = Fs::realpath_rooted(&tree.root, Path::new("dangling/below")).unwrap();
+    assert_eq!(resolved, tree.root.join("no-such-target/below"));
+  }
+
+  #[test]
+  fn realpath_rooted_errors_on_a_cycle() {
+    let tree = Tree::new("rr-cycle");
+    symlink("b", &tree.root.join("a"));
+    symlink("a", &tree.root.join("b"));
+    let err = Fs::realpath_rooted(&tree.root, Path::new("a")).unwrap_err();
+    assert!(err.to_string().contains("cycle"), "unexpected error: {err}");
   }
 }

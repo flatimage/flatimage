@@ -220,12 +220,13 @@ mod tests {
     const ALLOW: &[(&str, &str)] = &[
       // flatcapsule manifest fields applied onto config bases.
       ("sandbox/capsule.rs", ".join(&arch.path_dir_lib)"),
-      ("sandbox/capsule.rs", ".join(&self.manifest.path_dir_vulkan_icd)"),
-      ("sandbox/capsule.rs", ".join(spa)"),
-      ("sandbox/capsule.rs", ".join(alsa)"),
-      ("sandbox/capsule.rs", ".join(conf)"),
-      ("sandbox/capsule.rs", ".join(data)"),
-      ("sandbox/capsule.rs", ".join(topo)"),
+      ("sandbox/capsule.rs", ".join(&bind.path_rel_src)"),
+      // manifest bind destinations resolved in the merged rootfs and
+      // shadowed in the upper layer.
+      ("sandbox/capsule.rs", ".join(name)"),
+      ("sandbox/capsule.rs", ".join(&rel_resolved)"),
+      // the tree-confined symlink walk assembling candidate paths.
+      ("internal/fs.rs", ".join(&component)"),
       // compression-list lines applied onto the overlay source.
       ("layer/save.rs", "src.join(line)"),
       // $PATH segments joined with the caller's query.

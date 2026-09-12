@@ -5,9 +5,9 @@
 use super::args::BwrapArgs;
 use crate::config::Guest;
 use crate::internal::process::Subprocess;
-use anyhow::{ensure, Context, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn nonempty(opt: Option<String>) -> Option<String> {
@@ -46,61 +46,50 @@ pub struct ArchManifest {
   /// the override.
   #[serde(default, deserialize_with = "de_opt_nonempty")]
   pub path_file_pt_interp_canonical: Option<String>,
-  /// Sandbox-side `spa-0.2/` paths the captured SPA plugin tree is bound
-  /// at, in priority order.
-  #[serde(default)]
-  pub paths_dir_spa_plugin_aliases: Vec<String>,
-  /// Sandbox-side `alsa-lib/` paths the captured ALSA bridge plugin tree
-  /// is bound at, in priority order.
-  #[serde(default)]
-  pub paths_dir_alsa_plugin_aliases: Vec<String>,
 }
 
-/// Top-level flatcapsule manifest. The audio fields and `audio_server` are
-/// present iff `flatcapsule generate` ran with `--kind` covering audio
-/// (`audio` or `all`).
+/// One mount from the manifest: a captured tree and the sandbox paths it
+/// must appear at.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Bind {
+  /// The capsule that must be enabled for this mount to apply.
+  pub kind: BindKind,
+  /// The captured tree, relative to the capsule output dir.
+  pub path_rel_src: String,
+  /// Absolute sandbox destinations, most-preferred first.
+  pub paths_dst: Vec<String>,
+}
+
+/// The capsule a bind belongs to, in the same vocabulary as the
+/// `fim-capsule` names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BindKind {
+  Gpu,
+  Audio,
+}
+
+/// Audio facts detected at capture time, present iff audio capture ran.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AudioInfo {
+  /// Sound server label: `pipewire`, `pulseaudio`, or `alsa-only`.
+  pub server: String,
+}
+
+/// Top-level flatcapsule manifest. The `audio` record is present iff
+/// `flatcapsule generate` ran with `--kind` covering audio (`audio` or
+/// `all`).
 #[derive(Clone, Debug, Deserialize)]
 pub struct Manifest {
   /// One entry per captured architecture: single-element on a single-arch
   /// rootfs, multi-element on multilib.
   pub archs: Vec<ArchManifest>,
-  /// Relative path under the cache dir to the rewritten Vulkan ICD
-  /// directory; an empty string means flatcapsule did not rewrite the
-  /// host's ICDs — the rootfs's own are kept.
+  /// Mounts to apply after the per-arch lib binds, in order.
   #[serde(default)]
-  pub path_dir_vulkan_icd: String,
-  /// Relative path to the alsa.conf.d redirect file (e.g.
-  /// `etc/alsa/conf.d/99-pipewire-default.conf` on a PipeWire host, or
-  /// `50-pulseaudio.conf` on a PulseAudio host).
-  #[serde(default, deserialize_with = "de_opt_nonempty")]
-  pub path_file_alsa_config: Option<String>,
-  /// Relative subdirectory under each arch's lib dir holding the captured
-  /// ALSA bridge plugins (`libasound_module_pcm_pipewire.so` and friends).
-  #[serde(default, deserialize_with = "de_opt_nonempty")]
-  pub path_dir_alsa_plugin: Option<String>,
-  /// Relative subdirectory holding the captured PipeWire SPA support
-  /// plugins (`libspa-support.so`, `libspa-dbus.so`, `libspa-journal.so`).
-  #[serde(default, deserialize_with = "de_opt_nonempty")]
-  pub path_dir_spa_plugin: Option<String>,
-  /// Relative path to the mirrored ALSA data tree (typically
-  /// `share/alsa`): the host's UCM configs as symlinks pointing back at
-  /// the host through the launcher's host-bind prefix.
-  #[serde(default, deserialize_with = "de_opt_nonempty")]
-  pub path_dir_alsa_data: Option<String>,
-  /// Relative path to the mirrored PipeWire client config tree (typically
-  /// `share/pipewire`): `client.conf`, `client-rt.conf`, `jack.conf`,
-  /// `pulse.conf`, etc.
-  #[serde(default, deserialize_with = "de_opt_nonempty")]
-  pub path_dir_pipewire_data: Option<String>,
-  /// Relative path to the mirrored SOF firmware topology directory
-  /// (typically `lib/firmware/intel/sof-tplg`), used by Intel laptops
-  /// with on-die DSPs.
-  #[serde(default, deserialize_with = "de_opt_nonempty")]
-  pub path_dir_alsa_topology: Option<String>,
-  /// Sound server label as detected by flatcapsule: `pipewire`,
-  /// `pulseaudio`, or `alsa-only`.
-  #[serde(default, deserialize_with = "de_opt_nonempty")]
-  pub audio_server: Option<String>,
+  pub binds: Vec<Bind>,
+  /// Audio facts; absent for a GPU-only run.
+  #[serde(default)]
+  pub audio: Option<AudioInfo>,
 }
 
 /// Treat a present-but-empty string as absent: a field is populated only
@@ -162,30 +151,98 @@ pub struct CapsuleBinder<'a> {
   args: &'a mut BwrapArgs,
   manifest: &'a Manifest,
   path_dir_out: &'a Path,
+  /// Host-visible merged rootfs, read to learn what already sits at a bind
+  /// destination before bwrap exists.
+  path_dir_rootfs: &'a Path,
+  /// The active root's writable upper layer, where an unmountable
+  /// destination is shadowed with a bindable placeholder.
+  path_dir_upper: &'a Path,
 }
 
 impl<'a> CapsuleBinder<'a> {
-  pub fn new(args: &'a mut BwrapArgs, manifest: &'a Manifest, path_dir_out: &'a Path) -> CapsuleBinder<'a> {
+  pub fn new(
+    args: &'a mut BwrapArgs,
+    manifest: &'a Manifest,
+    path_dir_out: &'a Path,
+    path_dir_rootfs: &'a Path,
+    path_dir_upper: &'a Path,
+  ) -> CapsuleBinder<'a> {
     CapsuleBinder {
       args,
       manifest,
       path_dir_out,
+      path_dir_rootfs,
+      path_dir_upper,
     }
   }
 
-  /// Apply the shared per-arch binds, then the enabled kinds. The shared
-  /// binds happen once here because every captured library — GPU lib,
-  /// audio client lib, ALSA bridge plugin — lives under the same per-arch
-  /// lib tree; sharing them avoids double-binding when both GPU and audio
-  /// are active.
-  pub fn apply(&mut self, enable_gpu: bool, enable_audio: bool, user_ld_library_path: Option<&str>) {
+  /// Apply the shared per-arch binds, then every manifest bind whose kind
+  /// matches an enabled capsule.
+  pub fn apply(&mut self, enable_gpu: bool, enable_audio: bool, user_ld_library_path: Option<&str>) -> Result<()> {
     self.shared(user_ld_library_path);
-    if enable_gpu {
-      self.gpu();
+    if let Some(audio) = &self.manifest.audio {
+      log::debug!("CAPSULE(AUDIO): host server = {}", audio.server);
     }
-    if enable_audio {
-      self.audio();
+    for bind in &self.manifest.binds {
+      let enabled = match bind.kind {
+        BindKind::Gpu => enable_gpu,
+        BindKind::Audio => enable_audio,
+      };
+      if !enabled {
+        continue;
+      }
+      log::debug!("CAPSULE: bind {} -> {:?}", bind.path_rel_src, bind.paths_dst);
+      let src = self.path_dir_out.join(&bind.path_rel_src);
+      for dst in &bind.paths_dst {
+        let dst_resolved = self.prepare_dst(&src, dst)?;
+        self.args.bind_ro(&src, &dst_resolved);
+      }
     }
+    Ok(())
+  }
+
+  /// Make one bind destination mountable and return the path to bind at.
+  fn prepare_dst(&self, path_src: &Path, dst: &str) -> Result<PathBuf> {
+    let rel = Path::new(dst.trim_start_matches('/'));
+    let name = rel
+      .file_name()
+      .ok_or_else(|| anyhow!("capsule bind destination '{dst}' has no filename"))?;
+    let parent = rel.parent().unwrap_or(Path::new(""));
+    let path_dir_parent = crate::internal::fs::Fs::realpath_rooted(self.path_dir_rootfs, parent)
+      .with_context(|| format!("preparing capsule bind destination '{dst}'"))?;
+    // The sandbox-side destination after parent resolution: no symlinked
+    // parents remain for bwrap to traverse.
+    let rel_resolved = path_dir_parent
+      .strip_prefix(self.path_dir_rootfs)
+      .unwrap_or(Path::new(""))
+      .join(name);
+    let dst_resolved = Path::new(Guest::PATH_DIR_ROOT).join(&rel_resolved);
+
+    let path_final = path_dir_parent.join(name);
+    let Ok(meta) = path_final.symlink_metadata() else {
+      // Absent: bwrap creates the mountpoint itself.
+      return Ok(dst_resolved);
+    };
+    if meta.file_type().is_dir() || meta.file_type().is_file() {
+      return Ok(dst_resolved);
+    }
+    let path_shadow = self.path_dir_upper.join(&rel_resolved);
+    if let Some(parent) = path_shadow.parent() {
+      crate::internal::fs::Fs::create_directories(parent)?;
+    }
+    log::debug!("CAPSULE: shadowing unmountable destination '{}'", dst_resolved.display());
+    // The upper may hold the same unmountable entry (a copied-up symlink);
+    // the placeholder must replace it, since the merged view prefers the
+    // upper entry.
+    if path_shadow.symlink_metadata().is_ok() {
+      std::fs::remove_file(&path_shadow).with_context(|| format!("clearing '{}'", path_shadow.display()))?;
+    }
+    if path_src.is_dir() {
+      crate::internal::fs::Fs::create_directories(&path_shadow)?;
+    } else {
+      std::fs::File::create(&path_shadow).with_context(|| format!("shadowing '{}'", path_shadow.display()))?;
+    }
+    Ok(dst_resolved)
   }
 
   /// Shared per-arch binds: the captured-libs dir and, when libc was
@@ -214,96 +271,6 @@ impl<'a> CapsuleBinder<'a> {
         ld.push_str(user_ld);
       }
       self.args.set_env("LD_LIBRARY_PATH", &ld);
-    }
-  }
-
-  /// GPU-specific portion of the manifest: bind the rewritten Vulkan ICD
-  /// directory when one was emitted. An empty `path_dir_vulkan_icd` means
-  /// no host ICDs could be captured — the rootfs's own `/etc/vulkan/icd.d`
-  /// is left in place.
-  fn gpu(&mut self) {
-    log::debug!("CAPSULE(GPU)");
-    if !self.manifest.path_dir_vulkan_icd.is_empty() {
-      let src = self.path_dir_out.join(&self.manifest.path_dir_vulkan_icd);
-      self.args.bind_ro(&src, Path::new(Guest::PATH_DIR_VULKAN_ICD));
-    }
-  }
-
-  /// Audio-specific portion of the manifest: the host's plugin trees and
-  /// configuration data, bound on top of the shared per-arch lib binds.
-  fn audio(&mut self) {
-    log::debug!("CAPSULE(AUDIO)");
-    if let Some(server) = &self.manifest.audio_server {
-      log::debug!("CAPSULE(AUDIO): host server = {server}");
-    }
-    // PipeWire SPA support plugins — libpipewire dlopens
-    // `<SPA_PLUGIN_DIR>/support/libspa-support.so` (and friends) at
-    // process startup. The host's libpipewire was compiled with a
-    // LIBDIR-derived SPA_PLUGIN_DIR that varies per distro
-    // (Debian/Ubuntu: /usr/lib/<tuple>/spa-0.2; Arch/Alpine:
-    // /usr/lib/spa-0.2; Fedora/RHEL: /usr/lib64/spa-0.2), and 32-bit
-    // Wine through libpipewire(i386) needs /usr/lib32/spa-0.2. Binding
-    // the captured per-arch spa-0.2 tree at every alias the manifest
-    // lists lets libpipewire find the plugins via its own compile-time
-    // default regardless of which distro built it and which arch is
-    // running. Setting SPA_PLUGIN_DIR instead would break multilib: the
-    // env var is single-valued, so a 32-bit process would inherit the
-    // 64-bit path and try to load wrong-class ELFs.
-    if let Some(spa) = &self.manifest.path_dir_spa_plugin {
-      for arch in &self.manifest.archs {
-        let src = self.path_dir_out.join(&arch.path_dir_lib).join(spa);
-        if !src.exists() {
-          continue;
-        }
-        for dst in &arch.paths_dir_spa_plugin_aliases {
-          self.args.bind_ro(&src, Path::new(dst));
-        }
-      }
-    }
-    // ALSA bridge plugins — same shape and same multilib reasoning as
-    // the SPA bind above: libasound's LIBDIR-derived ALSA_PLUGIN_DIR
-    // default varies per distro, so the captured alsa-lib tree is bound
-    // at every per-arch alias instead of setting the single-valued env.
-    if let Some(alsa) = &self.manifest.path_dir_alsa_plugin {
-      for arch in &self.manifest.archs {
-        let src = self.path_dir_out.join(&arch.path_dir_lib).join(alsa);
-        if !src.exists() {
-          continue;
-        }
-        for dst in &arch.paths_dir_alsa_plugin_aliases {
-          self.args.bind_ro(&src, Path::new(dst));
-        }
-      }
-    }
-    // alsa.conf.d redirect — points pcm.!default at the bridge plugin.
-    // Bound as a single file (not the whole conf.d dir) so any other
-    // redirects the rootfs ships in /etc/alsa/conf.d (custom dmix, JACK
-    // overrides, distro defaults) survive — a dir-bind would mask them.
-    if let Some(conf) = &self.manifest.path_file_alsa_config {
-      self
-        .args
-        .bind_ro(&self.path_dir_out.join(conf), &Guest::path_absolute(Path::new(conf)));
-    }
-    // ALSA UCM/cards/data tree — the host's per-card configs.
-    if let Some(data) = &self.manifest.path_dir_alsa_data {
-      self
-        .args
-        .bind_ro(&self.path_dir_out.join(data), Path::new(Guest::PATH_DIR_ALSA_DATA));
-    }
-    // PipeWire client config tree — client.conf (and friends) that
-    // libpipewire reads at startup. Without it, every libpipewire-using
-    // process logs `pw.conf: can't load config client.conf` and fails to
-    // initialise; the mirror is version-locked to the captured library.
-    if let Some(data) = &self.manifest.path_dir_pipewire_data {
-      self
-        .args
-        .bind_ro(&self.path_dir_out.join(data), Path::new(Guest::PATH_DIR_PIPEWIRE_DATA));
-    }
-    // SOF DSP firmware topology — Intel laptops with on-die DSPs.
-    if let Some(topo) = &self.manifest.path_dir_alsa_topology {
-      self
-        .args
-        .bind_ro(&self.path_dir_out.join(topo), Path::new(Guest::PATH_DIR_SOF_TOPOLOGY));
     }
   }
 }

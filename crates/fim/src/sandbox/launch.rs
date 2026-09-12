@@ -305,7 +305,10 @@ impl<'a> Launch<'a> {
 
     let user_env = EnvironmentSlot::to_map(&store.environment().entries().unwrap_or_default());
     let user_ld = user_env.get("LD_LIBRARY_PATH").map(|s| s.as_str());
-    CapsuleBinder::new(args, &manifest, &path_dir_out).apply(enable_gpu, enable_audio, user_ld);
+    let path_dir_upper = self.fim.paths.dir.path_dir_root(&self.fim.name_root_active);
+    CapsuleBinder::new(args, &manifest, &path_dir_out, &path_dir_rootfs, &path_dir_upper)
+      .apply(enable_gpu, enable_audio, user_ld)
+      .context("CAPSULE failed to prepare binds")?;
     Ok(())
   }
 

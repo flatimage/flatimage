@@ -83,23 +83,13 @@ impl Guest {
   pub const PATH_FILE_GROUP: &'static str = "/etc/group";
   /// root's home inside the container.
   pub const PATH_DIR_HOME_ROOT: &'static str = "/root";
-  pub const PATH_DIR_ALSA_DATA: &'static str = "/usr/share/alsa";
-  pub const PATH_DIR_PIPEWIRE_DATA: &'static str = "/usr/share/pipewire";
-  pub const PATH_DIR_SOF_TOPOLOGY: &'static str = "/usr/lib/firmware/intel/sof-tplg";
   /// Mount point for the captured per-arch GPU/audio libs.
   pub const PATH_DIR_FLATCAPSULE_LIBS: &'static str = "/usr/lib/flatcapsule";
-  /// Mount point for the rewritten Vulkan ICD dir.
-  pub const PATH_DIR_VULKAN_ICD: &'static str = "/etc/vulkan/icd.d";
 
   /// `{PATH_DIR_FLATCAPSULE_LIBS}/{tuple}` — one captured-libs mount per
   /// architecture.
   pub fn path_dir_flatcapsule_libs(tuple: &str) -> PathBuf {
     Path::new(Self::PATH_DIR_FLATCAPSULE_LIBS).join(tuple)
-  }
-
-  /// A root-relative manifest path made absolute in the guest.
-  pub fn path_absolute(rel: &Path) -> PathBuf {
-    Path::new(Self::PATH_DIR_ROOT).join(rel)
   }
 }
 
@@ -123,12 +113,10 @@ mod tests {
   }
 
   #[test]
-  fn guest_destinations_pin_the_capsule_and_data_mounts() {
+  fn guest_destinations_pin_the_capsule_mount() {
     assert_eq!(
       Guest::path_dir_flatcapsule_libs("x86_64-linux-gnu"),
       PathBuf::from("/usr/lib/flatcapsule/x86_64-linux-gnu")
     );
-    assert_eq!(Guest::path_absolute(Path::new("etc/alsa/conf.d/99.conf")), PathBuf::from("/etc/alsa/conf.d/99.conf"));
-    assert_eq!(Guest::PATH_DIR_SOF_TOPOLOGY, "/usr/lib/firmware/intel/sof-tplg");
   }
 }
