@@ -17,7 +17,7 @@ This example demonstrates how to run multiple isolated instances of the same Fla
 
 ## Why This Feature is Useful
 
-Each FlatImage binary stores its persistent data in `{BINARY_DIR}/.{BINARY_NAME}.data/`, override it using the `FIM_DIR_DATA` environment variable. This is useful when you want to:
+Each FlatImage binary stores its persistent data in `{BINARY_DIR}/.{BINARY_NAME}.data/`, override it using the `FIM_DIR_DATA` environment variable, or store the same entry with [`fim-env`](../../reference/cmd/env.md); the environment variable wins. This is useful when you want to:
 
 - Store data in a specific location (e.g., external drive)
 - Use the same binary with different configurations

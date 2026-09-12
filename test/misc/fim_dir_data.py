@@ -273,3 +273,161 @@ class TestFimDirData(unittest.TestCase):
     self.assertNotIn("instance2_data", content_1)
     self.assertIn("instance2_data", content_2)
     self.assertNotIn("instance1_data", content_2)
+
+  def test_stored_data_directory_when_env_unset(self):
+    """
+    Test that a FIM_DIR_DATA entry baked with fim-env is used when the
+    variable is absent from the process environment.
+
+    This test:
+    1. Stores FIM_DIR_DATA=<dir_data_1> with fim-env
+    2. Runs without FIM_DIR_DATA in the environment
+    3. Verifies the write lands physically in dir_data_1
+    """
+    out, err, code = run_cmd(self.file_image, "fim-env", "add", f"FIM_DIR_DATA={self.dir_data_1}")
+    self.assertEqual(code, 0, f"Failed to store FIM_DIR_DATA: {err}")
+
+    env = os.environ.copy()
+    if "FIM_DIR_DATA" in env:
+      del env["FIM_DIR_DATA"]
+
+    out, err, code = run_cmd(
+      self.file_image,
+      "fim-exec", "sh", "-c", "mkdir -p /stored_check && echo 'stored_data' > /stored_check/file.txt",
+      env=env
+    )
+    self.assertEqual(code, 0, f"Failed to write file with stored directory: {err}")
+
+    path_file = self.dir_data_1 / "roots" / "debian-bookworm" / "stored_check" / "file.txt"
+    self.assertTrue(path_file.exists(), f"Stored data directory should hold the file at {path_file}")
+
+  def test_environment_overrides_stored(self):
+    """
+    Test that FIM_DIR_DATA in the process environment wins over a stored
+    entry.
+
+    This test:
+    1. Stores FIM_DIR_DATA=<dir_data_1> with fim-env
+    2. Runs with FIM_DIR_DATA=<dir_data_2> in the environment
+    3. Verifies the write lands in dir_data_2 and dir_data_1 stays unused
+    """
+    out, err, code = run_cmd(self.file_image, "fim-env", "add", f"FIM_DIR_DATA={self.dir_data_1}")
+    self.assertEqual(code, 0, f"Failed to store FIM_DIR_DATA: {err}")
+
+    env = os.environ.copy()
+    env["FIM_DIR_DATA"] = str(self.dir_data_2)
+
+    out, err, code = run_cmd(
+      self.file_image,
+      "fim-exec", "sh", "-c", "mkdir -p /override_check && echo 'env_data' > /override_check/file.txt",
+      env=env
+    )
+    self.assertEqual(code, 0, f"Failed to write file with environment directory: {err}")
+
+    path_file = self.dir_data_2 / "roots" / "debian-bookworm" / "override_check" / "file.txt"
+    self.assertTrue(path_file.exists(), f"Environment data directory should hold the file at {path_file}")
+
+    path_dir_stored = self.dir_data_1 / "roots" / "debian-bookworm" / "override_check"
+    self.assertFalse(path_dir_stored.exists(), f"Stored data directory must stay unused at {path_dir_stored}")
+
+  def test_stored_value_expands_fim_dir_self(self):
+    """
+    Test that a stored value expands against the runtime's directory
+    variables: FIM_DIR_DATA=$FIM_DIR_SELF/.app.data.alt resolves next to the
+    binary.
+
+    This test:
+    1. Stores FIM_DIR_DATA=$FIM_DIR_SELF/.app.data.alt with fim-env
+    2. Runs without FIM_DIR_DATA in the environment
+    3. Verifies the write lands in .app.data.alt next to the binary
+    """
+    path_dir_alt = Path(self.file_image).parent / ".app.data.alt"
+    shutil.rmtree(path_dir_alt, ignore_errors=True)
+    self.addCleanup(shutil.rmtree, path_dir_alt, ignore_errors=True)
+
+    out, err, code = run_cmd(self.file_image, "fim-env", "add", "FIM_DIR_DATA=$FIM_DIR_SELF/.app.data.alt")
+    self.assertEqual(code, 0, f"Failed to store FIM_DIR_DATA: {err}")
+
+    env = os.environ.copy()
+    if "FIM_DIR_DATA" in env:
+      del env["FIM_DIR_DATA"]
+
+    out, err, code = run_cmd(
+      self.file_image,
+      "fim-exec", "sh", "-c", "mkdir -p /expand_check && echo 'expanded_data' > /expand_check/file.txt",
+      env=env
+    )
+    self.assertEqual(code, 0, f"Failed to write file with expanded directory: {err}")
+
+    path_file = path_dir_alt / "roots" / "debian-bookworm" / "expand_check" / "file.txt"
+    self.assertTrue(path_file.exists(), f"Expanded data directory should hold the file at {path_file}")
+
+  def test_stored_value_set_but_empty(self):
+    """
+    Test that a stored FIM_DIR_DATA with an empty value aborts the boot with
+    a descriptive error.
+
+    This test:
+    1. Stores FIM_DIR_DATA= (empty) with fim-env
+    2. Runs a command without FIM_DIR_DATA in the environment
+    3. Verifies the failure names the stored value as empty
+    """
+    out, err, code = run_cmd(self.file_image, "fim-env", "add", "FIM_DIR_DATA=")
+    self.assertEqual(code, 0, f"Failed to store FIM_DIR_DATA: {err}")
+
+    env = os.environ.copy()
+    if "FIM_DIR_DATA" in env:
+      del env["FIM_DIR_DATA"]
+
+    out, err, code = run_cmd(self.file_image, "fim-version", env=env)
+    self.assertNotEqual(code, 0, "An empty stored FIM_DIR_DATA must abort the boot")
+    self.assertIn("Stored FIM_DIR_DATA is set but empty", err)
+
+  def test_environment_set_but_empty(self):
+    """
+    Test that FIM_DIR_DATA set to an empty value in the process environment
+    aborts the boot with a descriptive error, taking precedence over any
+    stored entry.
+
+    This test:
+    1. Runs with FIM_DIR_DATA= (empty) in the environment
+    2. Verifies the failure names the environment value as empty
+    """
+    env = os.environ.copy()
+    env["FIM_DIR_DATA"] = ""
+
+    out, err, code = run_cmd(self.file_image, "fim-version", env=env)
+    self.assertNotEqual(code, 0, "An empty FIM_DIR_DATA must abort the boot")
+    self.assertIn("FIM_DIR_DATA is set but empty", err)
+
+  def test_stored_value_removed_falls_back(self):
+    """
+    Test that deleting the stored FIM_DIR_DATA entry restores the default
+    directory next to the binary.
+
+    This test:
+    1. Stores FIM_DIR_DATA=<dir_data_1> with fim-env
+    2. Deletes the entry with fim-env del
+    3. Runs without FIM_DIR_DATA in the environment
+    4. Verifies the write lands in the default .{binary_name}.data directory
+    """
+    out, err, code = run_cmd(self.file_image, "fim-env", "add", f"FIM_DIR_DATA={self.dir_data_1}")
+    self.assertEqual(code, 0, f"Failed to store FIM_DIR_DATA: {err}")
+
+    out, err, code = run_cmd(self.file_image, "fim-env", "del", "FIM_DIR_DATA")
+    self.assertEqual(code, 0, f"Failed to delete FIM_DIR_DATA: {err}")
+
+    env = os.environ.copy()
+    if "FIM_DIR_DATA" in env:
+      del env["FIM_DIR_DATA"]
+
+    out, err, code = run_cmd(
+      self.file_image,
+      "fim-exec", "sh", "-c", "mkdir -p /fallback_check && echo 'fallback_data' > /fallback_check/file.txt",
+      env=env
+    )
+    self.assertEqual(code, 0, f"Failed to write file after deletion: {err}")
+
+    path_dir_default = Path(self.file_image).parent / f".{Path(self.file_image).name}.data"
+    path_file = path_dir_default / "roots" / "debian-bookworm" / "fallback_check" / "file.txt"
+    self.assertTrue(path_file.exists(), f"Default data directory should hold the file at {path_file}")

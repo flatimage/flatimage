@@ -30,6 +30,10 @@
 
 - **dwarfsck / dwarfsextract** - Enabled the DwarFS check and extract tools in the boot binary.
 
+**Environment**
+
+- **Data directory** - `FIM_DIR_DATA` can now be set in `fim-env` to relocate the persistent host data directory: `fim-env add 'FIM_DIR_DATA="$FIM_DIR_SELF"/.app.data.alt'`. The stored value is expanded like every other `fim-env` entry, the process environment takes precedence over it, an empty stored value is rejected with an error, and an unreadable `fim-env` store falls back to the default `.{BINARY_NAME}.data`.
+
 ### Fixed
 
 - **FUSE**:

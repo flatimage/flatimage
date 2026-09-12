@@ -191,7 +191,7 @@ impl FlatImage {
 
     let pid = std::process::id() as i32;
     Env::get("FIM_BIN_SELF").context("Path to self is not defined")?;
-    Exports::apply(&paths.dir, pid, &name_root)?;
+    Exports::apply(&paths.dir, &name_root)?;
 
     Ok(FlatImage {
       pid,

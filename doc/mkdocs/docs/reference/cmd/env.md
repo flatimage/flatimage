@@ -93,6 +93,16 @@ Removes every variable, so the container launches with the environment its root 
 ./app.flatimage fim-env clear
 ```
 
+**Overriding FIM_DIR_DATA**
+
+The `FIM_DIR_DATA` variable selects the data directory of FlatImage. It is shell-expanded at boot against the process environment, which allows the use of `FIM_*` variables, e.g.:
+
+```bash
+./app.flatimage fim-env add 'FIM_DIR_DATA="$FIM_DIR_SELF"/.app.data.alt'
+```
+
+An environment variable wins over the stored entry, and the stored entry wins over the default `.{BINARY_NAME}.data` next to the binary. See [Environment Variables](../environment.md) for every variable FlatImage reads and publishes.
+
 ## Examples
 
 **A Locale and an Editor**

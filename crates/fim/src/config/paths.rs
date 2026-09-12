@@ -3,6 +3,8 @@
 
 use crate::common::{FIM_COMMIT, FIM_TIMESTAMP};
 use crate::internal::env::Env;
+use crate::reserved::environment::EnvironmentSlot;
+use crate::reserved::Store;
 use anyhow::{ensure, Context, Result};
 use fim_derive::Materialize;
 use std::path::{Path, PathBuf};
@@ -15,11 +17,26 @@ fn bin_self() -> Result<PathBuf> {
   Ok(path_bin_self)
 }
 
-/// `FIM_DIR_DATA` override: absent is fine, set-but-empty is an error.
-fn data_override() -> Result<Option<PathBuf>> {
-  match Env::get_opt("FIM_DIR_DATA")? {
+/// Resolves the `FIM_DIR_DATA` override for the data directory: the
+/// process environment's value takes precedence over the `fim-env` entry,
+/// and `None` selects the default `.{BINARY_NAME}.data`. An empty value is
+/// an error from either source; an unreadable store counts as no entry.
+fn data_override(path_bin_self: &Path) -> Result<Option<PathBuf>> {
+  if let Some(value) = Env::get_opt("FIM_DIR_DATA")? {
+    ensure!(!value.is_empty(), "FIM_DIR_DATA is set but empty");
+    return Ok(Some(PathBuf::from(value)));
+  }
+  let store = Store::new(path_bin_self);
+  let variables = match store.environment().entries() {
+    Ok(entries) => EnvironmentSlot::to_map(&entries),
+    Err(error) => {
+      log::debug!("Could not read the fim-env store for FIM_DIR_DATA: {error:#}");
+      return Ok(None);
+    }
+  };
+  match variables.get("FIM_DIR_DATA") {
     Some(value) => {
-      ensure!(!value.is_empty(), "FIM_DIR_DATA is set but empty");
+      ensure!(!value.is_empty(), "Stored FIM_DIR_DATA is set but empty");
       Ok(Some(PathBuf::from(value)))
     }
     None => Ok(None),
@@ -97,11 +114,23 @@ pub struct Dir {
 }
 
 impl Dir {
-  /// Computes the full topology from `FIM_BIN_SELF` (+ the optional
-  /// `FIM_DIR_DATA` override) and the build stamps. Pure: derives paths
-  /// without touching the filesystem.
+  /// Computes the full topology from `FIM_BIN_SELF` (+ the `FIM_DIR_DATA`
+  /// override) and the build stamps. The runtime's directory variables are
+  /// published during construction, before the override is resolved, so a
+  /// stored `FIM_DIR_DATA` expands against them.
   pub fn new() -> Result<Dir> {
-    Dir::from_parts(&bin_self()?, data_override()?)
+    let path_bin_self = bin_self()?;
+    let dir = Dir::from_parts(&path_bin_self, None)?;
+    Env::set("FIM_DIR_SELF", dir.path_dir_self.to_string_lossy());
+    Env::set("FIM_DIR_GLOBAL", dir.path_dir_global.to_string_lossy());
+    Env::set("FIM_DIR_APP", dir.path_dir_app.to_string_lossy());
+    Env::set("FIM_DIR_APP_BIN", dir.path_dir_app_bin.to_string_lossy());
+    Env::set("FIM_DIR_APP_SBIN", dir.path_dir_app_sbin.to_string_lossy());
+    Env::set("FIM_DIR_INSTANCE", dir.path_dir_instance.to_string_lossy());
+    Env::set("FIM_PID", std::process::id().to_string());
+    Env::set("FIM_DIR_RUNTIME", dir.path_dir_runtime.to_string_lossy());
+    Env::set("FIM_DIR_RUNTIME_HOST", dir.path_dir_runtime_host.to_string_lossy());
+    Dir::from_parts(&path_bin_self, data_override(&path_bin_self)?)
   }
 
   /// Pure derivation from explicit inputs (the testable core of
@@ -294,7 +323,7 @@ impl Paths {
   /// Compute every path from `FIM_BIN_SELF` and the process ID.
   pub(super) fn new() -> Result<Paths> {
     let path_bin_self = bin_self()?;
-    let dir = Dir::from_parts(&path_bin_self, data_override()?)?;
+    let dir = Dir::new()?;
     let file = File {
       path_file_bashrc: dir.path_dir_instance.join("bashrc"),
       path_file_passwd: dir.path_dir_instance.join("passwd"),

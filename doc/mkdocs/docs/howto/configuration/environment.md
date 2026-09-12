@@ -117,6 +117,26 @@ USER=foo ./app.flatimage fim-exec sh -c 'echo $USER'
 # Output: bar
 ```
 
+### Define the Data Directory Location
+
+To change the persistent data directory of FlatImage, store `FIM_DIR_DATA` with `fim-env add`:
+
+```bash
+./app.flatimage fim-env add 'FIM_DIR_DATA=/srv/appdata'
+```
+
+Another alternative is to set `FIM_DIR_DATA` explicitly, which overrides the `fim-env` stored value.
+
+```bash
+FIM_DIR_DATA=/mnt/usb/appdata ./app.flatimage fim-exec sh -c 'pwd'
+```
+
+It is also possible to use a path relative to the directory of the application, so moving the FlatImage moves the data directory with it.
+
+```bash
+./app.flatimage fim-env add 'FIM_DIR_DATA="$FIM_DIR_SELF"/.app.data.alt'
+```
+
 ## Variable Expansion and Expressions
 
 FlatImage expands the baked `fim-env` values with `wordexp` **on the host, each
