@@ -98,6 +98,7 @@ from cli.root.recovery import TestFimRootRecovery
 from cli.root.idempotency import TestFimRootIdempotency
 from cli.root.multi_commit import TestFimRootMultiCommit
 from cli.root.incremental import TestFimRootIncremental
+from cli.root.fim_root import TestFimRootOverride
 
 # Unshare tests
 from cli.unshare.add import TestFimUnshareAdd
@@ -208,6 +209,7 @@ def suite():
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootIdempotency))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootMultiCommit))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootIncremental))
+  suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimRootOverride))
   # Unshare tests
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareAdd))
   suite.addTest(unittest.TestLoader().loadTestsFromTestCase(TestFimUnshareSet))
