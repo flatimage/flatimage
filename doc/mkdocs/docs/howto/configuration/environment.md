@@ -137,6 +137,16 @@ It is also possible to use a path relative to the directory of the application, 
 ./app.flatimage fim-env add 'FIM_DIR_DATA="$FIM_DIR_SELF"/.app.data.alt'
 ```
 
+### Select the Root System
+
+A FlatImage may carry several root systems, with one of them active. To run the application on another one without changing the active root, set `FIM_ROOT` to the root's name, as `fim-root system list` prints it:
+
+```bash
+FIM_ROOT=alpine-v3.21 ./app.flatimage fim-exec cat /etc/os-release
+```
+
+See the command [reference](../../reference/cmd/env.md) for how the variable resolves.
+
 ## Variable Expansion and Expressions
 
 FlatImage expands the baked `fim-env` values with `wordexp` **on the host, each

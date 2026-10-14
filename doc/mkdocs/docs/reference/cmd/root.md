@@ -69,7 +69,7 @@ $ ./app.flatimage fim-root system list --format=json
 
 **Using a Root System**
 
-Takes the name of an installed root, as printed by `list`, and makes it the active one, so the next launch runs the container on it. A name the image does not carry is refused: `Root '<name>' does not exist`.
+Takes the name of an installed root, as printed by `list`, and makes it the active one, so the next launch runs the container on it. Every later launch runs on it, unless overriden by `FIM_ROOT`. A name the image does not carry is refused: `Root '<name>' does not exist`.
 
 ```bash
 ./app.flatimage fim-root system use alpine-v3.21
@@ -88,6 +88,16 @@ root.system.show=debian-bookworm
 $ ./app.flatimage fim-root system show --format=json
 "debian-bookworm"
 ```
+
+**One-Shot Root Overriding**
+
+Runs on another installed root, leaving the stored active root unchanged. `FIM_ROOT` names the root the way `list` prints it:
+
+```bash
+FIM_ROOT=alpine-v3.21 ./app.flatimage fim-exec cat /etc/os-release
+```
+
+An empty `FIM_ROOT` is refused.
 
 ## Examples
 

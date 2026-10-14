@@ -23,7 +23,7 @@ $ ./app.flatimage fim-version
 version.tag=v2.0.1
 ```
 
-`--format=plain` prints the whole metadata: the tag, the commit and timestamp of the build, the active root system, and every embedded tool with its version, source and license.
+`--format=plain` prints the whole metadata: the tag, the commit and timestamp of the build, the root system this instance resolved, and every embedded tool with its version, source and license.
 
 ```bash
 $ ./app.flatimage fim-version --format=plain

@@ -76,6 +76,7 @@ The config module is the **central configuration object** that contains all runt
 
 - Define all filesystem paths
 - Configure logging for all subsystems
+- Resolve the active root
 - Read flags from reserved space
 - Resolve the overlay backend
 - Gather the layer stack
@@ -317,7 +318,8 @@ sequenceDiagram
     Boot->>Boot: Relocate to /tmp (extract tools, re-exec)
     Boot->>Config: Create configuration
 
-    Config->>Reserved: Read flags (casefold, notify), overlay type, active root
+    Config->>Config: Resolve the active root (FIM_ROOT or reserved space)
+    Config->>Reserved: Read flags (casefold, notify), overlay type
     Reserved-->>Config: Return settings
 
     Config->>Config: Gather layer stack, create data-dir skeleton

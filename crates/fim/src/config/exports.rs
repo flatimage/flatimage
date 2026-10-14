@@ -44,6 +44,7 @@ impl Exports {
 
     Env::set("PATH", segments.join(":"));
     Env::set("FIM_DIR_LAYERS", dir.path_dir_host_data_layers.to_string_lossy());
+    Env::set("FIM_ROOT", name_root);
     Env::set("FIM_ROOT_ACTIVE", name_root);
     Env::set("FIM_DIR_DATA", dir.path_dir_host_data.to_string_lossy());
     Ok(())

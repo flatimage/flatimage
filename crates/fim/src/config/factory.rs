@@ -12,6 +12,7 @@ use crate::internal::env::Env;
 use crate::internal::fs::Fs;
 use crate::layer::stack::Layers;
 use crate::portal::daemon::{Daemon, Mode};
+use crate::reserved::environment::EnvironmentSlot;
 use crate::reserved::Store;
 use anyhow::{ensure, Context, Result};
 use fim_derive::Materialize;
@@ -147,13 +148,7 @@ impl FlatImage {
     paths.dir.materialize()?;
     let store = Store::new(&paths.bin.path_bin_self);
 
-    // The active root name lives in reserved space; its directory under
-    // `host_data/roots/` is recreated if missing (e.g. after a data
-    // wipe).
-    let name_root = store
-      .root()
-      .read()
-      .context("Failed to read the active root from reserved space")?;
+    let name_root = Self::root_resolve(&store)?;
 
     // An empty name means no root is configured yet — valid here, since
     // admin commands run without one; the executor is the gate that
@@ -201,6 +196,34 @@ impl FlatImage {
       config,
       paths,
     })
+  }
+
+  /// Resolves the active root name: the `FIM_ROOT` process variable, then the
+  /// entry in the environment slot, then the name in active root reserved
+  /// space.
+  fn root_resolve(store: &Store) -> Result<String> {
+    // Environment
+    if let Some(value) = Env::get_opt("FIM_ROOT")? {
+      ensure!(!value.is_empty(), "FIM_ROOT is set but empty");
+      return Ok(value);
+    }
+    // Environment store
+    match store.environment().entries() {
+      Ok(entries) => {
+        if let Some(value) = EnvironmentSlot::to_map(&entries).get("FIM_ROOT").cloned() {
+          ensure!(!value.is_empty(), "Stored FIM_ROOT is set but empty");
+          return Ok(value);
+        }
+      }
+      Err(error) => {
+        log::debug!("Could not read the fim-env store for FIM_ROOT: {error:#}");
+      }
+    }
+    // Root store
+    store
+      .root()
+      .read()
+      .context("Failed to read the active root from reserved space")
   }
 }
 

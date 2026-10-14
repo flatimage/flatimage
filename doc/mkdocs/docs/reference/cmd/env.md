@@ -95,13 +95,37 @@ Removes every variable, so the container launches with the environment its root 
 
 **Overriding FIM_DIR_DATA**
 
-The `FIM_DIR_DATA` variable selects the data directory of FlatImage. It is shell-expanded at boot against the process environment, which allows the use of `FIM_*` variables, e.g.:
+The `FIM_DIR_DATA` variable selects the data directory of FlatImage:
 
 ```bash
 ./app.flatimage fim-env add 'FIM_DIR_DATA="$FIM_DIR_SELF"/.app.data.alt'
 ```
 
-An environment variable wins over the stored entry, and the stored entry wins over the default `.{BINARY_NAME}.data` next to the binary. See [Environment Variables](../environment.md) for every variable FlatImage reads and publishes.
+The order of precedence is defined as follows:
+
+- The process environment value of `FIM_DIR_DATA`.
+- The stored `fim-env` value of `FIM_DIR_DATA`, shell-expanded at launch.
+- The default `.{BINARY_NAME}.data` directory next to the binary.
+
+An empty value in the process environment or in the stored entry yields an error.
+
+See [Environment Variables](../environment.md) for every variable FlatImage reads and publishes.
+
+**Overriding FIM_ROOT**
+
+The `FIM_ROOT` variable is an override for the default root system:
+
+```bash
+./app.flatimage fim-env add 'FIM_ROOT=alpine-v3.21'
+```
+
+The order of precedence is defined as follows:
+
+- The process environment value of `FIM_ROOT`, a name as `fim-root system list` prints it.
+- The stored `fim-env` value of `FIM_ROOT`, shell-expanded at launch.
+- The active root name stored in reserved space by the `fim-root system use` command.
+
+An empty value in the process environment or in the stored entry is an error.
 
 ## Examples
 

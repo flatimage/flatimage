@@ -18,6 +18,7 @@ FlatImage uses environment variables as to override settings, configures behavio
 | `FIM_OPTIONS` | Boot input | Colon-separated active options. |
 | `FIM_COMPRESSION_LEVEL` | Boot input | DwarFS compression level. |
 | `FIM_LAYERS` | Boot input | Colon-separated list of extra layer files or directories. |
+| `FIM_ROOT` | Boot input / Published | Name of the selected root system to boot |
 | `FIM_INSTANCE_TIMEOUT` | Boot input | Seconds the startup busy-check waits for another instance sharing the data directory to exit. |
 | `UID` | Identity | Numeric user ID for the synthetic `/etc/passwd` sandbox user. |
 | `GID` | Identity | Numeric group ID for the sandbox user. |
@@ -29,7 +30,7 @@ FlatImage uses environment variables as to override settings, configures behavio
 | `FIM_COMMIT` | Published (build metadata) | Short git commit hash baked at build time. |
 | `FIM_TIMESTAMP` | Published (build metadata) | Build timestamp in `YYYYMMDDHHMMSS`. |
 | `FIM_PID` | Published (instance identity) | PID of the launching FlatImage process. |
-| `FIM_ROOT_ACTIVE` | Published (instance identity) | Active root system name (e.g. `debian-bookworm`). |
+| `FIM_ROOT_ACTIVE` | Published (instance identity) | Root system this instance runs on |
 | `FIM_OFFSET` | Published (instance identity) | Byte offset at which the reserved region begins inside the binary. |
 | `FIM_DIR_SELF` | Published (directory layout) | Directory holding the binary (`dirname $FIM_BIN_SELF`). |
 | `FIM_DIR_GLOBAL` | Published (directory layout) | Shared root for all FlatImage instances on the host. |
