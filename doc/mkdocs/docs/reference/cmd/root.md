@@ -32,6 +32,14 @@ The `install` command names the distribution to install with the `--from` argume
 
 An install into an image that already carries layers is incremental: the resolver is given a view of the roots the image already has, so it adds to a distribution rather than rebuilding it.
 
+**The Resolver Cache**
+
+FlatRoot keeps the package index and the downloaded packages in the image's data directory, under `flatroot/cache/`. A `FLATROOT_CACHE_HOME` the caller sets replaces that directory, which lets one cache serve several images:
+
+```bash
+FLATROOT_CACHE_HOME=/srv/app.cache ./app.flatimage fim-root builder --from debian:bookworm install bash
+```
+
 ### System Management
 
 ```txt

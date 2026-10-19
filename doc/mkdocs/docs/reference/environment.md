@@ -21,6 +21,7 @@ FlatImage uses environment variables as to override settings, configures behavio
 | `FIM_LAYERS` | Boot input | Colon-separated list of extra layer files or directories. |
 | `FIM_ROOT` | Boot input / Published | Name of the selected root system to boot |
 | `FIM_INSTANCE_TIMEOUT` | Boot input | Seconds the startup busy-check waits for another instance sharing the data directory to exit. |
+| `FLATROOT_CACHE_HOME` | flatroot hand-off | Cache directory handed to flatroot |
 | `UID` | Identity | Numeric user ID for the synthetic `/etc/passwd` sandbox user. |
 | `GID` | Identity | Numeric group ID for the sandbox user. |
 | `USER` | Identity / Published | Username written into `/etc/passwd` and re-exported into the sandbox. |
