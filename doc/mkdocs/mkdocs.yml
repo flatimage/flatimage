@@ -39,6 +39,7 @@ nav:
       - fim-overlay: reference/cmd/overlay.md
       - fim-perms: reference/cmd/perms.md
       - fim-root: reference/cmd/root.md
+      - fim-sandbox: reference/cmd/sandbox.md
       - fim-unshare: reference/cmd/unshare.md
       - fim-version: reference/cmd/version.md
     - Configuration:

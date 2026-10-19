@@ -15,6 +15,7 @@ FlatImage uses environment variables as to override settings, configures behavio
 | `FIM_MAIN_OFFSET` | Boot input | Diagnostic flag: if set to any value, the boot relocator prints the byte offset where the reserved region begins and exits 0. |
 | `FIM_DIR_DATA` | Boot input / Published | Override location of the persistent host data directory. |
 | `FIM_OVERLAY` | Boot input | Override the overlay backend for this invocation. |
+| `FIM_SANDBOX` | Boot input | Override the execution mode for this invocation |
 | `FIM_OPTIONS` | Boot input | Colon-separated active options. |
 | `FIM_COMPRESSION_LEVEL` | Boot input | DwarFS compression level. |
 | `FIM_LAYERS` | Boot input | Colon-separated list of extra layer files or directories. |

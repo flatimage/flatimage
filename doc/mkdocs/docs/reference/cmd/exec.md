@@ -6,7 +6,9 @@ tags:
 
 # Execute Commands
 
-`fim-exec` runs a program inside the container. The layers are mounted, the permissions and bindings are applied, the desktop integration is brought in line with the stored configuration, and the program runs in that sandbox. The program comes from the command line rather than from the [boot command](./boot.md).
+`fim-exec` runs a program in the [execution mode](./sandbox.md) the image stores: inside the container under `bwrap`, directly on the host under `none`. The layers are mounted, the permissions and bindings are applied, the desktop integration is brought in line with the stored configuration, and the program runs in that sandbox. The program comes from the command line rather than from the [boot command](./boot.md).
+
+Under `none` there is no sandbox to bind anything into: the program runs as the host user, with the host filesystem, and the permission set plays no part.
 
 ## Usage
 

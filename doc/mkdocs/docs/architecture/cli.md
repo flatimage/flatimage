@@ -78,6 +78,7 @@ The verbs used across all grammars have crisp, non-overlapping meanings. Verbs a
     | `fim-capsule` | Collection | `add` / `del` / `set` / `list` / `clear` |
     | `fim-boot` | Item | `set` / `show` / `clear` |
     | `fim-overlay` | Item | `set` / `show` / `clear` |
+    | `fim-sandbox` | Item | `set` / `show` / `clear` |
     | `fim-version` | Ad-hoc | `--format=<plain\|short\|json>` |
     | `fim-desktop manifest` | Item (sub-command) | `set` / `show` / `clear` |
     | `fim-desktop integrations` | Item (sub-command) | `set` / `show` / `clear` |
@@ -331,6 +332,20 @@ fim-boot clear                       # back to bash
 fim-overlay set overlayfs
 fim-overlay show
 fim-overlay clear                    # revert to builtin
+```
+
+### Selecting the execution mode
+
+<span class="md-tag" markdown>:octicons-tag-24: Item</span>
+
+`fim-sandbox` chooses whether an execution runs the program inside bubblewrap or on the host. The choices are `none` or `bwrap`.
+
+`bwrap` is the default value and `clear` restores it. `none` skips the sandbox entirely: no binds, no namespaces, and the program's `/` is the host's. It therefore needs a host-side filesystem merge, so `builtin` falls back to `unionfs` with a warning. With no layers the merge is skipped and the root stays in the upper directory.
+
+```bash
+fim-sandbox set none
+fim-sandbox show                     # sandbox.show=none
+fim-sandbox clear                    # back to bwrap
 ```
 
 ### Configuring runtime options

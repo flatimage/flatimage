@@ -6,7 +6,7 @@ tags:
 
 # Configure Default Command
 
-The boot command is what a FlatImage runs when it is executed with no `fim-*` command of its own — the program that makes the file behave like the application it carries, rather than like a container. An image with no boot command configured opens an interactive `bash` shell inside the container.
+The boot command is what a FlatImage runs when it is executed with no `fim-*` command of its own — the program that makes the file behave like the application it carries, rather than like a container. An image with no boot command configured opens an interactive `bash` shell inside the container. It runs in the [execution mode](./sandbox.md) the image stores, so under `none` it starts on the host instead.
 
 ## Commands
 
