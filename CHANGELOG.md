@@ -11,6 +11,10 @@
     - **audio** - Inject the host's audio userspace stack (libpulse/libasound/libpipewire clients and the ALSA bridge plugins).
     - Capsules layer on top of the matching permission (`gpu`/`audio`): the permission opens the device nodes and sockets, the capsule brings the userspace libraries.
 - **fim-options** - Toggle runtime options (`casefold`, `notify`, `all`), consolidating the former `fim-casefold` and `fim-notify` commands.
+- **fim-sandbox** - Select how an execution runs the boot program, with `set`, `show` and `clear`:
+    - **bwrap** - Run the program inside the sandbox
+    - **none** - Run the program on the host
+    - `FIM_SANDBOX` overrides the stored mode for a single invocation.
 - **fim-layer mount** - Manage per-layer mountpoints, addressed by the layer's content hash:
     - **set** - `fim-layer mount set <sha256> /opt/game` points an included layer at an absolute container path.
     - **del** - Remove a layer's mountpoint.
@@ -25,6 +29,7 @@
 **Multi-Root System**
 
 - Hold several distribution roots side by side with a default root selected by name.
+- **Root override** - `FIM_ROOT` selects an existing filesystem root, leaving the stored active root unchanged. It resolves from the process environment, then from the `fim-env` store, then from the active root, and an empty value is refused.
 
 **Boot**
 
@@ -108,7 +113,7 @@
 - **fim-casefold** and **fim-notify** - Folded into `fim-options`.
 - **`fim-version short|full|deps`** - Positional verbs replaced by `--format`.
 - **Environment variables**:
-    - `FIM_ROOT` - Use `fim-exec --uid/--gid`.
+    - `FIM_ROOT` (as the `fim-exec` uid/gid toggle) - Use `fim-exec --uid/--gid`.
     - `FIM_CASEFOLD` - Use `FIM_OPTIONS`.
     - `FIM_DIST` - Replaced by `FIM_ROOT_ACTIVE` to work with the multi-root system.
 - **Per-distro release artifacts** - Replaced by `core-<arch>.flatimage`.
