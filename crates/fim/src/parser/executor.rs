@@ -45,6 +45,7 @@ impl Command {
       Command::Boot(cmd) => cmd.run(fim),
       Command::Instance(cmd) => cmd.run(fim),
       Command::Overlay(cmd) => cmd.run(fim),
+      Command::Sandbox(cmd) => cmd.run(fim),
       Command::Unshare(cmd) => cmd.run(fim),
       Command::Version(cmd) => cmd.run(),
       Command::Run(cmd) => cmd.run(fim),

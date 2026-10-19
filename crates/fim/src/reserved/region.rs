@@ -122,6 +122,7 @@ pub mod layout {
   pub const DESKTOP_MIMETYPE: Region = DESKTOP_ENTRY.then(4 * KIB);
   pub const CAPSULES: Region = DESKTOP_MIMETYPE.then(8);
   pub const LAYER_KINDS: Region = CAPSULES.then(64 * KIB);
+  pub const SANDBOX: Region = LAYER_KINDS.then(1);
 }
 
 // Compile-time check that the layout fits the reserved region.

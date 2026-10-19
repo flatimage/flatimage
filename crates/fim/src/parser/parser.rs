@@ -31,6 +31,7 @@ enum FimCommand {
   Boot,
   Instance,
   Overlay,
+  Sandbox,
   Unshare,
   Version,
   Help,
@@ -71,6 +72,7 @@ impl Command {
       FimCommand::Boot => Ok(Command::Boot(CmdBoot::parse(&mut tokens)?)),
       FimCommand::Instance => Ok(Command::Instance(CmdInstance::parse(&mut tokens)?)),
       FimCommand::Overlay => Ok(Command::Overlay(CmdOverlay::parse(&mut tokens)?)),
+      FimCommand::Sandbox => Ok(Command::Sandbox(CmdSandbox::parse(&mut tokens)?)),
       FimCommand::Unshare => Ok(Command::Unshare(CmdUnshare::parse(&mut tokens)?)),
       FimCommand::Version => Ok(Command::Version(CmdVersion::parse(&mut tokens)?)),
       FimCommand::Help => {

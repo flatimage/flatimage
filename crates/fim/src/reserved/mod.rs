@@ -14,6 +14,7 @@ pub mod overlay;
 pub mod permissions;
 pub mod region;
 pub mod root;
+pub mod sandbox;
 pub mod slot;
 pub mod store;
 pub mod unshare;

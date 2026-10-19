@@ -5,12 +5,14 @@ use crate::config::{FlatImage, Fuse, Guest, Host, Portal};
 use crate::filesystems::controller::Controller;
 use crate::filesystems::registry::Registry;
 use crate::internal::env::Env;
+use crate::internal::fs::DirGuard;
 use crate::internal::payload::Payload;
 use crate::internal::process::Subprocess;
 use crate::portal;
 use crate::reserved::capsules::Capsule;
 use crate::reserved::environment::EnvironmentSlot;
 use crate::reserved::overlay::OverlayType;
+use crate::reserved::sandbox::Sandbox;
 use crate::reserved::unshare::Unshare;
 use crate::reserved::Store;
 use crate::sandbox::args::BwrapArgs;
@@ -52,6 +54,12 @@ impl<'a> Launch<'a> {
   /// with the builtin overlay the whole mount-and-assemble sequence
   /// retries once with unionfs.
   pub fn start(&mut self, program: &Path, args: &[String]) -> Result<i32> {
+    let sandbox = Store::new(&self.fim.paths.bin.path_bin_self).sandbox().resolve()?;
+    if sandbox == Sandbox::None && self.fim.config.fuse.overlay_type == OverlayType::Builtin {
+      log::warn!("sandbox 'none' cannot merge inside the sandbox, falling back to unionfs");
+      self.fim.config.fuse.overlay_type = OverlayType::Unionfs;
+    }
+
     {
       let store = Store::new(&self.fim.paths.bin.path_bin_self);
       let reconciler = crate::desktop::Reconciler::new(&store, &self.fim.paths.scratch, self.fim.flags.is_notify);
@@ -73,12 +81,14 @@ impl<'a> Launch<'a> {
     // controller drops first (unmount + janitor SIGTERM), then the guard
     // removes work/<pid>. The registry itself stays inside the block: it
     // borrows the config, which the lifecycle later mutates.
-    let _registration = {
+    let _registration = if sandbox == Sandbox::Bwrap {
       let registry = Registry::new(&self.fim.paths.dir);
       let registration = registry.register()?;
       registry.wait_idle_env()?;
       registry.sweep();
-      registration
+      Some(registration)
+    } else {
+      None
     };
 
     if self.fim.flags.is_casefold && self.fim.config.fuse.overlay_type == OverlayType::Builtin {
@@ -87,6 +97,14 @@ impl<'a> Launch<'a> {
     }
 
     self.fim.logs.materialize()?;
+
+    if sandbox == Sandbox::None {
+      self.fim.config.fuse.path_dir_work = self.fim.paths.scratch.path_dir_work();
+    }
+    let _work = match sandbox {
+      Sandbox::Bwrap => None,
+      Sandbox::None => Some(DirGuard::create(&self.fim.config.fuse.path_dir_work)?),
+    };
 
     // One iteration per overlay backend: the second iteration exists
     // only for the SYS_mount fallback onto unionfs, which RunOutcome
@@ -98,6 +116,21 @@ impl<'a> Launch<'a> {
       // active root — feeds the root overlay; this list drives root
       // resolution and the overlay assembly.
       let layers_mounted = self.fim.config.fuse.paths_overlay_lower(&self.fim.name_root_active);
+
+      if sandbox == Sandbox::None {
+        let store = Store::new(&self.fim.paths.bin.path_bin_self);
+        let mut command = Command::new(program);
+        command.args(args);
+        for entry in store.environment().entries().unwrap_or_default() {
+          if let Some((key, value)) = entry.split_once('=') {
+            command.env(key, value);
+          }
+        }
+        let code = Subprocess::run(&mut command);
+        drop(controller);
+        return code;
+      }
+
       let bwrap_args = self.assemble(&layers_mounted)?;
 
       let _hb_host = portal::heartbeat::Heartbeat::start(&self.fim.config.daemon.host.path_fifo_heartbeat)?;

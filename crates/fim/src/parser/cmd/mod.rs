@@ -15,5 +15,6 @@ mod overlay;
 mod perms;
 mod root;
 mod run;
+mod sandbox;
 mod unshare;
 mod version;

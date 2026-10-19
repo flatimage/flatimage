@@ -15,16 +15,16 @@ impl CmdRun {
   /// launch lifecycle may mutate the fuse configuration (casefold and
   /// bwrap SYS_mount fallbacks switch the overlay backend).
   pub fn run(self, fim: &mut FlatImage) -> Result<i32> {
-    let b = Store::new(&fim.paths.bin.path_bin_self)
+    let boot = Store::new(&fim.paths.bin.path_bin_self)
       .boot()
       .read()
       .context("Failed to read boot configuration")?;
-    let program = if b.program.is_empty() {
+    let program = if boot.program.is_empty() {
       PathBuf::from("bash")
     } else {
-      PathBuf::from(Env::expand(&b.program).unwrap_or(b.program))
+      PathBuf::from(Env::expand(&boot.program).unwrap_or(boot.program))
     };
-    let mut args = b.args;
+    let mut args = boot.args;
     args.extend_from_slice(&self.args);
     Launch::new(fim, None, None).start(&program, &args)
   }

@@ -172,6 +172,23 @@ impl Fs {
   }
 }
 
+/// A directory that is removed when the guard drops.
+pub struct DirGuard(PathBuf);
+
+impl DirGuard {
+  /// Create `path` and its parents, returning the guard that removes it.
+  pub fn create(path: &Path) -> Result<DirGuard> {
+    Fs::create_directories(path)?;
+    Ok(DirGuard(path.to_path_buf()))
+  }
+}
+
+impl Drop for DirGuard {
+  fn drop(&mut self) {
+    let _ = Fs::remove_directories(&self.0);
+  }
+}
+
 /// Error context naming the path and its owning uid — the uid tells a user
 /// why a leftover from a root run cannot be removed without root.
 fn context_owner(path: &Path, meta: &std::fs::Metadata) -> String {

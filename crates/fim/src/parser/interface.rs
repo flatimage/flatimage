@@ -9,6 +9,7 @@ use crate::reserved::desktop::manifest::IntegrationItem;
 use crate::reserved::options::Option_ as RuntimeOption;
 use crate::reserved::overlay::OverlayType;
 use crate::reserved::permissions::Permission;
+use crate::reserved::sandbox::Sandbox;
 use crate::reserved::unshare::Unshare;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -130,6 +131,12 @@ pub enum CmdOverlay {
   Show { format: Option<Format> },
 }
 
+pub enum CmdSandbox {
+  Clear,
+  Set(Sandbox),
+  Show { format: Option<Format> },
+}
+
 pub enum CmdUnshare {
   Add(BTreeSet<Unshare>),
   Clear,
@@ -162,6 +169,7 @@ pub enum Command {
   Boot(CmdBoot),
   Instance(CmdInstance),
   Overlay(CmdOverlay),
+  Sandbox(CmdSandbox),
   Unshare(CmdUnshare),
   Version(CmdVersion),
   /// Bare invocation (no `fim-*` subcommand) — run the boot program.

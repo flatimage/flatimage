@@ -286,6 +286,11 @@ impl Scratch {
   pub fn path_file_icon_download(&self, extension: &str) -> PathBuf {
     self.path_dir_tmp.join(format!("icon-download-{}{extension}", self.pid))
   }
+
+  /// `work-{pid}`: the overlayfs work directory of a launch
+  pub fn path_dir_work(&self) -> PathBuf {
+    self.path_dir_tmp.join(format!("work-{}", self.pid))
+  }
 }
 
 /// Artifact names over caller-supplied directories.
@@ -424,6 +429,7 @@ mod tests {
     assert_eq!(s.path_file_icon_resized(), PathBuf::from("/data/tmp/icon-resized-9.png"));
     assert_eq!(s.path_file_icon("svg"), PathBuf::from("/data/tmp/icon-9.svg"));
     assert_eq!(s.path_file_icon_download(".png"), PathBuf::from("/data/tmp/icon-download-9.png"));
+    assert_eq!(s.path_dir_work(), PathBuf::from("/data/tmp/work-9"));
   }
 
   #[test]

@@ -15,7 +15,7 @@ impl Help {
             .with_description("See usage details for specified command")
             .with_usage("fim-help <cmd>")
             .with_args(&[("cmd", "Name of the command to display help details")])
-            .with_note("Available commands: fim-{bind,boot,capsule,desktop,env,exec,instance,layer,options,overlay,perms,root,unshare,version}")
+            .with_note("Available commands: fim-{bind,boot,capsule,desktop,env,exec,instance,layer,options,overlay,perms,root,sandbox,unshare,version}")
             .with_example("fim-help bind")
             .into_string()
   }
@@ -35,6 +35,7 @@ impl Help {
       "overlay" => Some(overlay_usage()),
       "perms" => Some(perms_usage()),
       "root" => Some(root_usage()),
+      "sandbox" => Some(sandbox_usage()),
       "unshare" => Some(unshare_usage()),
       "version" => Some(version_usage()),
       _ => None,
@@ -332,6 +333,22 @@ fn overlay_usage() -> String {
     .with_args(&[("show", "Shows the current overlay filesystem")])
     .with_usage("fim-overlay <clear>")
     .with_args(&[("clear", "Reverts the overlay backend to the built-in default (builtin)")])
+    .into_string()
+}
+
+fn sandbox_usage() -> String {
+  HelpEntry::new("fim-sandbox")
+    .with_description("Select how a bare execution runs the boot program")
+    .with_usage("fim-sandbox <clear>")
+    .with_args(&[("clear", "Returns to running the boot program inside bubblewrap")])
+    .with_usage("fim-sandbox <set> <none|bwrap>")
+    .with_args(&[
+      ("set", "Sets how a bare execution runs the boot program"),
+      ("none", "Runs the boot program on the host"),
+      ("bwrap", "Runs the boot program inside bubblewrap (default)"),
+    ])
+    .with_usage("fim-sandbox <show>")
+    .with_args(&[("show", "Shows the stored sandbox mode")])
     .into_string()
 }
 

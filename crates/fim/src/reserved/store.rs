@@ -14,6 +14,7 @@ use super::options::{self, Option_};
 use super::overlay::OverlaySlot;
 use super::permissions::{self, Permission};
 use super::root::RootSlot;
+use super::sandbox::SandboxSlot;
 use super::unshare::{self, Unshare};
 use crate::internal::env::Env;
 use anyhow::{anyhow, Result};
@@ -102,6 +103,11 @@ impl Store {
   /// The active-root-name slot.
   pub fn root(&self) -> RootSlot<'_> {
     RootSlot::new(&self.path)
+  }
+
+  /// The sandbox-selector byte.
+  pub fn sandbox(&self) -> SandboxSlot<'_> {
+    SandboxSlot::new(&self.path)
   }
 
   /// The ledger of each layer's kind and mountpoint.
