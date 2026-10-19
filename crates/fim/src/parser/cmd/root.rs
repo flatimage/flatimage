@@ -132,10 +132,12 @@ impl CmdRoot {
           Env::get("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())
         );
         let mut command = ProcCommand::new(&fim.paths.bin.path_bin_flatroot);
-        command
-          .args(&args)
-          .env("PATH", env_path)
-          .env("FLATROOT_CACHE_HOME", &fim.paths.dir.path_dir_host_data_flatroot_cache);
+        command.args(&args).env("PATH", env_path);
+        // A cache directory the caller names wins; the image's own cache
+        // applies when the caller names none.
+        if Env::get_opt("FLATROOT_CACHE_HOME")?.is_none() {
+          command.env("FLATROOT_CACHE_HOME", &fim.paths.dir.path_dir_host_data_flatroot_cache);
+        }
         if let Some(out) = &install_output {
           command.env("FLATROOT_ARG_INSTALL_OUTPUT", out);
         }
