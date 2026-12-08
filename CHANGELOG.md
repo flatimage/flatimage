@@ -24,12 +24,12 @@
 **Layers**
 
 - **Mounted layers** - `fim-layer stack add --mount=/opt/game ./game.layer` appends a layer and grafts its content into the active root at `/opt/game`.
-- **Layer identity** - Every layer appended into the binary is recorded with its SHA-256 content hash and a kind.
+- **Layer identity** - The binary records every appended layer with its SHA-256 content hash and a kind.
 
 **Multi-Root System**
 
-- Hold several distribution roots side by side with a default root selected by name.
-- **Root override** - `FIM_ROOT` selects an existing filesystem root, leaving the stored active root unchanged. It resolves from the process environment, then from the `fim-env` store, then from the active root, and an empty value is refused.
+- Hold any number of distribution roots side by side with a default root selected by name.
+- **Root override** - `FIM_ROOT` selects an existing filesystem root, leaving the stored active root unchanged. It resolves from the process environment, then from the `fim-env` store, then from the active root. An empty value aborts with an error.
 
 **Boot**
 
@@ -37,67 +37,71 @@
 
 **Environment**
 
-- **Data directory** - `FIM_DIR_DATA` can now be set in `fim-env` to relocate the persistent host data directory: `fim-env add 'FIM_DIR_DATA="$FIM_DIR_SELF"/.app.data.alt'`. The stored value is expanded like every other `fim-env` entry, the process environment takes precedence over it, an empty stored value is rejected with an error, and an unreadable `fim-env` store falls back to the default `.{BINARY_NAME}.data`.
+- **Data directory** - `fim-env` now accepts `FIM_DIR_DATA` to move the persistent host data directory: `fim-env add 'FIM_DIR_DATA="$FIM_DIR_SELF"/.app.data.alt'`. The launcher expands the stored value like every other `fim-env` entry and the process environment takes precedence over it. An empty stored value aborts with an error, and an unreadable `fim-env` store falls back to the default `.{BINARY_NAME}.data`.
+- **FlatRoot cache** - A caller-set `FLATROOT_CACHE_HOME` reaches `fim-root builder` unchanged and replaces the image's own `flatroot/cache/`. When the caller names none, `fim-root builder` falls back to the image's cache directory.
 
 ### Fixed
 
 - **FUSE**:
     - `wait_fuse` exits immediately with an error when the FUSE process dies instead of hanging until the timeout
     - Fixed dwarfs hanging after failure properly propaging the error with a factory method
-- **Sandbox** - Resolve the root from the upper directory in builtin mode when the root is not yet committed; diagnose the user-namespace / AppArmor cause before prompting for elevation; detect concurrent builtin-overlay instances and fail with guidance to use `FIM_OVERLAY=unionfs`.
+- **Sandbox** - Resolve the root from the upper directory in builtin mode when the root has no commit yet. Diagnose the user-namespace / AppArmor cause before prompting for elevation. Detect concurrent builtin-overlay instances and fail with guidance to use `FIM_OVERLAY=unionfs`.
 - **Bindings** - Fixed the unreachable `dev` bind type.
 - **Portal** - Fixed partial and leftover read data when reassembling lines split across reads.
 - **Environment** - `search_path` now returns an existing absolute path instead of rejecting it.
 - **Build** - Fixed the `Error` macro for Clang compatibility.
 - **Instances**
-    - Bind one instance per data directory, `fim-instance` requires no index. Multiple instances should different data directories, to avoid ovelayfs issues.
+    - Bind one instance per data directory, `fim-instance` requires no index. Different instances need different data directories, to avoid overlayfs issues.
     - Concurrent-launch race: an instance registers itself in the per-data-dir registry *before* checking for other instances.
-    - Stale `work/<pid>` entries left behind by crashed or killed instances are swept at the next launch.
+    - The next launch sweeps stale `work/<pid>` entries left behind by crashed or killed instances.
 
 
 ### Changed
 
-- **Runtime** - Rewritten in Rust; the CLI grammar, the image format, and the reserved-space layout are unchanged.
+- **Runtime** - Rewritten in Rust, with the same CLI grammar, image format, and reserved-space layout.
 - **CLI**
     - Complete rework to the new specification (four grammars: collection, item, sub-command, ad-hoc).
-    - Multi-value arguments are now **space-separated**.
+    - Multi-value arguments now use spaces to separate values.
     - Outputs follow a GNU friendly grammar.
 - **fim-version** - Replaced the positional `short`/`full`/`deps` verbs with `fim-version [--format=plain|json|short]`.
 - **fim-root**
-    - `builder` — a thin delegation exposing the full [flatcapsule](https://github.com/flatroot/flatroot) surface.
-    - `system` — Manage active rootfs.
+    - `builder`, a thin delegation exposing the full [FlatRoot](https://github.com/flatroot/flatroot) surface.
+    - `system` - Manage active rootfs.
 - **fim-layer** - Reworked into:
-    - **overlay** item (`save` with optional `--from`/`--to`)
+    - **overlay** item (`save` with optional `--from`/`--to`. `--to=@layers` writes into the managed layers directory, which the command creates when absent. Any other `@`-prefixed value aborts)
     - **stack** collection of stacking layers.
     - **mount** collection of mountpoints.
 - **fim-desktop**
     - Redesigned around target sub-nouns.
-    - Auto-resize icons greater than 1MB limit; icon scaling and SVG rasterization run in-process.
-    - A manifest whose icon is an `http(s)://` URL downloads through a built-in HTTPS client instead of spawning the bundled `wget`.
-- **fim-bind** - Adopted `src:dst:mode` token syntax (a literal `:` in paths is unsupported) and added `set`/`clear`
-- **fim-exec** - UID/GID are now set via `--uid`/`--gid` flags (Replacing the `FIM_ROOT` toggle).
-- **Overlay backend** - The bubblewrap-native overlay was renamed to **builtin** (`FIM_OVERLAY=builtin`).
+    - Auto-resize icons greater than the 1MB limit. Icon scaling and SVG rasterization run in-process.
+    - A manifest with an `http(s)://` URL icon downloads through a built-in HTTPS client instead of spawning the bundled `wget`.
+- **fim-bind** - Adopted `src:dst:mode` token syntax (paths cannot contain a literal `:`) and added `set`/`clear`.
+- **fim-exec** - UID/GID now come from `--uid`/`--gid` flags (replacing the `FIM_ROOT` toggle).
+- **Overlay backend** - The bubblewrap-native overlay now takes the name **builtin** (`FIM_OVERLAY=builtin`).
 - **Sandbox**
     - Introduced a backend-agnostic Sandbox abstraction with a Bwrap backend.
-    - Per-instance log directory renamed `bwrap/` → `sandbox/`.
+    - Per-instance log directory renamed from `bwrap/` to `sandbox/`.
     - Default interactive prompt simplified to `[<root>]` (`FIM_ROOT_ACTIVE`, default `flatimage`), dropping the `flatimage-` prefix.
-- **Portal** - Replaced PID-based daemon and command liveness with heartbeat FIFOs and a host-side sentinel process that works across PID namespaces, this allows the portal to work when `fim-unshare pid` is in effect.
-- **Filesystems** - Mounts are constructed via factory methods; a failed layer mount now hard-fails the launch instead of being silently skipped.
-- **Configuration** - Replaced the build-time `Distribution` enum with runtime root identification..
+- **Portal** - Replaced PID-based daemon and command liveness with heartbeat FIFOs and a host-side sentinel process that works across PID namespaces, so the portal keeps working while `fim-unshare pid` holds.
+- **Filesystems** - Factory methods construct the mounts. A failed layer mount now aborts the launch rather than skipping silently.
+- **Configuration** - Replaced the build-time `Distribution` enum with runtime root identification.
 - **Logger**
-    - All log levels write to stderr: errors are always shown for every command; warn, info, and debug messages require `FIM_DEBUG=1`.
-    - Fatal errors print a cause chain, are mirrored into the instance's `boot.log`, and exit with code 125. `FIM_DEBUG=1` additionally appends stack backtraces to error reports.
-- **Strict configuration values** - Invalid input is an error instead of a silent fallback:
+    - All log levels write to stderr. Errors always print, for every command. Warn, info, and debug messages require `FIM_DEBUG=1`.
+    - Fatal errors print a cause chain and exit with code 125 after mirroring it into the instance's `boot.log`. `FIM_DEBUG=1` also appends stack backtraces to error reports.
+- **Strict configuration values** - Invalid input aborts instead of falling back silently:
     - `FIM_COMPRESSION_LEVEL` - A non-integer or out-of-range value aborts (no clamping into 0-9 or silent default).
     - `FIM_DIR_DATA` - Set but empty aborts (not treated as unset).
     - `FIM_LAYERS` - A path that does not exist aborts the launch (not skipped with a warning).
+    - `FIM_OPTIONS` - An unrecognized colon-separated token aborts the invocation (not ignored).
+    - `FIM_OVERLAY` - A value other than `builtin`, `overlayfs`, or `unionfs`, including an empty value, aborts (not coerced to `builtin`).
+    - `UID`/`GID` - A stored value that does not parse as a number aborts the launch (not replaced by the host identity).
 
 **Build & Integration**
 
 - **Build pipeline** - Rewritten in Python (`deploy/flatimage.py`).
 - **CI**
     - Produces a single distro-agnostic **`core-<arch>.flatimage`** (replacing the per-distro images)
-    - Replaced Docker Buildx with plain `docker build`; the unittest container gained `sudo` + host Docker access; the continuous workflows no longer run tests (release depends only on `build`).
+    - Replaced Docker Buildx with plain `docker build`. The unittest container gained `sudo` + host Docker access. The continuous workflows no longer run tests (release depends only on `build`).
 
 **Testing**
 
@@ -107,9 +111,9 @@
 
 ### Removed
 
-- **Builtin NVIDIA symlinking in favor of [flatcapsule](https://github.com/flatcapsule/flatcapsule)**a.
-- **Embedded ImageMagick** - The `magick` tool is no longer embedded, shrinking the image and the extracted tool set.
-- **fim-recipe** and **fim-remote** - The recipe system was removed in favor of [flatcompose](https://github.com/flatcompose/flatcompose).
+- **Builtin NVIDIA symlinking in favor of [flatcapsule](https://github.com/flatcapsule/flatcapsule)**.
+- **Embedded ImageMagick** - The image no longer embeds the `magick` tool, shrinking the binary and the extracted tool set.
+- **fim-recipe** and **fim-remote** - Removed in favor of [flatcompose](https://github.com/flatcompose/flatcompose).
 - **fim-casefold** and **fim-notify** - Folded into `fim-options`.
 - **`fim-version short|full|deps`** - Positional verbs replaced by `--format`.
 - **Environment variables**:
@@ -145,7 +149,7 @@
     - Support for URLs in desktop setup JSON files.
 - **fim-boot**
     - **set**, **show**, and **clear** sub-commands for boot configuration.
-- **fim-layer** - Layer management with multiple sub-commands:
+- **fim-layer** - Layer management with these sub-commands:
     - **commit** - Commit changes with three modes:
         - **binary** - Commit changes directly to the FlatImage binary.
         - **layer** - Save changes as a numbered layer file in the layers directory.
@@ -156,7 +160,7 @@
     - **short** - Dumps a short version string.
     - **full** - Dumps a json with version and build data.
     - **deps** - Dumps a json with dependency information.
-- **fim-instance** - Manage multiple instances with instance listing and targeted command execution.
+- **fim-instance** - Manage any number of instances with instance listing and targeted command execution.
 - **fim-perms**
     - **add** - Add all permission types at once with the `all` argument.
     - **clear** - Option to clear all permission entries.
@@ -172,7 +176,7 @@
 **Build & Integration**
 
 - **MkDocs CMake Integration** - Seamlessly integrate MkDocs documentation generation with CMake build system.
-- **Doxygen Developer Documentation** - Create comprehensive Doxygen-based developer documentation for codebase architecture and API.
+- **Doxygen Developer Documentation** - Document the codebase architecture and API with Doxygen.
 - **GitHub Actions Integration** - Reusable composite actions for building, testing (DocTest & UnitTest), and platform CLI setup.
 - **Gitea CI Support** - Full CI/CD support for self-hosted Gitea instances with act_runner compatibility.
 
@@ -183,12 +187,12 @@
 **Misc**
 
 - **Portal Host-to-Container CLI** - FIFO-based inter-process communication mechanism enabling commands to execute on host from within container.
-- **Multi-Instance Management** - Multiple FlatImage instances with independent filesystem state.
-- **Multiple Data Directories** - Run the same application binary with distinct data directories via `FIM_DIR_DATA`.
+- **Multi-Instance Management** - Independent FlatImage instances with separate filesystem state.
+- **Distinct Data Directories** - Run the same application binary with distinct data directories via `FIM_DIR_DATA`.
 - **Custom FlatImage Binary Path Query** - `FIM_DIR_SELF` environment variable to query the absolute FlatImage binary path.
 - **BLUEPRINT Distribution** - Added BLUEPRINT to the distribution enumeration for empty container templates.
 - **Thread-Safe Timeout Implementations** - Linux blocking calls with configurable timeouts for improved reliability.
-- **Fork-Safe Logger** - Thread-local storage logger with comprehensive documentation and PID tracking.
+- **Fork-Safe Logger** - Thread-local storage logger with PID tracking and inline documentation.
 - **Daemon Mode for Subprocesses** - Optional subprocess daemon mode with grandchild PID return via shared memory.
 - **Signal Detection in Subprocess** - Detect and report WIFSIGNALED and WIFSTOPPED conditions after waitpid.
 
@@ -207,7 +211,7 @@
 - **Binary Dependencies** - Updated and optimized all embedded tool dependencies.
 - **System Device Access** - Improved system device access.
 - **Desktop Entry** - Improved desktop integration code.
-    - Automatic desktop integration performed when bwrap is invoked.
+    - Automatic desktop integration runs when bwrap starts.
 - **XDG Data Home** - Use XDG_DATA_HOME in desktop integration when defined for better standard compliance.
 - **Parser System** - Complete rework of parser with `std::expected` for better error handling.
     - Split parser into executor and parser components.
@@ -236,7 +240,7 @@
 - **Filesystem Controller** - Reworked filesystems controller for better layer management.
     - Moved utility functions to `utils.hpp`.
     - Replaced `FIM_[DIRS,FILES]_LAYER` with unified `FIM_LAYERS`.
-    - Auto-switch to unionfs when bwrap overlays are used with casefold.
+    - Auto-switch to unionfs when a bwrap overlay runs with casefold.
     - Cleanup work directory in filesystem controller.
 - **Bwrap Integration** - Improved bubblewrap configuration and overlay handling.
     - Use regular constructor to reduce complexity on bwrap 'work' removal.
@@ -253,13 +257,13 @@
 - **Duplicated Clamp Logic** - Removed duplicate clamp implementations in config.hpp and layers.hpp.
 - **Desktop Entry Setup Warning** - Changed desktop entry setup errors to non-blocking warnings.
 - **Help Message Formatting** - Standardized help messages to use 2 spaces instead of 3.
-- **Desktop Clean JSON Zeroing** - Ensured JSON data is properly zeroed during desktop integration cleanup.
+- **Desktop Clean JSON Zeroing** - Desktop integration cleanup now zeroes JSON data properly.
 - **Subprocess Variable Error** - Fixed undefined variable error in subprocess.hpp.
 - **Desktop Entry Name Sanitization** - Sanitized application names in desktop entry to prevent invalid characters.
-- **CIOPFS Examples** - Fixed and included comprehensive example of CIOPFS usage in documentation.
+- **CIOPFS Examples** - Fixed the CIOPFS usage example and included it in the documentation.
 - **Unused Read-Only Flag** - Removed unused is_readonly flag from configuration.
 - **Missing Icon Path Handling** - Handled missing icon paths gracefully in desktop entry.
-- **DwarFS File Inclusion** - Only include regular files that are readable in DwarFS layers.
-- **PulseAudio-Bluetooth Root Ownership** - Handled PulseAudio-Bluetooth files that are only removable by root.
+- **DwarFS File Inclusion** - Only include readable regular files in DwarFS layers.
+- **PulseAudio-Bluetooth Root Ownership** - Handled PulseAudio-Bluetooth files that only root can remove.
 - **Reversed Filesystem Layers** - Fixed double-reversed filesystem layers redundancy.
 - **Process Termination in Forks** - Replaced std::abort() with _exit() in child processes for proper cleanup.
