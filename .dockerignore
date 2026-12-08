@@ -11,3 +11,9 @@ build/src
 .git
 **/*.rs.bk
 test/data
+
+# Local build inputs
+.env*
+docker-bake.override.hcl
+build.sh
+build.log
