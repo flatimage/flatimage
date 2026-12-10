@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// The icon file `manifest set` encodes: either the user's own file, or a copy
 /// this process downloaded into scratch and therefore owns.
+#[derive(Debug)]
 enum Source {
   Local(PathBuf),
   Downloaded(PathBuf),

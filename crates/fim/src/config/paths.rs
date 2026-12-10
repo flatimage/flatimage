@@ -70,7 +70,7 @@ fn data_override(path_bin_self: &Path) -> Result<Option<PathBuf>> {
 ///     ├── roots/                              (path_dir_host_data_roots)
 ///     └── casefold/
 /// ```
-#[derive(Materialize)]
+#[derive(Debug, Materialize)]
 #[materialize(exclude(
   path_dir_self,
   path_dir_portal,
