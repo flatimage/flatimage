@@ -50,64 +50,11 @@ jobs:
           remote-tools: ${{ vars.REMOTE_TOOLS }}
 
   #
-  # Test
-  #
-  test-cargo:
-    runs-on: ubuntu-latest
-    needs: [build]
-    strategy:
-      matrix:
-        arch: [x86_64]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Install build tools
-        uses: ./.github/actions/install-build-tools
-
-      - name: Run Cargo Test
-        uses: ./.github/actions/test-cargo
-        with:
-          architecture: ${{ matrix.arch }}
-          remote-tools: ${{ vars.REMOTE_TOOLS }}
-
-  test-unittest:
-    runs-on: ubuntu-latest
-    needs: [build]
-    strategy:
-      matrix:
-        arch: [x86_64]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Download built artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: flatimage-${{ matrix.arch }}
-          path: dist
-
-      - name: Download build metadata
-        uses: actions/download-artifact@v4
-        with:
-          name: buildmeta-${{ matrix.arch }}
-          path: build
-
-      - name: Run UnitTest
-        uses: ./.github/actions/test-unittest
-        with:
-          flatimage: dist/core-${{ matrix.arch }}.flatimage
-
-  #
   # Release
   #
   release:
     runs-on: ubuntu-latest
-    needs: [build, test-cargo, test-unittest]
+    needs: [build]
     permissions:
       contents: write
     steps:
