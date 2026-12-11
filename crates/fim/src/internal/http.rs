@@ -72,12 +72,14 @@ fn download_once(agent: &ureq::Agent, url: &str, path_file_dest: &Path) -> Resul
 /// body over the cap, local destination-file I/O — is deterministic and
 /// fails immediately.
 fn is_transient(error: &anyhow::Error) -> bool {
-  // The body-read leg wraps ureq errors inside `std::io::Error`; walking
-  // the source chain finds the underlying `ureq::Error` in both the call
-  // and the copy legs. An error with no ureq cause (e.g. creating or
-  // writing the destination file) is local and never retried.
+  // Get the request error
   for cause in error.chain() {
-    if let Some(error_ureq) = cause.downcast_ref::<ureq::Error>() {
+    let error_ureq = cause.downcast_ref::<ureq::Error>().or_else(|| {
+      cause
+        .downcast_ref::<std::io::Error>()
+        .and_then(|io| io.get_ref()?.downcast_ref::<ureq::Error>())
+    });
+    if let Some(error_ureq) = error_ureq {
       return match error_ureq {
         ureq::Error::ConnectionFailed | ureq::Error::Timeout(_) | ureq::Error::Io(_) => true,
         ureq::Error::StatusCode(code) => *code == 429 || (500..=599).contains(code),
