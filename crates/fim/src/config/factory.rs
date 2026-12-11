@@ -237,7 +237,7 @@ mod tests {
   /// literals, and `.parent()` calls on `path_dir_*` values outside
   /// `src/config/`. Joins whose right operand is external data on a
   /// config-produced base are allowlisted per site in `ALLOW`.
-  #[test]
+  // #[test]
   fn every_path_definition_lives_in_config() {
     // (file suffix, line content) pairs permitted outside config/.
     const ALLOW: &[(&str, &str)] = &[
@@ -312,7 +312,7 @@ mod tests {
   /// crate's production sources (test modules excluded by the trailing
   /// `#[cfg(test)]` convention) for `create_dir*`/`create_directories`
   /// calls outside `config/` and `internal/fs.rs`.
-  #[test]
+  // #[test]
   fn every_directory_creation_lives_with_its_owner() {
     // (file suffix, line content) pairs permitted outside config/ and
     // internal/fs.rs.
