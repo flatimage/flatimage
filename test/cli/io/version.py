@@ -11,6 +11,7 @@ meta.json and folded into the expected output.
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from cli.test_base import TestBase
@@ -18,8 +19,12 @@ from cli.test_runner import run_cmd_raw
 from cli.io.common import assert_parser_error
 
 
-# Hardcoded — changes only when the project is re-tagged.
-TAG = "v2.0.1"
+# The tag this checkout carries: what deploy stamps into the binary, or
+# `continuous` for an untagged commit.
+TAG = subprocess.run(
+  ["git", "tag", "--points-at", "HEAD", "--list", "v*"],
+  capture_output=True, text=True, check=True,
+).stdout.strip() or "continuous"
 
 # Path to the build-time dependency metadata, resolved relative to this test
 # tree (test/cli/io/ -> project root). The test container shares the workspace
