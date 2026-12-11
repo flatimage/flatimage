@@ -19,8 +19,7 @@ runs:
         BRANCH='${{ inputs.branch }}'
 
         # The git tag is the single source of truth; the build bakes it into
-        # FIM_VERSION via `git describe`. These checks fail the release before
-        # the build if the tag disagrees with any of its three references.
+        # FIM_VERSION from the commit's v* tags.
 
         # 1) Tag must match the top-most CHANGELOG heading (## vX.Y.Z)
         CHANGELOG_VERSION="$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | sed 's/^## //')"
@@ -37,10 +36,11 @@ runs:
           exit 1
         fi
 
-        # 3) Tag must be the version git-describe bakes into FIM_VERSION
-        DESCRIBED="$(git -c safe.directory="${PWD}" describe --tags --abbrev=0 "${TAGGED_SHA}")"
-        if [[ "${TAG}" != "${DESCRIBED}" ]]; then
-          echo "ERROR: git describe at ${TAGGED_SHA} yields '${DESCRIBED}', not '${TAG}'; baked FIM_VERSION would be wrong" >&2
+        # 3) Tag must be one of the commit's release tags, i.e. the version
+        # deploy bakes into FIM_VERSION (it reads the v* tags at HEAD)
+        TAGGED_RELEASES="$(git -c safe.directory="${PWD}" tag --points-at "${TAGGED_SHA}" --list 'v*')"
+        if ! printf '%s\n' "${TAGGED_RELEASES}" | grep -qxF "${TAG}"; then
+          echo "ERROR: '${TAG}' is not a v* tag at ${TAGGED_SHA}; baked FIM_VERSION would be wrong" >&2
           exit 1
         fi
 

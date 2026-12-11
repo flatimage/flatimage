@@ -23,6 +23,7 @@ jobs:
         with:
           architecture: ${{ matrix.arch }}
           remote-tools: ${{ vars.REMOTE_TOOLS }}
+          version: continuous
 
   unittest:
     runs-on: ubuntu-latest

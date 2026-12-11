@@ -54,17 +54,17 @@ def run(argv: list, **kwargs):
 
 class Git:
     """Reads the build stamps from the host checkout.
-
-    The stamps come from git and nowhere else — a checkout without reachable
-    tags is a hard error, never a placeholder version.
     """
 
     def __init__(self, path_dir_repo: Path):
         self.path_dir_repo = path_dir_repo
 
     def tag_latest(self) -> str:
-        """The most recent reachable tag (the FIM_VERSION stamp)."""
-        return self._output(["describe", "--tags", "--abbrev=0"])
+        """The single `v*` tag at HEAD (the FIM_VERSION stamp)."""
+        tags = self._output(["tag", "--points-at", "HEAD", "--list", "v*"]).splitlines()
+        if len(tags) != 1:
+            abort(f"expected exactly one v* tag at HEAD, found {len(tags)}: {tags}")
+        return tags[0]
 
     def commit_short(self) -> str:
         """The abbreviated HEAD commit (the FIM_COMMIT stamp)."""
@@ -332,6 +332,10 @@ def write_checksum(path_file_output: Path) -> str:
 def main():
     parser = argparse.ArgumentParser(description="Build core-<arch>.flatimage")
     parser.add_argument("--arch", required=True, help="Target architecture (e.g. x86_64)")
+    parser.add_argument(
+        "--version",
+        help="FIM_VERSION stamp the build uses, e.g. continuous; defaults to the single v* tag at HEAD",
+    )
     args = parser.parse_args()
 
     # Resolve paths
@@ -364,7 +368,7 @@ def main():
         "FIM_RESERVED_SIZE": RESERVED_SIZE,
         "FIM_FILE_TOOLS": "/work/build/tools.json",
         "FIM_FILE_META": "/work/build/meta.json",
-        "FIM_VERSION": git.tag_latest(),
+        "FIM_VERSION": args.version or git.tag_latest(),
         "FIM_COMMIT": git.commit_short(),
         "FIM_TIMESTAMP": datetime.datetime.now().strftime("%Y%m%d%H%M%S"),
     })

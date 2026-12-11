@@ -8,6 +8,10 @@ inputs:
   remote-tools:
     description: 'Full URL to the tools release (e.g., https://.../releases/download/v3-202604131602)'
     required: true
+  version:
+    description: 'FIM_VERSION stamp the build uses, e.g. continuous; defaults to the single v* tag at HEAD'
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -17,12 +21,14 @@ runs:
       env:
         REMOTE_TOOLS: ${{ inputs.remote-tools }}
         BUILDKIT_PROGRESS: plain
+        VERSION: ${{ inputs.version }}
       run: |
         set -o pipefail
         mkdir -p dist
         # -u keeps Python's own prints in order with the Docker output in the
         # teed log; pipefail propagates a build failure through tee.
-        python3 -u ./deploy/flatimage.py --arch ${{ inputs.architecture }} 2>&1 \
+        python3 -u ./deploy/flatimage.py --arch ${{ inputs.architecture }} \
+          ${VERSION:+--version "$VERSION"} 2>&1 \
           | tee log-build-${{ inputs.architecture }}.log
         cp ./build/dist/* ./dist
 
