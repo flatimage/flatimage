@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.0.0-alpha.1
+## v3.0.0-alpha.1
 
 ### Added
 

@@ -22,7 +22,7 @@ runs:
         # FIM_VERSION from the commit's v* tags.
 
         # 1) Tag must match the top-most CHANGELOG heading (## vX.Y.Z)
-        CHANGELOG_VERSION="$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | sed 's/^## //')"
+        CHANGELOG_VERSION="$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?' CHANGELOG.md | sed 's/^## //')"
         if [[ "${TAG}" != "${CHANGELOG_VERSION}" ]]; then
           echo "ERROR: Tag '${TAG}' does not match top CHANGELOG.md version '${CHANGELOG_VERSION}'" >&2
           exit 1
