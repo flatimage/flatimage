@@ -36,6 +36,30 @@ runs:
         if-no-files-found: warn
         overwrite: false
 
+    - name: Upload build metadata (Gitea)
+      if: ${{ !contains(github.server_url, 'github.com') }}
+      uses: christopherhx/gitea-upload-artifact@v4
+      with:
+        name: buildmeta-${{ inputs.architecture }}
+        path: |
+          build/tools.json
+          build/meta.json
+        compression-level: 9
+        if-no-files-found: error
+        overwrite: false
+
+    - name: Upload build metadata (GitHub)
+      if: ${{ contains(github.server_url, 'github.com') }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: buildmeta-${{ inputs.architecture }}
+        path: |
+          build/tools.json
+          build/meta.json
+        compression-level: 9
+        if-no-files-found: error
+        overwrite: false
+
     - name: Upload artifact (Gitea)
       if: ${{ !contains(github.server_url, 'github.com') }}
       uses: christopherhx/gitea-upload-artifact@v4

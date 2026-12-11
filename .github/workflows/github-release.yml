@@ -91,6 +91,12 @@ jobs:
           name: flatimage-${{ matrix.arch }}
           path: dist
 
+      - name: Download build metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: buildmeta-${{ matrix.arch }}
+          path: build
+
       - name: Run UnitTest
         uses: ./.github/actions/test-unittest
         with:
